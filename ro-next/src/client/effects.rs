@@ -597,6 +597,39 @@ impl Client {
                 .find(|entity| entity.get_entity_id() == target)
             {
                 entity.start_body_flash(Color::rgb_u8(170, 190, 255), 8000, 400, true, client_tick);
+
+                // A soft additive aura makes the target visibly brighter
+                // instead of only tinting the body pixels.
+                let params = crate::world::PrimitiveParams {
+                    texture: "effect\\alpha_center.tga",
+                    seed: u32::from(client_tick.0) ^ 0x50_4F_55_4C,
+                    count: 1,
+                    duration_ms: 8000,
+                    delay_ms: 0,
+                    size: 12.0,
+                    size_end: 12.0,
+                    spread: 0.0,
+                    height: 0.0,
+                    bottom_radius: 0.0,
+                    top_radius: 0.0,
+                    alpha: 0.38,
+                    color: Color::rgb_u8(70, 90, 255),
+                    additive: true,
+                    rotation_speed: 0.0,
+                    grow: crate::world::AuraGrow::Constant,
+                };
+
+                if let Some(position) = self.entity_position(target)
+                    && let Some(aura) = crate::world::HitFlash::spawn(
+                        &self.texture_loader,
+                        crate::world::EffectCenter::Entity(target, position),
+                        Vector3::new(0.0, 1.0, 0.0),
+                        0,
+                        &params,
+                    )
+                {
+                    self.effect_holder.add_unit(Box::new(aura), target);
+                }
             }
         }
     }
