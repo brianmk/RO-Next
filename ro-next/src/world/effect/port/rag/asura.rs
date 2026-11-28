@@ -767,6 +767,15 @@ impl PortedEffect for DoubleGumGang {
     fn on_process(&mut self, runtime: &mut EffectRuntime) -> bool {
         super_slash_spread(runtime, 2, 2);
 
+        // SG_SUN/MOON/STAR_WARM launch three effects together:
+        // EF_DOUBLEGUMGANG + EF_REDLIGHTBODY + EF_HATED2
+        // (`GameModePackets.cpp:19198-19207`). Child effects are spawned by
+        // the ported visual when the runtime outbox is drained.
+        if runtime.frame == 0 {
+            runtime.launch_effect(EffectId::Redlightbody, runtime.position, None);
+            runtime.launch_effect(EffectId::Hated2, runtime.position, None);
+        }
+
         true
     }
 }

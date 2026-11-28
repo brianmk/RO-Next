@@ -253,6 +253,11 @@ MANUAL_MAPPINGS: list[tuple[int, str, str, str]] = [
     (484, "Gravitation", "Success", "RagEffect.cpp:14550-14560 (EF_GRAVITATION)"),
     (80, "Firepillarbomb", "Success", "RagEffect.cpp:24977-25010 (EF_FIREPILLARBOMB)"),
     (2267, "SuiExplosion", "Success", "RagEffect.cpp:25178-25190 (EF_SUI_EXPLOSION)"),
+    (304, "Dance2", "Success", "GameModePackets.cpp:20775-20779 (BD_ADAPTATION source->LaunchEffect(EF_DANCE2))"),
+    (428, "Doublegumgang", "Success", "GameModePackets.cpp:19198-19207 (SG_SUN_WARM -> EF_DOUBLEGUMGANG)"),
+    (429, "Doublegumgang", "Success", "GameModePackets.cpp:19198-19207 (SG_MOON_WARM -> EF_DOUBLEGUMGANG)"),
+    (430, "Doublegumgang", "Success", "GameModePackets.cpp:19198-19207 (SG_STAR_WARM -> EF_DOUBLEGUMGANG)"),
+    (487, "BeginspellN6", "Success", "GameModePackets.cpp:19302-19306 (CG_LONGINGFREEDOM -> EF_BEGINSPELL_N6)"),
 ]
 
 CURATED_EXTRA_EFFECTS: dict[int, tuple[str, str, str]] = {
