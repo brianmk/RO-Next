@@ -48,7 +48,7 @@ fn default_show_damage_numbers() -> bool {
 }
 
 fn default_stylized_lighting() -> bool {
-    true
+    false
 }
 
 impl Default for GameSettings {
@@ -59,7 +59,7 @@ impl Default for GameSettings {
             show_cooldown_numbers: true,
             easy_monster_picking: true,
             show_damage_numbers: true,
-            stylized_lighting: true,
+            stylized_lighting: false,
         }
     }
 }

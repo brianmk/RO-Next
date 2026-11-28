@@ -601,30 +601,31 @@ impl Client {
                 // A soft additive aura makes the target visibly brighter
                 // instead of only tinting the body pixels.
                 let params = crate::world::PrimitiveParams {
-                    texture: "effect\\alpha_center.tga",
+                    // A circular blue ground ring, not a square billboard.
+                    texture: "effect\\ring_blue.tga",
                     seed: u32::from(client_tick.0) ^ 0x50_4F_55_4C,
                     count: 1,
-                    duration_ms: 8000,
+                    // Keep the aura alive for the Soul Link buff; the hard-coded
+                    // effect layer is shorter than the status duration.
+                    duration_ms: 60_000,
                     delay_ms: 0,
-                    size: 12.0,
-                    size_end: 12.0,
+                    size: 8.0,
+                    size_end: 8.0,
                     spread: 0.0,
-                    height: 0.0,
-                    bottom_radius: 0.0,
-                    top_radius: 0.0,
-                    alpha: 0.38,
-                    color: Color::rgb_u8(70, 90, 255),
+                    height: 0.2,
+                    bottom_radius: 8.0,
+                    top_radius: 8.0,
+                    alpha: 0.45,
+                    color: Color::rgb_u8(80, 100, 255),
                     additive: true,
-                    rotation_speed: 0.0,
+                    rotation_speed: 0.2,
                     grow: crate::world::AuraGrow::Constant,
                 };
 
                 if let Some(position) = self.entity_position(target)
-                    && let Some(aura) = crate::world::HitFlash::spawn(
+                    && let Some(aura) = crate::world::spawn_ground_aura(
                         &self.texture_loader,
                         crate::world::EffectCenter::Entity(target, position),
-                        Vector3::new(0.0, 1.0, 0.0),
-                        0,
                         &params,
                     )
                 {

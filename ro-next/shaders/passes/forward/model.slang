@@ -7,6 +7,16 @@ import matrix;
 import transform;
 import sdsm;
 
+func grade_palette_color(color: float3) -> float3 {
+    // The original client multiplies palette texels by a single light colour;
+    // it does not tone-map or desaturate them. A mild saturation/contrast
+    // grade restores that palette pop after linear lighting.
+    let luminance = dot(color, float3(0.299, 0.587, 0.114));
+    let saturated = lerp(float3(luminance, luminance, luminance), color, 1.12);
+    return saturate((saturated - 0.5) * 1.04 + 0.5);
+}
+
+
 struct ModelVertexInput {
     uint instance_index : SV_VulkanInstanceID;
     [[vk::location(0)]] var position: float3;
@@ -251,6 +261,8 @@ func fragment(input: ModelVertexOutput) -> float4 {
         if (global_uniforms.enhanced_lighting == 0) {
             color = color_balance(color, -0.01, 0.0, 0.0);
         }
+
+        color = grade_palette_color(color);
 
         color = apply_scene_fog(
             color,
