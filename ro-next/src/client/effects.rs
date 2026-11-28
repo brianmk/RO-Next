@@ -596,7 +596,7 @@ impl Client {
                 .iter_mut()
                 .find(|entity| entity.get_entity_id() == target)
             {
-                entity.start_body_flash(Color::rgb_u8(55, 55, 255), 8000, 400, false, client_tick);
+                entity.start_body_flash(Color::rgb_u8(170, 190, 255), 8000, 400, true, client_tick);
             }
         }
     }
