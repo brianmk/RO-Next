@@ -739,6 +739,17 @@ impl Client {
             let seed = u64::from(client_tick.0) ^ (u64::from(entity_id.0) << 32) ^ (effect_id as u32 as u64);
             self.spawn_ported_effect(effect_id, world_position, Some(entity_id), None, seed);
 
+            // The classic portal also has a vertical blue cylinder. Keep the
+            // existing, authored cylinder renderer alongside the ported
+            // EF_PORTAL2/VioletRingCloud body so the unit is visible even when
+            // the official column layers are subtle.
+            if matches!(unit_id, UnitId::WarpWaiting)
+                && let Some(portal) = self.warp_portal.clone()
+            {
+                self.effect_holder
+                    .add_unit(Box::new(crate::world::WarpPortalUnit::new(portal, world_position)), entity_id);
+            }
+
             return;
         }
 

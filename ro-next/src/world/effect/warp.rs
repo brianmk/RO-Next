@@ -305,3 +305,61 @@ mod tests {
         }
     }
 }
+
+/// The classic blue warp cylinder drawn on a Warp Portal skill unit.
+///
+/// The official client's `EF_PORTAL2` body draws the violet ring/column
+/// layers, but the classic portal also reads as a vertical cylinder (the
+/// Safety Wall-style field the user sees). The client therefore keeps the
+/// existing [`WarpPortal`] cylinder geometry for the waiting portal unit, on
+/// top of the ported `EF_PORTAL2` body.
+pub struct WarpPortalUnit {
+    portal: WarpPortal,
+    position: Point3<f32>,
+    time: f32,
+    gets_deleted: bool,
+}
+
+impl WarpPortalUnit {
+    pub fn new(portal: WarpPortal, position: Point3<f32>) -> Self {
+        Self {
+            portal,
+            position,
+            time: 0.0,
+            gets_deleted: false,
+        }
+    }
+}
+
+impl crate::world::effect::EffectBase for WarpPortalUnit {
+    fn update(&mut self, _entities: &[crate::world::Entity], delta_time: f32) -> bool {
+        self.time += delta_time;
+        !self.gets_deleted
+    }
+
+    fn mark_for_deletion(&mut self) {
+        self.gets_deleted = true;
+    }
+
+    fn register_point_lights(&self, _manager: &mut crate::world::PointLightManager, _camera: &dyn Camera) {}
+
+    fn render(&self, renderer: &mut EffectRenderer, camera: &dyn Camera) {
+        if self.gets_deleted {
+            return;
+        }
+
+        self.portal.render_skill_unit(
+            renderer,
+            camera,
+            self.position,
+            renderer.window_size(),
+            self.time,
+            1.0,
+        );
+    }
+
+    fn culling_position(&self) -> Option<Point3<f32>> {
+        Some(self.position)
+    }
+}
+
