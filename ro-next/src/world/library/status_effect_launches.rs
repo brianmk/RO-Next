@@ -289,7 +289,7 @@ mod tests {
     #[test]
     fn compiled_launch_table_is_valid() {
         let count = validate_compiled().expect("compiled status effect launches");
-        assert_eq!(count, 3, "Steel Body, D Barrier and Soul Collect");
+        assert_eq!(count, 4, "Steel Body, D Barrier, Soul Link and Soul Collect");
     }
 
     #[test]
