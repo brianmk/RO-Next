@@ -3590,7 +3590,19 @@ pub fn render_fan_beam(state: &EffectPrimitiveState, out: &mut Vec<SlotTriangle>
 fn scale_soul_link_quad(state: &EffectPrimitiveState, quad: Quad) -> Quad {
     let is_soul_link = state.texture_frames.iter().any(|path| path.contains("soul_"));
     match is_soul_link {
-        true => quad.map(|corner| [corner[0] * 1.5, corner[1] * 3.0, corner[2] * 1.5]),
+        true => {
+            // Scale around the bottom edge, not the effect origin. The letters
+            // are already lifted below the target; scaling around y=0 pushed
+            // them through the ground and the depth test hid them.
+            let bottom = quad.iter().map(|corner| corner[1]).fold(f32::INFINITY, f32::min);
+            quad.map(|corner| {
+                [
+                    corner[0] * 1.5,
+                    bottom + (corner[1] - bottom) * 3.0,
+                    corner[2] * 1.5,
+                ]
+            })
+        }
         false => quad,
     }
 }
