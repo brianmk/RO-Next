@@ -40,6 +40,8 @@ pub(crate) struct InstanceData {
     flags: u32,
     extra_light: [f32; 4],
     screen_expansion: f32,
+    /// std430 tail padding: the shader struct is 16-byte aligned.
+    _padding: [u32; 3],
 }
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
@@ -316,6 +318,7 @@ impl Prepare for ForwardEntityDrawer {
                     flags: instruction.additive as u32 | (instruction.flat as u32) << 1,
                     extra_light: instruction.extra_light.components_linear(),
                     screen_expansion: instruction.screen_expansion,
+                    _padding: [0; 3],
                 });
             }
 
@@ -351,6 +354,7 @@ impl Prepare for ForwardEntityDrawer {
                     flags: instruction.additive as u32 | (instruction.flat as u32) << 1,
                     extra_light: instruction.extra_light.components_linear(),
                     screen_expansion: instruction.screen_expansion,
+                    _padding: [0; 3],
                 });
             }
 
