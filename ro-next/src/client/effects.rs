@@ -79,6 +79,14 @@ fn ported_head_anchored(skill_id: SkillId, phase: SkillPhase) -> bool {
 /// (the phase's `wav`). See [`Client::spawn_skill_effect_phase`] for the
 /// duplicated-sound caveat.
 fn descriptor_layers_suppressed(skill_id: SkillId, phase: SkillPhase, ported_enabled: bool) -> bool {
+    // Assumptio's visible body is the `asum.str` descriptor layer. The
+    // ported `EF_ASSUMPTIO2` body opens the same clip through the effect-data
+    // path, but the descriptor STR layer is the known-working renderer in this
+    // client. Keep it while the primary EF_ASSUMPTIO body supplies the pulse.
+    if matches!(skill_id.0, 361 | 691) {
+        return false;
+    }
+
     ported_enabled && crate::world::port::skill_map::ported_effect_for(skill_id, phase).is_some()
 }
 
@@ -139,15 +147,6 @@ pub(crate) fn warp_unit_effect(unit_id: &UnitId) -> Option<ragnarok_packets::Eff
 fn secondary_ported_effect(skill_id: SkillId, phase: SkillPhase) -> Option<ragnarok_packets::EffectId> {
     if phase != SkillPhase::Success {
         return None;
-    }
-
-    // `HP_ASSUMPTIO` (361) / `CASH_ASSUMPTIO` (691) launch BOTH official
-    // bodies (`GameModePackets.cpp:19404-19409`):
-    //   EF_ASSUMPTIO  -> render.flags & 8 pulse outline (primary)
-    //   EF_ASSUMPTIO2 -> asum.str + 아숨프티오.wav (secondary)
-    // The primary map has one id per skill, so the .str body is spawned here.
-    if matches!(skill_id.0, 361 | 691) {
-        return Some(ragnarok_packets::EffectId::Assumptio2);
     }
 
     let _ = (skill_id, phase);
@@ -1290,7 +1289,6 @@ mod tests {
             crate::port::skill_map::PortedAnchor::Target
         );
         assert_eq!(secondary_ported_effect(SkillId(461), SkillPhase::Success), None);
-        assert_eq!(secondary_ported_effect(SkillId(361), SkillPhase::Success), Some(EffectId::Assumptio2));
         assert_eq!(secondary_ported_effect(SkillId(461), SkillPhase::Hit), None);
     }
 
