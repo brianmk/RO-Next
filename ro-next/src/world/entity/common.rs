@@ -1790,7 +1790,10 @@ impl Common {
                     self.imf.as_deref(),
                     true,
                     false,
-                    -0.01,
+                    // Pull the additive pulse towards the camera; the old
+                    // negative boost put it behind the body and the depth test
+                    // rejected the entire Assumptio outline.
+                    0.02,
                     1.0,
                     spread_pixels,
                 );
