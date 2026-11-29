@@ -494,6 +494,20 @@ impl Client {
         client_tick: ClientTick,
         cast_time_ms: f32,
     ) {
+        // While the window is unfocused/occluded the render loop is paused,
+        // but network packets keep arriving. Spawning visual effects here
+        // would queue them up and then play the whole backlog when the
+        // window returns. Drop only the visuals; the state/network handlers
+        // still process the packet.
+        if self.window_is_in_background() {
+            crate::logging::log_debug!(
+                "skill effect: suppressed skill {} phase {:?} while window is in background",
+                skill_id.0,
+                phase
+            );
+            return;
+        }
+
         let layers = crate::world::skill_effect_layers(skill_id, phase);
 
         // The ported backend is independent of the descriptor table:
