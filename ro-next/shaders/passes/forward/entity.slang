@@ -29,6 +29,7 @@ struct ForwardEntityVertexOutput {
     [[vk::location(6)]] var original_curvature: float;
     [[vk::location(7)]] var color: float4;
     [[vk::location(8)]] var flags: uint;
+    [[vk::location(10)]] var extra_light: float4;
 };
 
 [[vk::binding(0, 0)]] var global_uniforms: ConstantBuffer<GlobalUniforms>;
@@ -58,7 +59,24 @@ func vs_main(input: EntityVertexInput) -> ForwardEntityVertexOutput {
 
     var output: ForwardEntityVertexOutput;
     output.world_position = world_position;
-    output.position = mul(global_uniforms.view_projection, world_position);
+    var clip_position = mul(global_uniforms.view_projection, world_position);
+
+    // Assumptio pulse outline: expand the projected sprite box by
+    // `screen_expansion` pixels on every edge. The official client expands
+    // the screen-space bounding box, not the world-space sprite.
+    if (instance.screen_expansion > 0.0) {
+        let center_clip = mul(global_uniforms.view_projection, mul(instance.world, float4(0.0, 0.0, 0.0, 1.0)));
+        let center_ndc = center_clip.xy / center_clip.w;
+        let ndc = clip_position.xy / clip_position.w;
+        let expansion = float2(
+            2.0 * instance.screen_expansion / global_uniforms.forward_size.x,
+            2.0 * instance.screen_expansion / global_uniforms.forward_size.y
+        );
+        let expanded = ndc + sign(ndc - center_ndc) * expansion;
+        clip_position = float4(expanded * clip_position.w, clip_position.z, clip_position.w);
+    }
+
+    output.position = clip_position;
     output.texture_coordinates = instance.texture_position + vertex.texture_coordinates * instance.texture_size;
 
     if (instance.mirror != 0) {
@@ -85,6 +103,7 @@ func vs_main(input: EntityVertexInput) -> ForwardEntityVertexOutput {
     output.original_curvature = instance.curvature;
     output.color = instance.color;
     output.flags = instance.flags;
+    output.extra_light = instance.extra_light;
     return output;
 }
 
@@ -176,7 +195,8 @@ func fragment(input: ForwardEntityVertexOutput) -> ForwardEntityFragmentOutput {
 
         // Ambient light plus the night-only character/NPC fill.
         var ambient_light_contribution = global_uniforms.ambient_color.rgb
-            + global_uniforms.moon_fill.rgb * global_uniforms.moon_fill.a;
+            + global_uniforms.moon_fill.rgb * global_uniforms.moon_fill.a
+            + input.extra_light.rgb * input.extra_light.a;
 
         // Directional light
         let light_direction = normalize(-directional_light.direction.xyz);

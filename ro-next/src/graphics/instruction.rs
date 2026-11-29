@@ -327,6 +327,13 @@ pub struct EntityInstruction {
     pub flat: bool,
     pub texture: Arc<Texture>,
     pub distance: f32,
+    /// Per-entity character fill (Soul Link's blue glow).
+    pub extra_light: Color,
+    /// Expand the projected sprite box by this many screen pixels on every
+    /// edge. Used by the official Assumptio `render.flags & 8` pulse outline,
+    /// whose `400 / camera.desiredDistance * (sin(wavePhase)+3)` spread is a
+    /// screen-space box expansion, not a world scale.
+    pub screen_expansion: f32,
 }
 
 #[derive(Clone, Debug)]

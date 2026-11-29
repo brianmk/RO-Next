@@ -51,6 +51,10 @@ public struct ForwardEntityInstanceData {
     public var texture_index: int;
     /// Bit 0: additive blend instances; bit 1: flat silhouette (outline copy).
     public var flags: uint;
+    /// Per-entity character fill (rgb, intensity).
+    public var extra_light: float4;
+    /// Screen-space expansion in pixels per edge (Assumptio pulse outline).
+    public var screen_expansion: float;
 };
 
 public struct TileLightIndices {

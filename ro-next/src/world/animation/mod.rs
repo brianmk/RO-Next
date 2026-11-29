@@ -964,6 +964,48 @@ impl AnimationData {
         depth_boost: f32,
         y_scale: f32,
     ) {
+        self.render_with_screen_expansion(
+            instructions,
+            camera,
+            add_to_picker,
+            entity_id,
+            entity_position,
+            animation_state,
+            direction,
+            fade_alpha,
+            tint,
+            scale,
+            imf,
+            additive,
+            flat,
+            depth_boost,
+            y_scale,
+            0.0,
+        );
+    }
+
+    /// Same as [`Self::render`], additionally expanding the projected sprite
+    /// box by `screen_expansion` pixels on every edge.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_with_screen_expansion(
+        &self,
+        instructions: &mut Vec<EntityInstruction>,
+        camera: &dyn Camera,
+        add_to_picker: bool,
+        entity_id: EntityId,
+        entity_position: Point3<f32>,
+        animation_state: &AnimationState,
+        direction: Direction,
+        fade_alpha: f32,
+        tint: Color,
+        scale: f32,
+        imf: Option<&Imf>,
+        additive: bool,
+        flat: bool,
+        depth_boost: f32,
+        y_scale: f32,
+        screen_expansion: f32,
+    ) {
         let frame = self.get_frame(animation_state, camera, direction);
         let head_behind_body = imf.is_some_and(|imf| self.head_behind_body(imf, animation_state, camera, direction));
         let world_matrix = self.calculate_world_matrix(camera, frame, entity_position, scale, y_scale);
@@ -1019,6 +1061,8 @@ impl AnimationData {
                 flat,
                 texture: texture.clone(),
                 distance,
+                extra_light: Color::TRANSPARENT,
+                screen_expansion,
             });
         }
     }

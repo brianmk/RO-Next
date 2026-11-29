@@ -111,6 +111,8 @@ pub struct Common {
     /// Persistent sprite tint of a status effect (Adrenaline Rush and Fury are
     /// the classic red tints). `None` means no status tint.
     pub(crate) status_tint: Option<Color>,
+    /// Per-entity additional character fill (Soul Link's blue light).
+    pub(crate) extra_light: Option<Color>,
     pub(crate) status_weapon_blink: bool,
     #[hidden_element]
     pub(crate) body_wave: Option<BodyWave>,
@@ -512,6 +514,7 @@ impl Common {
             cart_status_active: false,
             cart_kind: 0,
             status_tint: None,
+            extra_light: None,
             status_weapon_blink: false,
             body_wave: None,
             body_outline: None,
@@ -776,6 +779,11 @@ impl Common {
     /// Sets the persistent status sprite tint (red for Adrenaline Rush/Fury).
     pub fn set_status_tint(&mut self, tint: Option<Color>) {
         self.status_tint = tint;
+    }
+
+    /// Sets the per-entity character fill used by Soul Link.
+    pub fn set_extra_light(&mut self, color: Option<Color>) {
+        self.extra_light = color;
     }
 
     /// Blink the equipped weapon layer (official `EF_LIGHTBLADE`).
@@ -1768,8 +1776,7 @@ impl Common {
             let wave = phase.to_radians().sin();
 
             for (spread_pixels, color_alpha) in [(wave + 3.0, 0x64u8), (2.0 * wave + 5.0, 0x78u8)] {
-                let spread_scale = 1.0 + spread_pixels * 0.012;
-                animation_data.render(
+                animation_data.render_with_screen_expansion(
                     instructions,
                     camera,
                     add_to_picker,
@@ -1779,12 +1786,13 @@ impl Common {
                     self.direction,
                     alpha * (color_alpha as f32 / 255.0),
                     Color::rgb_u8(255, 255, 255),
-                    self.scale * spread_scale,
+                    self.scale,
                     self.imf.as_deref(),
                     true,
                     false,
                     -0.01,
                     1.0,
+                    spread_pixels,
                 );
             }
         }
