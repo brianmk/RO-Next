@@ -448,9 +448,16 @@ impl Map {
                 .total_cmp(&screen_y(left))
                 .then_with(|| view_depth(right).total_cmp(&view_depth(left)))
         });
-        order
-            .into_iter()
-            .for_each(|(index, entity)| entity.render(instructions, camera, index != 0, client_tick));
+        for (index, entity) in order {
+            let start = instructions.len();
+            entity.render(instructions, camera, index != 0, client_tick);
+
+            if let Some(color) = entity.extra_light() {
+                for instruction in &mut instructions[start..] {
+                    instruction.extra_light = color;
+                }
+            }
+        }
     }
 
     #[cfg_attr(feature = "debug", ro_next_debug::profile)]

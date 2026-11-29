@@ -235,6 +235,14 @@ impl Entity {
         self.get_common().entity_id
     }
 
+    pub fn extra_light(&self) -> Option<Color> {
+        self.get_common().extra_light
+    }
+
+    pub fn set_extra_light(&mut self, color: Option<Color>) {
+        self.get_common_mut().set_extra_light(color);
+    }
+
     /// Character id from the entity-appear packet (`GID`), `0` for non-player
     /// actors.
     pub fn get_character_id(&self) -> CharacterId {

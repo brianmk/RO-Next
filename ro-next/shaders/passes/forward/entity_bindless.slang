@@ -30,6 +30,7 @@ struct ForwardEntityBindlessVertexOutput {
     [[vk::location(7)]] var texture_index: int;
     [[vk::location(9)]] var flags: uint;
     [[vk::location(8)]] var color: float4;
+    [[vk::location(10)]] var extra_light: float4;
 };
 
 [[vk::binding(0, 0)]] var global_uniforms: ConstantBuffer<GlobalUniforms>;
@@ -87,6 +88,7 @@ func vs_main(input: EntityVertexInput) -> ForwardEntityBindlessVertexOutput {
     output.texture_index = instance.texture_index;
     output.color = instance.color;
     output.flags = instance.flags;
+    output.extra_light = instance.extra_light;
     return output;
 }
 
@@ -179,7 +181,8 @@ func fragment(input: ForwardEntityBindlessVertexOutput) -> ForwardEntityFragment
 
         // Ambient light plus the night-only character/NPC fill.
         var ambient_light_contribution = global_uniforms.ambient_color.rgb
-            + global_uniforms.moon_fill.rgb * global_uniforms.moon_fill.a;
+            + global_uniforms.moon_fill.rgb * global_uniforms.moon_fill.a
+            + input.extra_light.rgb * input.extra_light.a;
 
         // Directional light
         let light_direction = normalize(-directional_light.direction.xyz);

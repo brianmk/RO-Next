@@ -583,56 +583,6 @@ impl Client {
             client_tick,
         );
 
-        // Soul Link's official secondary body is only a blue outline. Tint
-        // the target's sprite instead, so the character itself turns blue.
-        if matches!(
-            skill_id.0,
-            445 | 447 | 448 | 449 | 450 | 451 | 452 | 453 | 454 | 455 | 456 | 457 | 458 | 460 | 461
-        ) {
-            let target = target_entity_id.unwrap_or(source_entity_id);
-            if let Some(entity) = self
-                .client_state
-                .follow_mut(client_state().entities())
-                .iter_mut()
-                .find(|entity| entity.get_entity_id() == target)
-            {
-                entity.start_body_flash(Color::rgb_u8(170, 190, 255), 8000, 400, true, client_tick);
-
-                // A soft additive aura makes the target visibly brighter
-                // instead of only tinting the body pixels.
-                let params = crate::world::PrimitiveParams {
-                    // A circular blue ground ring, not a square billboard.
-                    texture: "effect\\ring_blue.tga",
-                    seed: u32::from(client_tick.0) ^ 0x50_4F_55_4C,
-                    count: 1,
-                    // Keep the aura alive for the Soul Link buff; the hard-coded
-                    // effect layer is shorter than the status duration.
-                    duration_ms: 60_000,
-                    delay_ms: 0,
-                    size: 8.0,
-                    size_end: 8.0,
-                    spread: 0.0,
-                    height: 0.2,
-                    bottom_radius: 8.0,
-                    top_radius: 8.0,
-                    alpha: 0.45,
-                    color: Color::rgb_u8(80, 100, 255),
-                    additive: true,
-                    rotation_speed: 0.2,
-                    grow: crate::world::AuraGrow::Constant,
-                };
-
-                if let Some(position) = self.entity_position(target)
-                    && let Some(aura) = crate::world::spawn_ground_aura(
-                        &self.texture_loader,
-                        crate::world::EffectCenter::Entity(target, position),
-                        &params,
-                    )
-                {
-                    self.effect_holder.add_unit(Box::new(aura), target);
-                }
-            }
-        }
     }
 
     /// The local player's learned level of `skill_id`, when

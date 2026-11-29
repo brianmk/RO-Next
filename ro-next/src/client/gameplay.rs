@@ -468,6 +468,18 @@ impl Client {
                 .map(|status| status.entity_id())
                 .collect()
         };
+
+        // EFST_SOULLINK (149): the linked character gets the same style of
+        // character-only fill as the night moon, but stronger and blue.
+        let soul_link_entity_ids: HashSet<u32> = {
+            let statuses = self.client_state.follow(client_state().status_effects());
+            statuses
+                .effects()
+                .iter()
+                .filter(|status| status.status_index() == 149)
+                .map(|status| status.entity_id())
+                .collect()
+        };
         {
             let entities = self.client_state.follow_mut(client_state().entities());
             for entity in entities.iter_mut() {
@@ -478,6 +490,11 @@ impl Client {
                     && !entity.is_dead()
                     && !entity.is_fading();
                 entity.set_status_pulse_outline(active);
+
+                let soul_linked = soul_link_entity_ids.contains(&entity.get_entity_id().0)
+                    && !entity.is_dead()
+                    && !entity.is_fading();
+                entity.set_extra_light(soul_linked.then_some(Color::rgba(0.42, 0.55, 1.0, 0.95)));
             }
         }
 
