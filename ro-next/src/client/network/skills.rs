@@ -739,15 +739,36 @@ impl Client {
             let seed = u64::from(client_tick.0) ^ (u64::from(entity_id.0) << 32) ^ (effect_id as u32 as u64);
             self.spawn_ported_effect(effect_id, world_position, Some(entity_id), None, seed);
 
-            // The classic portal also has a vertical blue cylinder. Keep the
-            // existing, authored cylinder renderer alongside the ported
-            // EF_PORTAL2/VioletRingCloud body so the unit is visible even when
-            // the official column layers are subtle.
-            if matches!(unit_id, UnitId::WarpWaiting)
-                && let Some(portal) = self.warp_portal.clone()
-            {
-                self.effect_holder
-                    .add_unit(Box::new(crate::world::WarpPortalUnit::new(portal, world_position)), entity_id);
+            // Use the same data-driven cylinder renderer as Safety Wall for
+            // the Warp Portal column. The old screen-quad warp renderer was
+            // depth-tested away; the SkillAura cylinder is the known-good path.
+            if matches!(unit_id, UnitId::WarpWaiting) {
+                let params = crate::world::PrimitiveParams {
+                    texture: "effect\\ring_blue.tga",
+                    seed: u32::from(client_tick.0) ^ (entity_id.0 << 8),
+                    count: 1,
+                    duration_ms: 9_999_000,
+                    delay_ms: 0,
+                    size: 7.0,
+                    size_end: 7.0,
+                    spread: 0.0,
+                    height: 24.0,
+                    bottom_radius: 7.0,
+                    top_radius: 7.0,
+                    alpha: 0.65,
+                    color: Color::rgb_u8(90, 110, 255),
+                    additive: true,
+                    rotation_speed: 0.5,
+                    grow: crate::world::AuraGrow::Constant,
+                };
+
+                if let Some(aura) = crate::world::spawn_ground_aura(
+                    &self.texture_loader,
+                    crate::world::EffectCenter::Position(world_position),
+                    &params,
+                ) {
+                    self.effect_holder.add_unit(Box::new(aura), entity_id);
+                }
             }
 
             return;
