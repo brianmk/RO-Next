@@ -308,12 +308,12 @@
             phase: Success,
             action: Skill,
             layers: [
-                (kind: Spr, anchor: Auto, attached_entity: true, head: true, files: ["이팩트\\축복"], duration_ms: 1500),
+                (kind: Spr, anchor: Auto, attached_entity: true, files: ["이팩트\\축복"], duration_ms: 1500),
                 (kind: Spr, anchor: Auto, attached_entity: true, files: ["이팩트\\particle6"], size: 50.0, duration_ms: 1200, delay_ms: 300, count: 6, spread: 2.4),
                 (kind: Spr, anchor: Auto, attached_entity: true, files: ["이팩트\\particle6"], size: 50.0, duration_ms: 1200, delay_ms: 400, count: 6, spread: 2.8),
-                (kind: Texture, anchor: Auto, attached_entity: false, file: "effect\\pok2.tga", size: 22.0, size_end: 25.3, duration_ms: 2500, alpha: 0.3, tint: (0.1, 0.75, 1.0), blend: Additive, wav: "effect\\ef_blessing.wav"),
+                (kind: Texture, anchor: Auto, attached_entity: true, file: "effect\\pok2.tga", size: 22.0, size_end: 25.3, duration_ms: 2500, alpha: 0.3, tint: (0.1, 0.75, 1.0), blend: Additive, wav: "effect\\ef_blessing.wav"),
                 (kind: Cylinder, anchor: Ground, attached_entity: true, file: "effect\\alpha_down.tga", duration_ms: 2500, height: 2.0, bottom_radius: 9.0, top_radius: 9.0, alpha: 0.3922, tint: (0.125, 0.69, 0.91), blend: Additive),
-                (kind: Str, anchor: Overhead, file: "efst_angel_fluttering\\angel_fluttering.str", light: (255, 235, 180), light_intensity: 45.0),
+                (kind: Str, anchor: Auto, attached_entity: true, file: "efst_angel_fluttering\\angel_fluttering.str", light: (255, 235, 180), light_intensity: 45.0),
             ],
         ),
         (
@@ -3018,10 +3018,10 @@
             phase: Success,
             action: Skill,
             layers: [
-                (kind: Spr, anchor: Auto, attached_entity: true, head: true, files: ["이팩트\\축복"], duration_ms: 1500),
+                (kind: Spr, anchor: Auto, attached_entity: true, files: ["이팩트\\축복"], duration_ms: 1500),
                 (kind: Spr, anchor: Auto, attached_entity: true, files: ["이팩트\\particle6"], size: 50.0, duration_ms: 1200, delay_ms: 300, count: 6, spread: 2.4),
                 (kind: Spr, anchor: Auto, attached_entity: true, files: ["이팩트\\particle6"], size: 50.0, duration_ms: 1200, delay_ms: 400, count: 6, spread: 2.8),
-                (kind: Texture, anchor: Auto, attached_entity: false, file: "effect\\pok2.tga", size: 22.0, size_end: 25.3, duration_ms: 2500, alpha: 0.3, tint: (0.1, 0.75, 1.0), blend: Additive, wav: "effect\\ef_blessing.wav"),
+                (kind: Texture, anchor: Auto, attached_entity: true, file: "effect\\pok2.tga", size: 22.0, size_end: 25.3, duration_ms: 2500, alpha: 0.3, tint: (0.1, 0.75, 1.0), blend: Additive, wav: "effect\\ef_blessing.wav"),
             ],
         ),
         (
@@ -4593,10 +4593,10 @@
             skill: 8239,
             phase: Success,
             layers: [
-                (kind: Spr, anchor: Auto, attached_entity: true, head: true, files: ["이팩트\\축복"], duration_ms: 1500),
+                (kind: Spr, anchor: Auto, attached_entity: true, files: ["이팩트\\축복"], duration_ms: 1500),
                 (kind: Spr, anchor: Auto, attached_entity: true, files: ["이팩트\\particle6"], size: 50.0, duration_ms: 1200, delay_ms: 300, count: 6, spread: 2.4),
                 (kind: Spr, anchor: Auto, attached_entity: true, files: ["이팩트\\particle6"], size: 50.0, duration_ms: 1200, delay_ms: 400, count: 6, spread: 2.8),
-                (kind: Texture, anchor: Auto, attached_entity: false, file: "effect\\pok2.tga", size: 22.0, size_end: 25.3, duration_ms: 2500, alpha: 0.3, tint: (0.1, 0.75, 1.0), blend: Additive, wav: "effect\\ef_blessing.wav"),
+                (kind: Texture, anchor: Auto, attached_entity: true, file: "effect\\pok2.tga", size: 22.0, size_end: 25.3, duration_ms: 2500, alpha: 0.3, tint: (0.1, 0.75, 1.0), blend: Additive, wav: "effect\\ef_blessing.wav"),
             ],
         ),
         (
