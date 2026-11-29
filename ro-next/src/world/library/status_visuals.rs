@@ -480,12 +480,12 @@ mod tests {
     #[test]
     fn compiled_status_visuals_are_valid() {
         let count = super::validate_compiled().expect("compiled status visuals");
-        assert_eq!(count, 17, "official body tints/fades/blink/additive plus looping/ground rows");
+        assert_eq!(count, 18, "official body tints/fades/blink/additive plus looping/ground rows");
     }
 
     #[test]
     fn known_classic_tints_are_present() {
-        for id in [2, 8, 23, 26, 86, 103, 105, 107, 113, 132, 147, 360, 379, 394, 448, 453, 464] {
+        for id in [2, 8, 23, 26, 86, 103, 105, 107, 113, 132, 147, 149, 360, 379, 394, 448, 453, 464] {
             assert!(status_visual(id).is_some(), "status {id}");
         }
         assert!(status_visual(9999).is_none());
