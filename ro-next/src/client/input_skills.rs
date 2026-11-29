@@ -512,16 +512,17 @@ impl Client {
                             }
                         }
                     } else {
+                        // Original behaviour: a support skill needs a real
+                        // entity target. Clicking empty ground must not turn
+                        // Blessing/Increase AGI/Heal into a self-cast.
                         crate::logging::log_debug!(
-                            "cast skill {:?}: support skill without an entity target, casting on self",
+                            "cast skill {:?}: support skill without an entity target, dropping the cast",
                             skill_id
                         );
-
-                        let _ = self.networking_system.cast_skill(
-                            skill_id,
-                            level,
-                            self.client_state.follow(this_entity().manually_asserted()).get_entity_id(),
-                        );
+                        self.push_localized_chat(client_state().localization().chat_skill_no_target(), &[(
+                            "skill",
+                            &skill_id.0.to_string(),
+                        )]);
                     }
                 }
             }

@@ -450,7 +450,10 @@ impl Map {
         });
         for (index, entity) in order {
             let start = instructions.len();
-            entity.render(instructions, camera, index != 0, client_tick);
+            // Include the local player in the picker: support skills must be
+            // able to explicitly target self, while an empty-ground click is
+            // still rejected by the support cast path.
+            entity.render(instructions, camera, true, client_tick);
 
             if let Some(color) = entity.extra_light() {
                 for instruction in &mut instructions[start..] {

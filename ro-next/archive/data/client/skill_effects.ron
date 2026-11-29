@@ -1864,7 +1864,7 @@
             skill: 361,
             phase: Success,
             layers: [
-                (kind: Str, anchor: Auto, attached_entity: true, head: true, file: "asum.str", wav: "effect\\아숨프티오.wav"),
+                (kind: Str, anchor: Auto, attached_entity: true, scale: 1.4, file: "asum.str", wav: "effect\\아숨프티오.wav"),
             ],
         ),
         (
@@ -3039,7 +3039,7 @@
             skill: 691,
             phase: Success,
             layers: [
-                (kind: Str, anchor: Auto, attached_entity: true, head: true, file: "asum.str", wav: "effect\\아숨프티오.wav"),
+                (kind: Str, anchor: Auto, attached_entity: true, scale: 1.4, file: "asum.str", wav: "effect\\아숨프티오.wav"),
             ],
         ),
         (
