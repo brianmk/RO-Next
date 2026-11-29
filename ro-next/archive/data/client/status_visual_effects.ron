@@ -16,6 +16,7 @@
         (id: 23, kind: BodyTint(tint: (255, 115, 115), hold_ms: 0, fade_ms: 0, priority: 10, additive: false, scope: Body), source: "classic red adrenaline tint"),
         (id: 147, kind: BodyTint(tint: (255, 115, 115), hold_ms: 0, fade_ms: 0, priority: 10, additive: false, scope: Body), source: "classic red full-adrenaline tint"),
         (id: 86, kind: BodyTint(tint: (255, 191, 191), hold_ms: 0, fade_ms: 0, priority: 20, additive: false, scope: Body), source: "official Fury red glow"),
+        (id: 149, kind: BodyTint(tint: (80, 100, 255), hold_ms: 0, fade_ms: 0, priority: 25, additive: false, scope: Body), source: "EFST_SOULLINK blue character fill; official EF_ASURABODY outline is also launched by status_effect_launches.ron"),
         (id: 132, kind: BodyTint(tint: (255, 100, 100), hold_ms: 0, fade_ms: 0, priority: 30, additive: true, scope: Body), source: "official EF_REDBODY SetColor(255,100,100) + render.flags |= 1 body blend - EFST_AUTOBERSERK (rodecomp)"),
         (id: 107, kind: BodyTint(tint: (255, 100, 100), hold_ms: 0, fade_ms: 0, priority: 30, additive: true, scope: Body), source: "official EF_REDBODY SetColor(255,100,100) + render.flags |= 1 body blend - EFST_BERSERK (rodecomp)"),
         (id: 105, kind: BodyTint(tint: (255, 255, 160), hold_ms: 0, fade_ms: 0, priority: 30, additive: false, scope: Body), source: "official EF_LKCONCENTRATION SetColor(255,255,160) (rodecomp)"),

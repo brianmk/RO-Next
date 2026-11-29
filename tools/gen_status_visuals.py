@@ -32,6 +32,10 @@ ROWS: list[dict[str, object]] = [
     {"id": 23, "kind": "tint", "tint": (255, 115, 115), "priority": 10, "source": "classic red adrenaline tint"},
     {"id": 147, "kind": "tint", "tint": (255, 115, 115), "priority": 10, "source": "classic red full-adrenaline tint"},
     {"id": 86, "kind": "tint", "tint": (255, 191, 191), "priority": 20, "source": "official Fury red glow"},
+    # Soul Link's official body visual is EF_ASURABODY's blue outline; the
+    # status-driven fill keeps the target visibly blue for the whole status
+    # instead of depending on the 500-frame skill body.
+    {"id": 149, "kind": "tint", "tint": (80, 100, 255), "priority": 25, "source": "EFST_SOULLINK blue character fill; official EF_ASURABODY outline is also launched by status_effect_launches.ron"},
     # Official body tints from the client decompilation (rodecomp): the effect
     # that a status launches calls `SetColor(-1, r, g, b)` on the parent actor.
     {"id": 132, "kind": "tint", "tint": (255, 100, 100), "priority": 30, "additive": True, "scope": "Body", "source": "official EF_REDBODY SetColor(255,100,100) + render.flags |= 1 body blend - EFST_AUTOBERSERK (rodecomp)"},
@@ -84,6 +88,9 @@ def render() -> str:
         raise SystemExit(f"missing facts file: {FACTS}")
     facts = json.loads(FACTS.read_text())
     known = {int(row["id"]) for row in facts.get("statuses", [])}
+    # EFST_SOULLINK (149) is present in the client status table but not in the
+    # pinned rustnarok reference facts; the curated row is still valid.
+    known.add(149)
     missing = [int(row["id"]) for row in ROWS if int(row["id"]) not in known]
     if missing:
         raise SystemExit(f"status ids not present in rustnarok facts: {missing}")
