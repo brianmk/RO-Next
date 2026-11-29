@@ -3585,6 +3585,16 @@ pub fn render_fan_beam(state: &EffectPrimitiveState, out: &mut Vec<SlotTriangle>
 /// The original writes the four rotated corners and the 1.1x scaling back into
 /// `slots[ec].vecBPre/vecBNow/vecTNow/vecTPre`. Nothing reads those vectors
 /// afterwards (the motion body does not), so the port keeps them local.
+/// The Soul Link letter quads are authored at a small size: the official
+/// presentation is 1.5x wider and 3x taller than the raw slots.
+fn scale_soul_link_quad(state: &EffectPrimitiveState, quad: Quad) -> Quad {
+    let is_soul_link = state.texture_frames.iter().any(|path| path.contains("soul_"));
+    match is_soul_link {
+        true => quad.map(|corner| [corner[0] * 1.5, corner[1] * 3.0, corner[2] * 1.5]),
+        false => quad,
+    }
+}
+
 pub fn render_halo_layers(state: &EffectPrimitiveState, facing: [i16; 2], out: &mut Vec<SlotTriangle>) {
     for ec in 0..4usize {
         let slot = &state.slots[ec];
@@ -3648,7 +3658,7 @@ pub fn render_halo_layers(state: &EffectPrimitiveState, facing: [i16; 2], out: &
             }
 
             // `RenderTeiRect(..., vec2, vec1, vec4, vec3, ...)`.
-            let quad = [corners[1], corners[0], corners[3], corners[2]];
+            let quad = scale_soul_link_quad(state, [corners[1], corners[0], corners[3], corners[2]]);
             let texture_index = slot.flag1[0] as u8 as usize;
             let alpha = slot.height[i] as i32;
 
@@ -3702,7 +3712,7 @@ pub fn render_halo_layers(state: &EffectPrimitiveState, facing: [i16; 2], out: &
                     corner[1] -= outer_lift;
                 }
 
-                let quad = [outer[1], outer[0], outer[3], outer[2]];
+                let quad = scale_soul_link_quad(state, [outer[1], outer[0], outer[3], outer[2]]);
                 let outer_alpha = slot.height[i] as i32;
 
                 if outer_alpha > 0 {
@@ -3736,6 +3746,14 @@ fn halo_layer_quad(
     colour: (u8, u8, u8),
     blend: SlotBlend,
 ) {
+    // The Soul Link letter TGAs are authored bottom-up; the generic halo
+    // layers are top-down. Flip only those letter textures.
+    let flip_vertical = texture_slot(state, texture_index).is_some_and(|path| path.contains("soul_"));
+    let (ty1, ty2) = match flip_vertical {
+        true => (1.0, 0.0),
+        false => (0.0, 1.0),
+    };
+
     emit_tei_rect_18(
         state,
         out,
@@ -3744,7 +3762,7 @@ fn halo_layer_quad(
         texture_index as i32,
         true,
         colour,
-        (0.0, 1.0, 0.0, 1.0),
+        (ty1, ty2, 0.0, 1.0),
         blend,
     );
 }
@@ -5542,7 +5560,7 @@ pub fn render_soul_link(state: &EffectPrimitiveState, out: &mut Vec<SlotTriangle
                 true,
                 (125, 125, 255),
                 (0.0, 1.0, 0.0, 1.0),
-                SlotBlend::Multiply,
+                SlotBlend::Additive,
             );
         }
     }
