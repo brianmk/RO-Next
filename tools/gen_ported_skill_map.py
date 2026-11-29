@@ -114,7 +114,7 @@ TARGET_PHASES = {"Ground", "Release", "Hit"}
 # PR_IMPOSITIO/PR_SUFFRAGIUM/PR_ASPERSIO/PR_STRECOVERY/PR_LEXDIVINA/
 # PR_LEXAETERNA/ALL_RESURRECTION/TF_DETOXIFY/PR_SLOWPOISON. PR_KYRIE,
 # PR_MAGNIFICAT, PR_GLORIA and AL_ANGELUS stay on the caster (`source`).
-TARGETED_CAST_SKILLS = {29, 30, 34, 35, 53, 54, 66, 67, 68, 71, 72, 76, 78}
+TARGETED_CAST_SKILLS = {29, 30, 34, 35, 53, 54, 66, 67, 68, 71, 72, 76, 78, 361, 691}
 
 # `JobInheritance.cpp:2086` (`AS_GRIMTOOTH`) and `:2100` (`AS_SPEARBOOMERANG`
 # via `PlaySkillEffect`) launch these on the source actor; both bodies travel
@@ -253,11 +253,6 @@ MANUAL_MAPPINGS: list[tuple[int, str, str, str]] = [
     (484, "Gravitation", "Success", "RagEffect.cpp:14550-14560 (EF_GRAVITATION)"),
     (80, "Firepillarbomb", "Success", "RagEffect.cpp:24977-25010 (EF_FIREPILLARBOMB)"),
     (2267, "SuiExplosion", "Success", "RagEffect.cpp:25178-25190 (EF_SUI_EXPLOSION)"),
-    (304, "Dance2", "Success", "GameModePackets.cpp:20775-20779 (BD_ADAPTATION source->LaunchEffect(EF_DANCE2))"),
-    (428, "Doublegumgang", "Success", "GameModePackets.cpp:19198-19207 (SG_SUN_WARM -> EF_DOUBLEGUMGANG)"),
-    (429, "Doublegumgang", "Success", "GameModePackets.cpp:19198-19207 (SG_MOON_WARM -> EF_DOUBLEGUMGANG)"),
-    (430, "Doublegumgang", "Success", "GameModePackets.cpp:19198-19207 (SG_STAR_WARM -> EF_DOUBLEGUMGANG)"),
-    (487, "BeginspellN6", "Success", "GameModePackets.cpp:19302-19306 (CG_LONGINGFREEDOM -> EF_BEGINSPELL_N6)"),
 ]
 
 CURATED_EXTRA_EFFECTS: dict[int, tuple[str, str, str]] = {

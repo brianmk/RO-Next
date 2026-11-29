@@ -797,7 +797,7 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
         EffectId::Lkconcentration,
         PortedAnchor::Caster,
     ),
-    (SkillId(361), SkillPhase::Success, EffectId::Assumptio, PortedAnchor::Caster),
+    (SkillId(361), SkillPhase::Success, EffectId::Assumptio, PortedAnchor::Target),
     (SkillId(364), SkillPhase::Success, EffectId::Energydrain, PortedAnchor::Caster),
     (SkillId(365), SkillPhase::Success, EffectId::Magiccrasher, PortedAnchor::Caster),
     (SkillId(366), SkillPhase::Cast, EffectId::Lightblade, PortedAnchor::Caster),

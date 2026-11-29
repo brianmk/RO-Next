@@ -141,10 +141,15 @@ fn secondary_ported_effect(skill_id: SkillId, phase: SkillPhase) -> Option<ragna
         return None;
     }
 
-    // SL_* used to spawn `EF_ASURABODY` here. That body only sets the blue
-    // outlineAlpha silhouette, which reads as an outline rather than a tint.
-    // Soul Link now applies a blue sprite tint directly in
-    // `spawn_skill_effect_phase`; keep the outline lane disabled.
+    // `HP_ASSUMPTIO` (361) / `CASH_ASSUMPTIO` (691) launch BOTH official
+    // bodies (`GameModePackets.cpp:19404-19409`):
+    //   EF_ASSUMPTIO  -> render.flags & 8 pulse outline (primary)
+    //   EF_ASSUMPTIO2 -> asum.str + 아숨프티오.wav (secondary)
+    // The primary map has one id per skill, so the .str body is spawned here.
+    if matches!(skill_id.0, 361 | 691) {
+        return Some(ragnarok_packets::EffectId::Assumptio2);
+    }
+
     let _ = (skill_id, phase);
     None
 }
@@ -1285,6 +1290,7 @@ mod tests {
             crate::port::skill_map::PortedAnchor::Target
         );
         assert_eq!(secondary_ported_effect(SkillId(461), SkillPhase::Success), None);
+        assert_eq!(secondary_ported_effect(SkillId(361), SkillPhase::Success), Some(EffectId::Assumptio2));
         assert_eq!(secondary_ported_effect(SkillId(461), SkillPhase::Hit), None);
     }
 
