@@ -145,8 +145,14 @@ func fragment(input: ForwardEntityBindlessVertexOutput) -> ForwardEntityFragment
         // Premultiply in the opaque/WBOIT pipelines so transparent texels write
         // no colour (the old `white + dst` was the rectangular Assumptio veil);
         // the additive pipeline keeps the unpremultiplied colour.
-        let flat_color = (ADDITIVE != 0u) ? input.color.rgb : input.color.rgb * alpha_channel;
-        flat_output.color = float4(flat_color, alpha_channel);
+        //
+        // Convert the spec constant to a value first, exactly like PASS_MODE: a
+        // direct select on ADDITIVE becomes a SPIR-V OpSpecConstantOp that naga
+        // rejects ("UnsupportedInstruction(Type, SpecConstantOp)").
+        let additive = uint(float(ADDITIVE));
+        let additive_value = float(additive);
+        let flat_scale = additive_value + (1.0 - additive_value) * alpha_channel;
+        flat_output.color = float4(input.color.rgb * flat_scale, alpha_channel);
         flat_output.depth = saturate(input.position.z);
         return flat_output;
     }
