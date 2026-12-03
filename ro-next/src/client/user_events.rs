@@ -218,6 +218,9 @@ impl Client {
                 InputEvent::OpenCartWindow => self.handle_input_open_cart_window(event, input_report, client_tick),
                 InputEvent::BrowseVendingShop { .. } => self.handle_input_browse_vending_shop(event, input_report, client_tick),
                 InputEvent::BuyVendingItem { .. } => self.handle_input_buy_vending_item(event, input_report, client_tick),
+                InputEvent::OpenVendingShopItemInfo { .. } => {
+                    self.handle_input_open_vending_shop_item_info(event, input_report, client_tick)
+                }
                 InputEvent::VendingOpen => self.handle_input_vending_open(event, input_report, client_tick),
                 InputEvent::VendingCancel => self.handle_input_vending_cancel(event, input_report, client_tick),
                 InputEvent::ToggleQuestWindow => self.handle_input_toggle_quest_window(event, input_report, client_tick),

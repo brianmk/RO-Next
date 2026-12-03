@@ -85,6 +85,10 @@ pub enum SkinImage {
     VendingCancelHovered,
     /// Bottom-right resize grip of the vending cart window (`btn_resize.bmp`).
     VendingResize,
+    /// Close button of the vending shop window (normal).
+    VendingClose,
+    /// Close button of the vending shop window (hovered).
+    VendingCloseHovered,
 }
 
 impl SkinImage {
@@ -114,7 +118,9 @@ impl SkinImage {
             | Self::VendingOkHovered
             | Self::VendingCancel
             | Self::VendingCancelHovered
-            | Self::VendingResize => None,
+            | Self::VendingResize
+            | Self::VendingClose
+            | Self::VendingCloseHovered => None,
         }
     }
 }
@@ -152,6 +158,8 @@ struct SkinTexturesInner {
     vending_cancel: Option<Arc<Texture>>,
     vending_cancel_hovered: Option<Arc<Texture>>,
     vending_resize: Option<Arc<Texture>>,
+    vending_close: Option<Arc<Texture>>,
+    vending_close_hovered: Option<Arc<Texture>>,
     equipment_panel: Option<Arc<Texture>>,
     status_panel: Option<Arc<Texture>>,
     chat_panel: Option<Arc<Texture>>,
@@ -232,6 +240,8 @@ impl SkinTexturesInner {
             vending_cancel: load(texture_loader, "btn_cancel.bmp"),
             vending_cancel_hovered: load(texture_loader, "btn_cancel_a.bmp"),
             vending_resize: load(texture_loader, "btn_resize.bmp"),
+            vending_close: load(texture_loader, "btn_close.bmp"),
+            vending_close_hovered: load(texture_loader, "btn_close_a.bmp"),
             equipment_panel: load(texture_loader, "basic_interface\\equipwin_bg.bmp"),
             status_panel: load(texture_loader, "basic_interface\\statwin_bg.bmp"),
             chat_panel: load(texture_loader, "basic_interface\\chatwin0_bg.bmp"),
@@ -267,6 +277,8 @@ impl SkinTexturesInner {
             SkinImage::VendingCancel => self.vending_cancel.clone(),
             SkinImage::VendingCancelHovered => self.vending_cancel_hovered.clone(),
             SkinImage::VendingResize => self.vending_resize.clone(),
+            SkinImage::VendingClose => self.vending_close.clone(),
+            SkinImage::VendingCloseHovered => self.vending_close_hovered.clone(),
             SkinImage::EquipmentPanel => self.equipment_panel.clone(),
             SkinImage::StatusPanel => self.status_panel.clone(),
             SkinImage::ChatPanel => self.chat_panel.clone(),

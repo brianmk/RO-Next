@@ -156,13 +156,7 @@ impl Client {
                 };
                 let item = self.async_loader.request_shop_item_metadata_load(entry.item);
 
-                VendingShopItem::new(
-                    item.item_id.0,
-                    item.metadata.name.clone(),
-                    item.price.0,
-                    stock,
-                    entry.cart_index,
-                )
+                VendingShopItem::new(item.item_id.0, item.price.0, stock, entry.cart_index, item.metadata)
             })
             .collect();
 

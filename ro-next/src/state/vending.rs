@@ -152,23 +152,31 @@ impl Vending {
 /// The server list (`ZC_PC_PURCHASE_ITEMLIST_FROMMC`, 0x0800) carries the
 /// seller's cart slot; the client has to echo it back in
 /// `CZ_PC_PURCHASE_ITEMLIST_FROMMC` (0x0134) to buy that row.
-#[derive(Clone, Debug, PartialEq, Eq, RustState, StateElement)]
+#[derive(Clone, Debug)]
 pub struct VendingShopItem {
     pub item_id: u32,
-    pub name: String,
     pub price: u32,
     pub stock: u16,
     pub cart_index: InventoryIndex,
+    /// Client-side item data (icon, stats, description, tooltip) loaded from
+    /// `iteminfo` when the shop list arrives. The packet only carries item ids.
+    pub metadata: crate::world::ResourceMetadata,
 }
 
 impl VendingShopItem {
-    pub fn new(item_id: u32, name: String, price: u32, stock: u16, cart_index: InventoryIndex) -> Self {
+    pub fn new(
+        item_id: u32,
+        price: u32,
+        stock: u16,
+        cart_index: InventoryIndex,
+        metadata: crate::world::ResourceMetadata,
+    ) -> Self {
         Self {
             item_id,
-            name,
             price,
             stock,
             cart_index,
+            metadata,
         }
     }
 }
@@ -360,8 +368,8 @@ mod tests {
 
         let mut browse = VendingBrowse::default();
         browse.open(42, 7, "Potion Shop".into(), vec![
-            VendingShopItem::new(501, "Red Potion".into(), 50, 2, InventoryIndex(0)),
-            VendingShopItem::new(502, "Apple".into(), 10, 1, InventoryIndex(1)),
+            VendingShopItem::new(501, 50, 2, InventoryIndex(0), Default::default()),
+            VendingShopItem::new(502, 10, 1, InventoryIndex(1), Default::default()),
         ]);
 
         assert!(browse.is_active());

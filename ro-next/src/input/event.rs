@@ -555,6 +555,12 @@ pub enum InputEvent {
         /// does not have enough zeny.
         price: u32,
     },
+    /// Open the full item preview (image, description, stats) of a row in the
+    /// vending shop browse window.
+    OpenVendingShopItemInfo {
+        /// Seller cart slot from the shop list.
+        cart_index: InventoryIndex,
+    },
     /// Open or close the Rodex mailbox window. Opening also requests the inbox
     /// (`CZ_REQ_OPEN_MAILBOX2`, 0x0AC0).
     OpenMailboxWindow,

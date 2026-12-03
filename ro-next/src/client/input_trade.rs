@@ -66,6 +66,58 @@ impl Client {
         self.close_vending_editor();
     }
 
+    /// `InputEvent::OpenVendingShopItemInfo`.
+    pub(crate) fn handle_input_open_vending_shop_item_info(
+        &mut self,
+        event: InputEvent,
+        _input_report: &InputReport,
+        _client_tick: ClientTick,
+    ) {
+        let InputEvent::OpenVendingShopItemInfo { cart_index } = event else {
+            unreachable!("handle_input_open_vending_shop_item_info called with a different event variant");
+        };
+
+        let Some(item) = self
+            .client_state
+            .follow(client_state().vending_browse())
+            .items()
+            .iter()
+            .find(|item| item.cart_index == cart_index)
+            .cloned()
+        else {
+            return;
+        };
+
+        // The shop list packet only carries item ids, so the row has no player
+        // inventory entry. Build the same item shape the inventory uses and
+        // open the normal item preview (artwork, description, stats) for it.
+        let inventory_item = ro_next_networking::InventoryItem {
+            metadata: item.metadata,
+            index: item.cart_index,
+            item_id: ragnarok_packets::ItemId(item.item_id),
+            item_type: 0,
+            slot: [0; 4],
+            hire_expiration_date: 0,
+            details: ro_next_networking::InventoryItemDetails::Regular {
+                amount: match item.stock {
+                    u16::MAX => 1,
+                    stock => stock,
+                },
+                equipped_position: ragnarok_packets::EquipPosition::empty(),
+                flags: ragnarok_packets::RegularItemFlags::IDENTIFIED,
+            },
+        };
+
+        super::items::open_item_info_window_for_item(
+            &self.client_state,
+            &mut self.interface,
+            &inventory_item,
+            None,
+            &self.library,
+            &self.texture_loader,
+        );
+    }
+
     /// `InputEvent::VendingOpen`.
     pub(crate) fn handle_input_vending_open(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
         let InputEvent::VendingOpen = event else {
