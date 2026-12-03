@@ -50,6 +50,7 @@ struct ForwardEntityBindlessVertexOutput {
 [[vk::binding(1, 2)]] var textures: Texture2D[];
 
 [[vk::constant_id(0)]] const var PASS_MODE: uint;
+[[vk::constant_id(1)]] const var ADDITIVE: uint;
 
 [[shader("vertex")]]
 func vs_main(input: EntityVertexInput) -> ForwardEntityBindlessVertexOutput {
@@ -141,7 +142,11 @@ func fragment(input: ForwardEntityBindlessVertexOutput) -> ForwardEntityFragment
     // unlit instance colour, texture alpha only.
     if ((input.flags & 2u) != 0u) {
         var flat_output: ForwardEntityFragmentOutput;
-        flat_output.color = float4(input.color.rgb, alpha_channel);
+        // Premultiply in the opaque/WBOIT pipelines so transparent texels write
+        // no colour (the old `white + dst` was the rectangular Assumptio veil);
+        // the additive pipeline keeps the unpremultiplied colour.
+        let flat_color = (ADDITIVE != 0u) ? input.color.rgb : input.color.rgb * alpha_channel;
+        flat_output.color = float4(flat_color, alpha_channel);
         flat_output.depth = saturate(input.position.z);
         return flat_output;
     }
