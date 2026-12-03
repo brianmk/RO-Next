@@ -1292,6 +1292,8 @@ impl Client {
                 return;
             };
 
+            let mut played_layer_sound = false;
+
             for layer in layers {
                 let center = match layer.attached_entity {
                     true => EffectCenter::Entity(entity_id, position),
@@ -1303,8 +1305,11 @@ impl Client {
                         let path = format!("{}.str", layer.file);
 
                         match layer.attached_entity {
-                            true => self.spawn_entity_effect(&path, entity_id, Vector3::new(0.0, 0.0, 0.0), 1.0, Color::WHITE, 0.0),
-                            false => self.spawn_position_effect(&path, position, Vector3::new(0.0, 0.0, 0.0), 1.0, Color::WHITE, 0.0),
+                            // Item `.str` clips are authored for the official fixed
+                            // screen scale; at the client's field of view they read
+                            // very small, so draw them five times larger.
+                            true => self.spawn_entity_effect(&path, entity_id, Vector3::new(0.0, 0.0, 0.0), 5.0, Color::WHITE, 0.0),
+                            false => self.spawn_position_effect(&path, position, Vector3::new(0.0, 0.0, 0.0), 5.0, Color::WHITE, 0.0),
                         }
                     }
                     crate::world::item_effects::ItemEffectKind::Spr => {
@@ -1312,7 +1317,7 @@ impl Client {
                         let params = SpriteEffectParams {
                             files: &[sprite.as_str()],
                             offset: Vector3::new(0.0, 6.0, 0.0),
-                            scale: 1.0,
+                            scale: 5.0,
                             duration_ms: 1000,
                             color: Color::WHITE,
                             additive: false,
@@ -1338,7 +1343,17 @@ impl Client {
                     let path = format!("data\\wav\\{}.wav", wav.replace('/', "\\"));
                     let sound = self.audio_engine.load(&path);
                     self.audio_engine.play_spatial_sound_effect(sound, position, 250.0);
+                    played_layer_sound = true;
                 }
+            }
+
+            // Most potions/foods have no per-effect `wav` in the official
+            // effect table, but consuming one is still audible. Fall back to
+            // the shared heal/potion drink sound so every consumable plays
+            // exactly one sound.
+            if !played_layer_sound {
+                let sound = self.audio_engine.load("data\\wav\\_heal_effect.wav");
+                self.audio_engine.play_spatial_sound_effect(sound, position, 250.0);
             }
 
             return;
