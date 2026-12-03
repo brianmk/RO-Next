@@ -33,7 +33,7 @@ pub const TEXT_Y: f32 = 8.0;
 /// Width available for the shop name.
 pub const TEXT_WIDTH: f32 = 176.0;
 /// Shop name font height (larger than the official 12 px so it reads at 4K).
-pub const TEXT_FONT_SIZE: f32 = 18.0;
+pub const TEXT_FONT_SIZE: f32 = 20.0;
 
 /// The generated bubble texture is twice the logical size so interface
 /// scaling and high quality interfaces do not blur the outline.

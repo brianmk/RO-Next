@@ -243,6 +243,14 @@ impl VendingBrowse {
         &self.items
     }
 
+    /// Refresh the icon of every shop row with the given item id after the
+    /// asynchronous item sprite finished loading.
+    pub fn update_item_sprite(&mut self, item_id: u32, texture: std::sync::Arc<crate::graphics::Texture>) {
+        self.items.iter_mut().filter(|item| item.item_id == item_id).for_each(|item| {
+            item.metadata.texture = Some(texture.clone());
+        });
+    }
+
     /// Reduce the locally shown stock after a purchase. The server does not
     /// send an updated shop list on success (only the buyer's inventory and
     /// zeny change), so the browse list has to update itself.

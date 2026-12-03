@@ -485,9 +485,11 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
                             width: crate::renderer::vending_sign::SIGN_WIDTH * scaling,
                             height: crate::renderer::vending_sign::SIGN_HEIGHT * scaling,
                         };
+                        // Integer positions keep the glyph atlas sampling
+                        // crisp (the camera projection is fractional).
                         let position = ScreenPosition {
-                            left: anchor.left - size.width / 2.0,
-                            top: anchor.top - size.height - 2.0 * scaling,
+                            left: (anchor.left - size.width / 2.0).round(),
+                            top: (anchor.top - size.height - 2.0 * scaling).round(),
                         };
 
                         self.middle_interface_renderer.render_sprite(
@@ -519,12 +521,15 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
 
                         let text_area_width = crate::renderer::vending_sign::TEXT_WIDTH * scaling;
                         let (text, font_size) = fitted_shop_sign_text(self.middle_interface_renderer, shop_name, text_area_width);
-                        self.middle_interface_renderer.render_text(
+                        // A same-colour outline makes the small black text
+                        // bolder and much easier to read on the white bubble.
+                        self.middle_interface_renderer.render_outlined_text(
                             &text,
                             ScreenPosition {
-                                left: position.left + crate::renderer::vending_sign::TEXT_X * scaling,
-                                top: position.top + crate::renderer::vending_sign::TEXT_Y * scaling,
+                                left: (position.left + crate::renderer::vending_sign::TEXT_X * scaling).round(),
+                                top: (position.top + crate::renderer::vending_sign::TEXT_Y * scaling).round(),
                             },
+                            Color::BLACK,
                             Color::BLACK,
                             FontSize(font_size),
                             AlignHorizontal::Left,
