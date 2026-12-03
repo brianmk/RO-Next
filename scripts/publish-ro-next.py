@@ -142,6 +142,10 @@ def stage(remote: str, web_root: str, exe: Path, linux: Path, version: str, hd_d
         handle.write(version)
         version_file = Path(handle.name)
 
+    # rsync -a preserves the mode: a 0600 temp file would make the web server
+    # return 500 when the patcher downloads ro-next.version.
+    os.chmod(version_file, 0o644)
+
     try:
         run(["rsync", "-a", "-e", "ssh", str(version_file), f"{remote}:{payload}/ro-next.version"])
     finally:
@@ -247,6 +251,22 @@ def verify(exe: Path, linux: Path, version: str, timeout: float, hd_dir: Path | 
         ] + (["--hd-dir", str(hd_dir), "--require-hd"] if hd_dir is not None else []))
     finally:
         manifest_path.unlink()
+
+    # The manifest hash check cannot see file permissions; the patcher also
+    # downloads `ro-next.version` directly, which exposed a 0600 file as a 500.
+    entries = {entry["path"]: entry for entry in manifest.get("files", [])}
+    version_entry = entries.get("ro-next.version")
+    if version_entry is None:
+        raise SystemExit("error: payload has no ro-next.version")
+
+    url = version_entry.get("url", "")
+    if url.startswith("/"):
+        url = API_BASE.split("/patcher-server", 1)[0] + url
+
+    result = subprocess.run(["curl", "-sk", "-w", "\n%{http_code}", url], capture_output=True, text=True)
+    body, _, status = result.stdout.rpartition("\n")
+    if status.strip() != "200" or body.strip() != version:
+        raise SystemExit(f"error: ro-next.version download failed (HTTP {status.strip()}, body {body.strip()!r})")
 
     print(f"verified release {version}: live manifest matches the local build")
 
