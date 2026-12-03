@@ -1,6 +1,7 @@
 use wgpu::{
-    BlendState, ColorTargetState, ColorWrites, Device, FragmentState, MultisampleState, PipelineCompilationOptions,
-    PipelineLayoutDescriptor, PrimitiveState, Queue, RenderPass, RenderPipeline, RenderPipelineDescriptor, VertexState,
+    BindGroup, BindGroupDescriptor, BindGroupEntry, BindingResource, BlendState, ColorTargetState, ColorWrites, Device,
+    FragmentState, MultisampleState, PipelineCompilationOptions, PipelineLayoutDescriptor, PrimitiveState, Queue, RenderPass,
+    RenderPipeline, RenderPipelineDescriptor, VertexState,
 };
 
 use crate::graphics::passes::{
@@ -13,6 +14,7 @@ const DRAWER_NAME: &str = "post processing weather";
 
 pub(crate) struct PostProcessingWeatherDrawer {
     pipeline: RenderPipeline,
+    depth_bind_group: BindGroup,
 }
 
 impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttachmentCount::None }> for PostProcessingWeatherDrawer {
@@ -24,15 +26,21 @@ impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttac
         device: &Device,
         _queue: &Queue,
         shader_compiler: &ShaderCompiler,
-        _global_context: &GlobalContext,
+        global_context: &GlobalContext,
         render_pass_context: &Self::Context,
     ) -> Self {
-        let shader_module = shader_compiler.create_shader_module("postprocessing", "weather");
+        // The volumetric cloud deck reconstructs the scene from the depth
+        // buffer. MSAA and single-sample depth need different texture types.
+        let shader_module = match global_context.msaa.multisampling_activated() {
+            false => shader_compiler.create_shader_module("postprocessing", "weather"),
+            true => shader_compiler.create_shader_module("postprocessing", "weather_msaa"),
+        };
         let pass_bind_group_layouts = Self::Context::bind_group_layout(device);
+        let depth_bind_group_layout = GlobalContext::weather_bind_group_layout(device, global_context.msaa);
 
         let pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some(DRAWER_NAME),
-            bind_group_layouts: &[Some(pass_bind_group_layouts[0])],
+            bind_group_layouts: &[Some(pass_bind_group_layouts[0]), Some(depth_bind_group_layout)],
             immediate_size: 0,
         });
 
@@ -62,11 +70,24 @@ impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttac
             multiview_mask: None,
         });
 
-        Self { pipeline }
+        let depth_bind_group = device.create_bind_group(&BindGroupDescriptor {
+            label: Some("weather depth"),
+            layout: depth_bind_group_layout,
+            entries: &[BindGroupEntry {
+                binding: 0,
+                resource: BindingResource::TextureView(global_context.forward_depth_texture.get_texture_view()),
+            }],
+        });
+
+        Self {
+            pipeline,
+            depth_bind_group,
+        }
     }
 
     fn draw(&mut self, pass: &mut RenderPass<'_>, _draw_data: Self::DrawData<'_>) {
         pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(1, &self.depth_bind_group, &[]);
         pass.draw(0..3, 0..1);
     }
 }

@@ -1581,6 +1581,35 @@ impl GlobalContext {
         })
     }
 
+    /// Depth buffer used by the procedural weather shader to reconstruct the
+    /// scene for the near-surface volumetric cloud deck.
+    fn weather_bind_group_layout(device: &Device, msaa: Msaa) -> &'static BindGroupLayout {
+        static LAYOUT_NO_MSAA: OnceLock<BindGroupLayout> = OnceLock::new();
+        static LAYOUT_WITH_MSAA: OnceLock<BindGroupLayout> = OnceLock::new();
+
+        let layout_lock = if msaa.multisampling_activated() {
+            &LAYOUT_WITH_MSAA
+        } else {
+            &LAYOUT_NO_MSAA
+        };
+
+        layout_lock.get_or_init(|| {
+            device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+                label: Some("weather"),
+                entries: &[BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: ShaderStages::FRAGMENT,
+                    ty: BindingType::Texture {
+                        sample_type: TextureSampleType::Depth,
+                        view_dimension: TextureViewDimension::D2,
+                        multisampled: msaa.multisampling_activated(),
+                    },
+                    count: None,
+                }],
+            })
+        })
+    }
+
     #[cfg(feature = "debug")]
     fn debug_bind_group_layout(device: &Device, msaa: Msaa) -> &'static BindGroupLayout {
         static LAYOUT_NO_MSAA: OnceLock<BindGroupLayout> = OnceLock::new();
