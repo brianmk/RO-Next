@@ -144,6 +144,34 @@ impl WindowCache {
         }
     }
 
+    /// Fills window classes that the personal cache does not know from the
+    /// shipped default layout.
+    ///
+    /// Older clients (or a first run that raced the patcher seed) could save a
+    /// minimal cache containing only the hardcoded positions, which left every
+    /// other window at the centred fallback. Missing entries are taken from
+    /// the default layout; entries the player already has are never touched.
+    fn merge_missing_defaults(&mut self) {
+        let Some(defaults) = Self::read_entries(Self::DEFAULT_FILE_NAME) else {
+            return;
+        };
+
+        let mut added = 0usize;
+        for (class, state) in defaults {
+            if let std::collections::hash_map::Entry::Vacant(entry) = self.entries.entry(class) {
+                entry.insert(state);
+                added += 1;
+            }
+        }
+
+        if added > 0 {
+            crate::logging::log_debug!(
+                "settings: filled {added} missing window positions from {}",
+                Self::DEFAULT_FILE_NAME
+            );
+        }
+    }
+
     fn load() -> Option<Self> {
         #[cfg(feature = "debug")]
         print_debug!("loading window cache from {}", Self::FILE_NAME.magenta());
@@ -152,7 +180,8 @@ impl WindowCache {
 
         // The personal cache always wins once it exists.
         if let Some(entries) = Self::read_entries(Self::FILE_NAME) {
-            let cache = Self { entries };
+            let mut cache = Self { entries };
+            cache.merge_missing_defaults();
             crate::logging::log_debug!("settings: loaded window cache with {} entries", cache.entries.len());
             return Some(cache);
         }
