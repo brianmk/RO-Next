@@ -71,6 +71,11 @@ pub(crate) struct ForwardEntityDrawer {
     /// Number of leading instances that use the regular transparent blend; the
     /// remaining instances are additive. `prepare` partitions them.
     additive_start: usize,
+    /// Index of the first flat additive instance. The opaque pass stops before
+    /// it: a flat additive copy in the opaque pass writes its whole
+    /// sprite-frame quad (transparent texels become `white + dst`, the
+    /// Assumptio veil).
+    flat_additive_start: usize,
     instance_data: Vec<InstanceData>,
     /// Instance order built by `prepare` (non-additive first, additive last),
     /// shared by the bindless draw ranges and the texture switching of the
@@ -226,6 +231,7 @@ impl Drawer<{ BindGroupCount::Two }, { ColorAttachmentCount::Three }, { DepthAtt
             additive_pipeline,
             draw_count: 0,
             additive_start: 0,
+            flat_additive_start: 0,
             instance_data: Vec::default(),
             order: Vec::default(),
             ordered_textures: Vec::default(),
@@ -243,11 +249,14 @@ impl Drawer<{ BindGroupCount::Two }, { ColorAttachmentCount::Three }, { DepthAtt
 
         match draw_data.pass_mode {
             EntityPassMode::Opaque => {
-                // The opaque pass is unchanged: additive statuses keep their
-                // regular lit body and the glow is added in the transparent
-                // pass, so every instance uses the opaque pipeline here.
+                // The non-flat additive statuses keep their regular lit body
+                // here and the glow is added in the transparent pass, so they
+                // use the opaque pipeline too. The flat additive copies are
+                // additive-only: in the opaque pass their whole frame quad
+                // would be written (transparent texels become white + dst),
+                // which is the Assumptio rectangular veil.
                 pass.set_pipeline(&self.opaque_pipeline);
-                self.draw_instances(pass, 0..self.draw_count);
+                self.draw_instances(pass, 0..self.flat_additive_start);
             }
             EntityPassMode::Transparent => {
                 // `prepare` put the non-additive instances first and the
@@ -275,12 +284,17 @@ impl Prepare for ForwardEntityDrawer {
 
         if self.draw_count == 0 {
             self.additive_start = 0;
+            self.flat_additive_start = 0;
             return;
         }
 
-        // Stable partition: non-additive instances first, additive last. The
-        // split index is where the transparent pass switches pipelines.
-        self.additive_start = partition_additive_last(&mut self.order, instructions.entities);
+        // Stable partition: non-additive, additive non-flat, additive flat.
+        // `additive_start` is where the transparent pass switches pipelines;
+        // `flat_additive_start` is where the opaque pass stops (the flat
+        // additive copies are drawn only by the additive pipeline).
+        let (additive_start, flat_additive_start) = partition_flat_additive_last(&mut self.order, instructions.entities);
+        self.additive_start = additive_start;
+        self.flat_additive_start = flat_additive_start;
 
         if self.bindless_support {
             self.bump.reset();
@@ -597,70 +611,121 @@ impl ForwardEntityDrawer {
     }
 }
 
-/// Stable partition of instance indices: non-additive first, additive last.
-/// Returns the split index, i.e. the first additive instance. `order` is
-/// rebuilt in place so the per-frame path does not allocate.
-fn partition_additive_last<T>(order: &mut Vec<u32>, items: &[T]) -> usize
+/// Stable partition of instance indices into three groups: non-additive,
+/// additive non-flat, additive flat. Returns `(additive_start, flat_start)`,
+/// i.e. the first additive instance and the first flat additive instance.
+/// `order` is rebuilt in place so the per-frame path does not allocate.
+fn partition_flat_additive_last<T>(order: &mut Vec<u32>, items: &[T]) -> (usize, usize)
 where
     T: HasAdditive,
 {
     order.clear();
     order.extend((0..items.len() as u32).filter(|&index| !items[index as usize].additive()));
-    let split = order.len();
-    order.extend((0..items.len() as u32).filter(|&index| items[index as usize].additive()));
-    split
+    let additive_start = order.len();
+    order.extend((0..items.len() as u32).filter(|&index| items[index as usize].additive() && !items[index as usize].flat()));
+    let flat_start = order.len();
+    order.extend((0..items.len() as u32).filter(|&index| items[index as usize].additive() && items[index as usize].flat()));
+    (additive_start, flat_start)
 }
 
 /// Minimal view of an entity instruction needed by the partition helper, so
 /// the ordering rule is unit-testable without constructing GPU resources.
 trait HasAdditive {
     fn additive(&self) -> bool;
+
+    fn flat(&self) -> bool;
 }
 
 impl HasAdditive for EntityInstruction {
     fn additive(&self) -> bool {
         self.additive
     }
+
+    fn flat(&self) -> bool {
+        self.flat
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::partition_additive_last;
+    use super::partition_flat_additive_last;
 
-    impl super::HasAdditive for bool {
+    impl super::HasAdditive for (bool, bool) {
         fn additive(&self) -> bool {
-            *self
+            self.0
+        }
+
+        fn flat(&self) -> bool {
+            self.1
         }
     }
 
     #[test]
     fn additive_instances_are_partitioned_to_the_end() {
         // A frame mixes regular body parts with the glowing ones; the relative
-        // order inside each group must be preserved (stable partition).
-        let flags = [false, true, false, false, true, false];
+        // order inside each group must be preserved (stable partition). The
+        // flat additive copies must be last so the opaque pass can stop before
+        // them.
+        let flags = [
+            (false, false),
+            (true, false),
+            (false, false),
+            (false, false),
+            (true, true),
+            (false, false),
+        ];
         let mut order = Vec::new();
-        let split = partition_additive_last(&mut order, &flags);
+        let (additive_start, flat_start) = partition_flat_additive_last(&mut order, &flags);
 
-        assert_eq!(split, 4, "four non-additive instances come first");
+        assert_eq!(additive_start, 4, "four non-additive instances come first");
+        assert_eq!(flat_start, 5, "the flat additive instance is last");
         assert_eq!(order, vec![0, 2, 3, 5, 1, 4]);
-        assert!(order[..split].iter().all(|&index| !flags[index as usize]));
-        assert!(order[split..].iter().all(|&index| flags[index as usize]));
+        assert!(order[..additive_start].iter().all(|&index| !flags[index as usize].0));
+        assert!(
+            order[additive_start..flat_start]
+                .iter()
+                .all(|&index| flags[index as usize].0 && !flags[index as usize].1)
+        );
+        assert!(
+            order[flat_start..]
+                .iter()
+                .all(|&index| flags[index as usize].0 && flags[index as usize].1)
+        );
     }
 
     #[test]
     fn all_and_no_additive_instances_are_handled() {
         let mut order = Vec::new();
 
-        let none = [false, false, false];
-        assert_eq!(partition_additive_last(&mut order, &none), 3);
+        let none = [(false, false); 3];
+        let (additive_start, flat_start) = partition_flat_additive_last(&mut order, &none);
+        assert_eq!((additive_start, flat_start), (3, 3));
         assert_eq!(order, vec![0, 1, 2]);
 
-        let all = [true, true];
-        assert_eq!(partition_additive_last(&mut order, &all), 0);
+        let all = [(true, false), (true, false)];
+        let (additive_start, flat_start) = partition_flat_additive_last(&mut order, &all);
+        assert_eq!((additive_start, flat_start), (0, 2));
         assert_eq!(order, vec![0, 1]);
 
-        let empty: [bool; 0] = [];
-        assert_eq!(partition_additive_last(&mut order, &empty), 0);
+        let empty: [(bool, bool); 0] = [];
+        let (additive_start, flat_start) = partition_flat_additive_last(&mut order, &empty);
+        assert_eq!((additive_start, flat_start), (0, 0));
         assert!(order.is_empty());
+    }
+
+    #[test]
+    fn flat_additive_is_excluded_from_the_opaque_range() {
+        // The opaque pass draws `0..flat_start`; a flat additive instance must
+        // land at or after `flat_start`, never in the opaque range.
+        let flags = [(false, false), (true, true), (false, false)];
+        let mut order = Vec::new();
+        let (_additive_start, flat_start) = partition_flat_additive_last(&mut order, &flags);
+
+        assert_eq!(order[flat_start..], vec![1]);
+        assert!(
+            order[..flat_start]
+                .iter()
+                .all(|&index| !(flags[index as usize].0 && flags[index as usize].1))
+        );
     }
 }
