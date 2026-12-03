@@ -248,6 +248,10 @@ where
 
     /// Update the size of a registered window.
     fn update_size(&mut self, window_class: App::WindowClass, size: App::Size);
+
+    /// Reset all cached positions to the application's shipped default layout
+    /// and persist the result as the new personal layout.
+    fn reset_layout(&mut self);
 }
 
 /// Glue between [`ro_next_interface`] and the renderer of the application.

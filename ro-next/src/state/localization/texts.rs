@@ -137,6 +137,10 @@ pub struct QolTexts {
     pub keybind_hint_text: String,
     pub keybind_press_key_text: String,
     pub keybind_reset_button_text: String,
+    /// Interface Settings button that restores the shipped window layout.
+    pub reset_window_layout_button_text: String,
+    /// Chat confirmation after the window layout was reset.
+    pub chat_window_layout_reset: String,
     pub chat_keybind_saved: String,
     pub chat_keybinds_reset: String,
     pub hotbar_bar_switch_tooltip: String,
@@ -159,6 +163,8 @@ impl Default for QolTexts {
             keybind_hint_text: "Click a binding, then press the new key. Escape cancels.".to_owned(),
             keybind_press_key_text: "Press a key… (Esc cancels)".to_owned(),
             keybind_reset_button_text: "Reset key bindings".to_owned(),
+            reset_window_layout_button_text: "Reset window layout".to_owned(),
+            chat_window_layout_reset: "Window layout reset to the default.".to_owned(),
             chat_keybind_saved: "Bound {action} to {keys}.".to_owned(),
             chat_keybinds_reset: "Key bindings reset to their defaults.".to_owned(),
             hotbar_bar_switch_tooltip: "Switch between hotbar bar 1 and 2".to_owned(),

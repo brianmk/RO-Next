@@ -311,6 +311,7 @@ impl Client {
                 InputEvent::CancelRebind => self.handle_input_cancel_rebind(event, input_report, client_tick),
                 InputEvent::RebindKey { .. } => self.handle_input_rebind_key(event, input_report, client_tick),
                 InputEvent::ResetKeybinds => self.handle_input_reset_keybinds(event, input_report, client_tick),
+                InputEvent::ResetWindowLayout => self.handle_input_reset_window_layout(event, input_report, client_tick),
                 InputEvent::ToggleBattleMode { .. } => self.handle_input_toggle_battle_mode(event, input_report, client_tick),
                 InputEvent::UseSkillInSlot { .. } => self.handle_input_use_skill_in_slot(event, input_report, client_tick),
                 InputEvent::UseSkill { .. } => self.handle_input_use_skill(event, input_report, client_tick),

@@ -319,6 +319,10 @@ where
                 text: client_state().localization().qol().keybind_reset_button_text(),
                 event: InputEvent::ResetKeybinds,
             },
+            button! {
+                text: client_state().localization().qol().reset_window_layout_button_text(),
+                event: InputEvent::ResetWindowLayout,
+            },
         );
 
         crate::logging::log_trace!("interface_settings: constructed Interface Settings elements, creating window description");

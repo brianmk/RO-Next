@@ -195,4 +195,22 @@ impl Client {
             self.interface.close_window_with_class(WindowClass::Dialog);
         }
     }
+
+    /// `InputEvent::ResetWindowLayout`.
+    ///
+    /// Restores the shipped default window layout, persists it as the new
+    /// personal layout and moves every already-open window immediately.
+    pub(crate) fn handle_input_reset_window_layout(
+        &mut self,
+        event: InputEvent,
+        _input_report: &InputReport,
+        _client_tick: ClientTick,
+    ) {
+        let InputEvent::ResetWindowLayout = event else {
+            unreachable!("handle_input_reset_window_layout called with a different event variant");
+        };
+
+        self.interface.reset_window_layout();
+        self.push_localized_chat(client_state().localization().qol().chat_window_layout_reset(), &[]);
+    }
 }

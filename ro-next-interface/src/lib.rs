@@ -436,6 +436,37 @@ where
         crate::log_trace!("interface: invalidate_layouts generation={}", self.layout_generation);
     }
 
+    /// Restore every window to the shipped default layout.
+    ///
+    /// The window cache is reset and persisted, and already-open windows are
+    /// moved to their default anchors immediately so the reset is visible
+    /// without reopening them. Moving a window afterwards is saved as the
+    /// player's new personal layout.
+    pub fn reset_window_layout(&mut self) {
+        self.window_cache.reset_layout();
+
+        let states: Vec<_> = self
+            .windows
+            .iter()
+            .map(|wrapper| {
+                wrapper
+                    .window
+                    .get_class()
+                    .and_then(|window_class| self.window_cache.get_window_state(window_class))
+            })
+            .collect();
+
+        for (wrapper, state) in self.windows.iter_mut().zip(states) {
+            if let Some((anchor, size)) = state {
+                wrapper.data.anchor = anchor;
+                wrapper.data.size = size;
+            }
+        }
+
+        self.invalidate_layouts();
+        crate::log_debug!("interface: reset all window positions to the default layout");
+    }
+
     #[cfg_attr(feature = "debug", ro_next_debug::profile)]
     pub fn handle_drag(&mut self, delta: App::Size, interface_scaling: f32) {
         self.invalidate_layouts();

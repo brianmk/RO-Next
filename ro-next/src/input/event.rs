@@ -648,6 +648,8 @@ pub enum InputEvent {
     },
     /// Forget all player key binding overrides and restore the data defaults.
     ResetKeybinds,
+    /// Restore every interface window to the shipped default layout.
+    ResetWindowLayout,
     /// Turn the battle-mode keyboard routing on or off (`/bm`). `None` toggles
     /// the current value.
     ToggleBattleMode {
