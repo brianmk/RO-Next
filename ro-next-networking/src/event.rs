@@ -1211,6 +1211,8 @@ pub enum NetworkEvent {
     /// translucent column and rising sparkles) on the user.
     ItemUsed {
         item_id: ragnarok_packets::ItemId,
+        /// Account id of the user (the `AID` field of `ZC_USE_ITEM_ACK`).
+        account_id: ragnarok_packets::AccountId,
     },
     /// The equipped items of the equip-switch window (`ZC_EQUIPSWITCH_LIST`,
     /// 0x0A9B, `clif_equipswitch_list`). Every entry is an inventory index and

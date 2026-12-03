@@ -714,17 +714,23 @@ impl Client {
 
     /// `NetworkEvent::ItemUsed`.
     pub(crate) fn handle_item_used(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
-        let NetworkEvent::ItemUsed { item_id } = event else {
+        let NetworkEvent::ItemUsed { item_id, account_id } = event else {
             unreachable!("handle_item_used called with a different event variant");
         };
 
-        // The official client plays the use-item effect (EF_EXIT)
-        // for consumables above the classic item ids
-        // (`IsAboveItemId600` in the classic client).
-        if item_id.0 > 600
-            && let Some(entity_id) = self.client_state.try_follow(this_entity()).map(|entity| entity.get_entity_id())
-        {
-            self.spawn_item_use_effect(entity_id);
+        // `ZC_USE_ITEM_ACK` names the user in `AID` (the account id, which is
+        // also the entity id of a player). Fall back to the local player when
+        // the id is not visible yet.
+        let entity_id = self
+            .client_state
+            .follow(client_state().entities())
+            .iter()
+            .find(|entity| entity.get_entity_id().0 == account_id.0)
+            .map(|entity| entity.get_entity_id())
+            .or_else(|| self.client_state.try_follow(this_entity()).map(|entity| entity.get_entity_id()));
+
+        if let Some(entity_id) = entity_id {
+            self.spawn_item_use_effect(entity_id, item_id);
         }
     }
 

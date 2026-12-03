@@ -152,6 +152,7 @@ impl Library {
         // and animated opacity, shield item id -> view id and sprite suffixes).
         crate::world::robe::load(game_file_loader);
         crate::world::shield::load(game_file_loader);
+        crate::world::item_effects::load(game_file_loader);
         // The data-driven skill behaviour and procedural effect data (clouds,
         // channeling, warp target, cast circle, warp portal, level aura).
         crate::world::skills::load(game_file_loader);

@@ -1247,6 +1247,68 @@ impl Client {
         )]);
     }
 
+    /// Plays the official effect of a consumed item.
+    ///
+    /// The item id is resolved through `data\client\item_effects.ron`
+    /// (roBrowser's `DB/Items/ItemEffect.js`); the effect id then plays the
+    /// `.str`/`.spr` layers and sound of `data\client\item_effect_visuals.ron`
+    /// (roBrowser's `DB/Effects/EffectTable.js`). Items without a row keep the
+    /// classic `EF_EXIT` column for ids above 600.
+    pub(crate) fn spawn_item_use_effect(&mut self, entity_id: EntityId, item_id: ItemId) {
+        if let Some(layers) = crate::world::item_effects::layers_for_item(item_id) {
+            let Some(position) = self.entity_position(entity_id) else {
+                return;
+            };
+
+            for layer in layers {
+                let center = match layer.attached_entity {
+                    true => EffectCenter::Entity(entity_id, position),
+                    false => EffectCenter::Position(position),
+                };
+
+                match layer.kind {
+                    crate::world::item_effects::ItemEffectKind::Str => {
+                        let path = format!("{}.str", layer.file);
+
+                        match layer.attached_entity {
+                            true => self.spawn_entity_effect(&path, entity_id, Vector3::new(0.0, 0.0, 0.0), 1.0, Color::WHITE, 0.0),
+                            false => self.spawn_position_effect(&path, position, Vector3::new(0.0, 0.0, 0.0), 1.0, Color::WHITE, 0.0),
+                        }
+                    }
+                    crate::world::item_effects::ItemEffectKind::Spr => {
+                        let sprite = format!("이팩트\\{}", layer.file);
+                        let params = SpriteEffectParams {
+                            files: &[sprite.as_str()],
+                            offset: Vector3::new(0.0, 6.0, 0.0),
+                            scale: 1.0,
+                            duration_ms: 1000,
+                            color: Color::WHITE,
+                            additive: false,
+                            projectile: None,
+                        };
+
+                        if let Some(effect) = SpriteEffect::spawn(&self.sprite_loader, &self.action_loader, center.clone(), &params) {
+                            self.effect_holder.add_effect(Box::new(effect));
+                        }
+                    }
+                }
+
+                if let Some(wav) = &layer.wav {
+                    let path = format!("data\\wav\\{}.wav", wav.replace('/', "\\"));
+                    let sound = self.audio_engine.load(&path);
+                    self.audio_engine.play_spatial_sound_effect(sound, position, 250.0);
+                }
+            }
+
+            return;
+        }
+
+        // The official client's `IsAboveItemId600` fallback.
+        if item_id.0 > 600 {
+            self.spawn_item_exit_effect(entity_id);
+        }
+    }
+
     /// Plays the official "use item" animation (effect `EF_EXIT`): a short
     /// translucent column (`effect\alpha_down.tga`), rising sparkles
     /// (`이팩트\particle1`) and the `_heal_effect.wav` sound at the user.
@@ -1254,7 +1316,7 @@ impl Client {
     /// The effect is spawned when a consumable is used successfully
     /// (`ZC_USE_ITEM_ACK` with a non-zero result). Item ids above 600 use the
     /// effect, matching the official client's `IsAboveItemId600` check.
-    pub(crate) fn spawn_item_use_effect(&mut self, entity_id: EntityId) {
+    pub(crate) fn spawn_item_exit_effect(&mut self, entity_id: EntityId) {
         let Some(position) = self
             .client_state
             .follow(client_state().entities())

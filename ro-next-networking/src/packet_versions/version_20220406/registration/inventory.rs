@@ -26,7 +26,10 @@ where
                 index: packet.inventory_index,
                 amount: packet.amount.max(0) as u16,
             },
-            NetworkEvent::ItemUsed { item_id: packet.item_id },
+            NetworkEvent::ItemUsed {
+                item_id: packet.item_id,
+                account_id: packet.account_id,
+            },
         ],
     })?;
 

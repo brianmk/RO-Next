@@ -12,6 +12,7 @@ mod entity;
 mod fade_state;
 mod ground_item;
 pub(crate) mod guild_emblem;
+pub(crate) mod item_effects;
 mod head_marks;
 mod item_details;
 pub(crate) mod jobs;
