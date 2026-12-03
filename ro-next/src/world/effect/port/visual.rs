@@ -62,6 +62,9 @@ pub struct PortedVisual {
     sound_player: Option<Arc<SkillSoundPlayer>>,
     /// Entity the skill/status effect belongs to (sound lane + diagnostics).
     owner_entity_id: Option<ragnarok_packets::EntityId>,
+    /// Skill id owning the sounds, so only a repeat of the same skill is
+    /// collapsed and other skills sharing the generic wave stay audible.
+    skill_id: Option<u16>,
     /// Assets already requested from the loader. Ported bodies launch their
     /// primitives over time, so the texture list grows after construction.
     /// Owned strings because a `.str` clip's texture names come from its
@@ -122,6 +125,7 @@ impl PortedVisual {
             audio_engine: None,
             sound_player: None,
             owner_entity_id: None,
+            skill_id: None,
             prefetched: HashSet::new(),
             gets_deleted: false,
             applied_tint: None,
@@ -161,9 +165,10 @@ impl PortedVisual {
     /// Routes the ported body's sounds through the client's skill-sound
     /// player, so they share a lane/duplicate window with the completion sound
     /// of the same cast.
-    pub fn with_sound_player(mut self, player: Arc<SkillSoundPlayer>, entity_id: ragnarok_packets::EntityId) -> Self {
+    pub fn with_sound_player(mut self, player: Arc<SkillSoundPlayer>, entity_id: ragnarok_packets::EntityId, skill_id: u16) -> Self {
         self.sound_player = Some(player);
         self.owner_entity_id = Some(entity_id);
+        self.skill_id = Some(skill_id);
         self
     }
 
@@ -244,6 +249,7 @@ impl PortedVisual {
             audio_engine: self.audio_engine.clone(),
             sound_player: self.sound_player.clone(),
             owner_entity_id: self.owner_entity_id,
+            skill_id: self.skill_id,
             prefetched: HashSet::new(),
             gets_deleted: false,
             applied_tint: None,
@@ -338,9 +344,9 @@ impl EffectBase for PortedVisual {
             self.holder.runtime_mut().position = [position.x + offset[0], position.y + offset[1], position.z + offset[2]];
         }
 
-        let alive = match (&self.audio_engine, &self.sound_player, self.owner_entity_id) {
-            (Some(_), Some(player), Some(entity_id)) => {
-                let mut sink = SkillSoundSink::new(player, entity_id);
+        let alive = match (&self.audio_engine, &self.sound_player, self.owner_entity_id, self.skill_id) {
+            (Some(_), Some(player), Some(entity_id), Some(skill_id)) => {
+                let mut sink = SkillSoundSink::new(player, entity_id, skill_id);
                 self.holder.update_with_sounds(delta_time as f64, &mut sink)
             }
             (Some(audio_engine), ..) => {
@@ -632,6 +638,7 @@ mod tests {
             audio_engine: None,
             sound_player: None,
             owner_entity_id: None,
+            skill_id: None,
             prefetched: HashSet::new(),
             gets_deleted: false,
             applied_tint: None,
@@ -744,6 +751,7 @@ mod tests {
             audio_engine: None,
             sound_player: None,
             owner_entity_id: None,
+            skill_id: None,
             prefetched: HashSet::new(),
             gets_deleted: false,
             applied_tint: None,

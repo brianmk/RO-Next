@@ -160,17 +160,22 @@ impl SoundSink for AudioEffectSink<'_> {
 pub struct SkillSoundSink<'a> {
     player: &'a SkillSoundPlayer,
     entity_id: EntityId,
+    skill_id: u16,
 }
 
 impl<'a> SkillSoundSink<'a> {
-    pub fn new(player: &'a SkillSoundPlayer, entity_id: EntityId) -> Self {
-        Self { player, entity_id }
+    pub fn new(player: &'a SkillSoundPlayer, entity_id: EntityId, skill_id: u16) -> Self {
+        Self {
+            player,
+            entity_id,
+            skill_id,
+        }
     }
 }
 
 impl SoundSink for SkillSoundSink<'_> {
     fn play(&mut self, sound: &PortedSound, position: Point3<f32>) {
-        self.player.play_ported_sound(&sound.name, self.entity_id, position);
+        self.player.play_ported_sound(&sound.name, self.entity_id, position, self.skill_id);
     }
 }
 

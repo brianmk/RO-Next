@@ -227,9 +227,7 @@ impl Client {
         if let Some(status_index) = status_key
             && let Some(entity_id) = owner
         {
-            visual = visual
-                .with_status_key(entity_id, status_index)
-                .with_sound_player(self.skill_sounds.clone(), entity_id);
+            visual = visual.with_status_key(entity_id, status_index);
         }
 
         // `PlayEffectWaveAt` subtracts the local player position from the
@@ -729,7 +727,7 @@ impl Client {
         // forwards them to the same audio engine the descriptor effects use
         // (`port/sound_sink.rs`).
         .with_audio_engine(self.audio_engine.clone())
-        .with_sound_player(self.skill_sounds.clone(), owner_entity_id);
+        .with_sound_player(self.skill_sounds.clone(), owner_entity_id, skill_id.0);
         // Descriptor data marks entity-attached effects; their ported body
         // must follow the owner (Blessing on an ally, caster buffs, ...)
         // instead of staying at the position it was cast at.

@@ -216,7 +216,7 @@ struct SkillSoundState {
     /// Last wav played per entity, used to collapse the completion sound and
     /// the ported effect body repeating the same official wave (Aspersio and
     /// Blessing played it twice otherwise).
-    recent: HashMap<EntityId, (String, Instant)>,
+    recent: HashMap<EntityId, (String, Option<u16>, Instant)>,
 }
 
 struct LaneSound {
@@ -292,8 +292,8 @@ impl SkillSoundPlayer {
     /// descriptor/completion sounds of the same cast, so a body that repeats
     /// the official wave (`priest_aspersio.wav`, `EF_Blessing.wav`, ...) does
     /// not make the skill audible twice.
-    pub fn play_ported_sound(&self, wav: &str, entity_id: EntityId, position: Point3<f32>) {
-        self.play(wav, Some(entity_id), Some(position));
+    pub fn play_ported_sound(&self, wav: &str, entity_id: EntityId, position: Point3<f32>, skill_id: u16) {
+        self.play_internal(wav, Some(entity_id), Some(position), Some(skill_id));
     }
 
     /// Stops all sound lanes, e.g. on map change / logout.
@@ -354,6 +354,10 @@ impl SkillSoundPlayer {
     }
 
     fn play(&self, wav: &str, entity_id: Option<EntityId>, position: Option<Point3<f32>>) {
+        self.play_internal(wav, entity_id, position, None);
+    }
+
+    fn play_internal(&self, wav: &str, entity_id: Option<EntityId>, position: Option<Point3<f32>>, skill_id: Option<u16>) {
         let exists = self.wav_exists(wav);
 
         if !exists {
@@ -376,16 +380,23 @@ impl SkillSoundPlayer {
         {
             let mut state = self.state.lock().unwrap();
             let now = Instant::now();
-            state.recent.retain(|_, (_, at)| now.duration_since(*at) < Duration::from_secs(5));
+            state
+                .recent
+                .retain(|_, (_, _, at)| now.duration_since(*at) < Duration::from_secs(5));
 
-            if let Some((last_wav, at)) = state.recent.get(&lane_key)
+            // Only collapse a repeat of the *same skill*: several skills share
+            // the generic `ef_beginspell.wav`, and a plain wav match silenced
+            // the next skill's cast sound (Holy Light after any other cast).
+            if let Some((last_wav, last_skill, at)) = state.recent.get(&lane_key)
+                && skill_id.is_some()
+                && last_skill == &skill_id
                 && last_wav.eq_ignore_ascii_case(wav)
                 && now.duration_since(*at) < Duration::from_millis(1500)
             {
                 return;
             }
 
-            state.recent.insert(lane_key, (wav.to_string(), now));
+            state.recent.insert(lane_key, (wav.to_string(), skill_id, now));
         }
 
         let previous = {
