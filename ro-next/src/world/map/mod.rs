@@ -392,7 +392,10 @@ impl Map {
                     model_matrix: Matrix4::identity(),
                     index_offset: chunk.near.index_offset,
                     index_count: chunk.near.index_count,
-                    base_vertex: chunk.near.base_vertex as i32,
+                    // `emit_ground` already offsets the indices by the chunk's
+                    // base vertex, so passing it here would apply it twice and
+                    // read vertices past the end of the chunk.
+                    base_vertex: 0,
                     texture_index: 0,
                     distance: f32::MAX,
                     transparent: false,
@@ -455,7 +458,9 @@ impl Map {
                 model_matrix: Matrix4::identity(),
                 index_offset: range.index_offset,
                 index_count: range.index_count,
-                base_vertex: range.base_vertex as i32,
+                // The indices are absolute (see `emit_ground`); applying the
+                // chunk base vertex again would shift every draw out of range.
+                base_vertex: 0,
                 texture_index: 0,
                 distance,
                 transparent: false,
