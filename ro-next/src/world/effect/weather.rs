@@ -13,6 +13,16 @@ const LEAVES: i32 = 333;
 const CLOUDS: i32 = 233;
 const FOG: i32 = 515;
 const CLOUDS2: i32 = 516;
+/// `EF_RAIN`, the "clear weather" control used by the local Prontera script.
+const RAIN_CLEAR: i32 = 161;
+
+/// Whether a `ZC_NOTIFY_EFFECT2` effect id is ambient map weather.
+///
+/// The same packet also carries actor `specialeffect` ids; only these values
+/// are weather and must not be anchored to an entity.
+pub fn is_weather_effect(effect: u32) -> bool {
+    matches!(effect as i32, RAIN_CLEAR | SNOW | SAKURA | LEAVES | CLOUDS | FOG | CLOUDS2)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -143,5 +153,18 @@ mod tests {
         assert_eq!(Kind::from_name("cherry"), Some(Kind::Sakura));
         assert_eq!(Kind::from_name("maple"), Some(Kind::Leaves));
         assert_eq!(Kind::from_name("unknown"), None);
+    }
+
+    #[test]
+    fn only_weather_ids_are_treated_as_weather() {
+        for weather in [161, 162, 163, 233, 333, 515, 516] {
+            assert!(super::is_weather_effect(weather), "{weather} is weather");
+        }
+
+        // Actor `specialeffect` ids (blessing 34, heal 29, bash 16) and the
+        // unknown-id fallback must not be swallowed by the weather path.
+        for actor_effect in [0, 16, 29, 34, 9999] {
+            assert!(!super::is_weather_effect(actor_effect), "{actor_effect} is not weather");
+        }
     }
 }

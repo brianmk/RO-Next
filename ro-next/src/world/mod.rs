@@ -6,7 +6,7 @@ mod chat_bubble;
 pub mod damage_font;
 pub(crate) mod damage_number;
 mod effect;
-pub(crate) use self::effect::{port, spirit_sphere_renderer};
+pub(crate) use self::effect::{is_weather_effect, port, spirit_sphere_renderer};
 pub mod environment;
 mod entity;
 mod fade_state;

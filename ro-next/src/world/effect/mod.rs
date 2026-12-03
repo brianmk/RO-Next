@@ -43,6 +43,7 @@ pub use self::storm_cloud::StormCloud;
 pub use self::teleport_vanish::TeleportVanish;
 pub use self::warp::WarpPortal;
 pub use self::weather::{Kind as WeatherKind, Weather};
+pub(crate) use self::weather::is_weather_effect;
 
 /// Identity of a visual that lives exactly as long as one active status of one
 /// entity.

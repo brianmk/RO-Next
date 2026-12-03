@@ -272,8 +272,9 @@ impl Client {
     /// Spawns a world effect (`.str`) centered on an entity, with an attached
     /// point light.
     ///
-    /// A malformed or missing effect file must not crash the client, so errors
-    /// are only logged in debug builds.
+    /// A malformed or missing effect file must not crash the client. The
+    /// failure is reported once per path (WARN, so the default verbosity shows
+    /// it) instead of being silently skipped.
     pub(crate) fn spawn_entity_effect(
         &mut self,
         effect_path: &str,
@@ -284,7 +285,11 @@ impl Client {
         light_intensity: f32,
     ) {
         let Ok(effect) = self.effect_loader.get_or_load(effect_path, &self.texture_loader) else {
-            crate::logging::log_debug!("entity effect: failed to load '{}'", effect_path);
+            crate::logging::warn_once(
+                module_path!(),
+                effect_path,
+                format_args!("entity effect: failed to load '{}'; effect skipped", effect_path),
+            );
             return;
         };
         crate::logging::log_debug!("entity effect: spawned '{}' on entity {}", effect_path, entity_id.0);
@@ -318,7 +323,11 @@ impl Client {
         light_intensity: f32,
     ) {
         let Ok(effect) = self.effect_loader.get_or_load(effect_path, &self.texture_loader) else {
-            crate::logging::log_debug!("position effect: failed to load '{}'", effect_path);
+            crate::logging::warn_once(
+                module_path!(),
+                effect_path,
+                format_args!("position effect: failed to load '{}'; effect skipped", effect_path),
+            );
             return;
         };
         crate::logging::log_debug!("position effect: spawned '{}' at {:?} (scale {})", effect_path, position, scale);
@@ -1272,6 +1281,14 @@ impl Client {
     pub(crate) fn spawn_item_use_effect(&mut self, entity_id: EntityId, item_id: ItemId) {
         if let Some(layers) = crate::world::item_effects::layers_for_item(item_id) {
             let Some(position) = self.entity_position(entity_id) else {
+                crate::logging::warn_once(
+                    module_path!(),
+                    "item-effect-missing-entity",
+                    format_args!(
+                        "item effect: entity {} for item {} is not in the entity list; effect not played",
+                        entity_id.0, item_id.0
+                    ),
+                );
                 return;
             };
 
@@ -1304,6 +1321,15 @@ impl Client {
 
                         if let Some(effect) = SpriteEffect::spawn(&self.sprite_loader, &self.action_loader, center.clone(), &params) {
                             self.effect_holder.add_effect(Box::new(effect));
+                        } else {
+                            crate::logging::warn_once(
+                                module_path!(),
+                                &sprite,
+                                format_args!(
+                                    "item effect: item {} could not load sprite effect '{}'; that layer is skipped",
+                                    item_id.0, sprite
+                                ),
+                            );
                         }
                     }
                 }
@@ -1320,7 +1346,16 @@ impl Client {
 
         // The official client's `IsAboveItemId600` fallback.
         if item_id.0 > 600 {
+            crate::logging::log_warn!(
+                "item effect: item {} has no official effect row; playing the classic EF_EXIT fallback",
+                item_id.0
+            );
             self.spawn_item_exit_effect(entity_id);
+        } else {
+            crate::logging::log_debug!(
+                "item effect: item {} has no official effect row and is not above 600; no effect is played",
+                item_id.0
+            );
         }
     }
 

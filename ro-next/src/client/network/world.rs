@@ -3,6 +3,8 @@
 //! Each handler receives the whole event and destructures it; the
 //! dispatcher in `mod.rs` only routes.
 
+use ragnarok_bytes::FromBytes;
+
 use crate::*;
 
 impl Client {
@@ -1450,21 +1452,71 @@ impl Client {
     }
 
     /// `NetworkEvent::SpecialEffect`.
-    pub(crate) fn handle_special_effect(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
-        let NetworkEvent::SpecialEffect { effect_id, .. } = event else {
+    ///
+    /// `ZC_NOTIFY_EFFECT2` (0x01F3) carries two unrelated things:
+    ///
+    /// * ambient map weather ids, which are global and have no actor, and
+    /// * actor `specialeffect`/`specialeffect2` ids from NPC, item and
+    ///   achievement scripts, which the official client applies with
+    ///   `LaunchEffect(effect_id)` on the named actor (`AID`).
+    ///
+    /// Only the weather ids belong to the environment; every other id is
+    /// routed to the ported `LaunchEffect` backend. Unported ids are logged
+    /// instead of being silently treated as weather (which used to drop item
+    /// and NPC script effects).
+    pub(crate) fn handle_special_effect(&mut self, event: NetworkEvent, client_tick: ClientTick) {
+        let NetworkEvent::SpecialEffect { entity_id, effect_id } = event else {
             unreachable!("handle_special_effect called with a different event variant");
         };
 
-        // `ZC_NOTIFY_EFFECT2` (0x01F3) is the map weather packet
-        // (snow/fog/cloud/sakura/...). Indoor maps use the indoor
-        // map type from `ZC_NOTIFY_MAPPROPERTY2`; outdoor weather
-        // effects are not drawn there.
-        let map_type = *self.client_state.follow(client_state().map_type());
-        if crate::state::is_indoor_map_type(map_type) {
-            crate::logging::log_debug!("ignoring outdoor weather effect {effect_id} on an indoor map");
-            self.environment.clear_server_weather();
-        } else {
-            self.environment.set_server_effect(effect_id as i32);
+        if crate::world::is_weather_effect(effect_id) {
+            // Indoor maps use the indoor map type from
+            // `ZC_NOTIFY_MAPPROPERTY2`; outdoor weather effects are not drawn
+            // there.
+            let map_type = *self.client_state.follow(client_state().map_type());
+            if crate::state::is_indoor_map_type(map_type) {
+                crate::logging::log_debug!("ignoring outdoor weather effect {effect_id} on an indoor map");
+                self.environment.clear_server_weather();
+            } else {
+                self.environment.set_server_effect(effect_id as i32);
+            }
+            return;
+        }
+
+        // Script `specialeffect` id: decode it exactly like a skill effect id
+        // and launch the ported body on the actor.
+        let bytes = effect_id.to_le_bytes();
+        let Ok(effect) = ragnarok_packets::EffectId::from_bytes(&mut ragnarok_bytes::ByteReader::without_metadata(&bytes)) else {
+            crate::logging::warn_once(
+                module_path!(),
+                "special-effect-unknown",
+                format_args!("special effect: effect id {effect_id} is unknown; effect skipped"),
+            );
+            return;
+        };
+
+        let Some(position) = self.entity_position(entity_id) else {
+            crate::logging::warn_once(
+                module_path!(),
+                "special-effect-missing-entity",
+                format_args!(
+                    "special effect: entity {} for effect {} ({:?}) is not in the entity list; effect skipped",
+                    entity_id.0, effect_id, effect
+                ),
+            );
+            return;
+        };
+
+        let seed = u64::from(client_tick.0) ^ (u64::from(entity_id.0) << 32) ^ u64::from(effect_id);
+        if !self.spawn_ported_effect(effect, position, Some(entity_id), None, seed) {
+            crate::logging::warn_once(
+                module_path!(),
+                "special-effect-unported",
+                format_args!(
+                    "special effect: effect {} ({:?}) has no ported body; effect skipped (this is a missing implementation, not a data error)",
+                    effect_id, effect
+                ),
+            );
         }
     }
 

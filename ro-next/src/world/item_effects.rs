@@ -75,19 +75,79 @@ struct ItemEffectTable {
 
 static TABLE: OnceLock<ItemEffectTable> = OnceLock::new();
 
+/// Reads one table from the archive and falls back to the compiled copy.
+///
+/// Every failure is logged so a silent fallback can no longer hide a broken
+/// patch. Missing archive overrides are expected (the compiled tables are the
+/// shipped default); a present but unreadable/invalid override, and an invalid
+/// compiled fallback, are errors.
 fn read_data<T: DeserializeOwned>(loader: &GameFileLoader, path: &str, fallback: &str) -> Option<T> {
-    let from_archive = loader
-        .get(path)
-        .ok()
-        .and_then(|bytes| String::from_utf8(bytes).ok())
-        .and_then(|text| ron::from_str::<T>(&text).ok());
+    match loader.get(path) {
+        Ok(bytes) => match String::from_utf8(bytes) {
+            Ok(text) => match ron::from_str::<T>(&text) {
+                Ok(data) => {
+                    crate::logging::log_debug!("item effects: loaded {path} from the archive");
+                    return Some(data);
+                }
+                Err(error) => {
+                    crate::logging::log_error!(
+                        "item effects: failed to parse archive {path} ({error}); falling back to the compiled table"
+                    );
+                }
+            },
+            Err(error) => {
+                crate::logging::log_error!(
+                    "item effects: archive {path} is not valid UTF-8 ({error}); falling back to the compiled table"
+                );
+            }
+        },
+        Err(error) => {
+            crate::logging::log_warn!(
+                "item effects: {path} is not present in the archives ({error:?}); falling back to the compiled table"
+            );
+        }
+    }
 
-    from_archive.or_else(|| ron::from_str::<T>(fallback).ok())
+    match ron::from_str::<T>(fallback) {
+        Ok(data) => {
+            // WARN, not INFO: the default client verbosity only prints warnings,
+            // and a fallback that is never reported is exactly how a stale or
+            // broken patch goes unnoticed.
+            crate::logging::log_warn!("item effects: using the compiled fallback for {path}");
+            Some(data)
+        }
+        Err(error) => {
+            crate::logging::log_error!(
+                "item effects: the compiled fallback for {path} is invalid ({error}); item effects are disabled"
+            );
+            None
+        }
+    }
 }
 
 /// Loads both item-effect tables once, at client start.
 pub fn load(loader: &GameFileLoader) {
-    let _ = TABLE.set(ItemEffectTable::load(loader));
+    let table = ItemEffectTable::load(loader);
+    report_coverage(&table);
+    let _ = TABLE.set(table);
+}
+
+/// Reports table combinations that would silently fall back at runtime.
+fn report_coverage(table: &ItemEffectTable) {
+    if table.items.is_empty() {
+        crate::logging::log_error!("item effects: the item table is empty; no consumable can play its official effect");
+    }
+
+    if table.visuals.is_empty() {
+        crate::logging::log_error!("item effects: the visual table is empty; every item effect will be skipped");
+    }
+
+    let missing_visuals = table.items.values().filter(|effect_id| !table.visuals.contains_key(effect_id)).count();
+    if missing_visuals > 0 {
+        crate::logging::log_warn!(
+            "item effects: {missing_visuals} item row(s) reference an effect id without visual layers; those items fall back to the classic EF_EXIT rule"
+        );
+    }
 }
 
 impl ItemEffectTable {
@@ -114,7 +174,14 @@ impl ItemEffectTable {
 
 /// Render layers of the effect id used by `item_id`, if any.
 pub fn layers_for_item(item_id: ItemId) -> Option<&'static [ItemEffectLayer]> {
-    let table = TABLE.get()?;
+    let Some(table) = TABLE.get() else {
+        crate::logging::warn_once(
+            module_path!(),
+            "item-effects-table-not-loaded",
+            format_args!("item effects: table was not loaded; item {} cannot play its official effect", item_id.0),
+        );
+        return None;
+    };
     let effect_id = table.effect_id(item_id)?;
     table.layers(effect_id)
 }
@@ -137,5 +204,19 @@ mod tests {
                 .iter()
                 .any(|row| row.effect_id == 204 && row.layers.iter().any(|layer| layer.file == "빨간포션"))
         );
+    }
+
+    /// A client without archive overrides (the shipped layout) must load the
+    /// compiled tables and report the fallback instead of ending up empty.
+    #[test]
+    fn missing_archive_tables_use_the_compiled_fallback() {
+        let loader = GameFileLoader::default();
+
+        let items = read_data::<ItemsFile>(&loader, ITEMS_PATH, ITEMS_FALLBACK).expect("compiled item table must load");
+        let visuals =
+            read_data::<VisualsFile>(&loader, VISUALS_PATH, VISUALS_FALLBACK).expect("compiled visual table must load");
+
+        assert_eq!(items.items.len(), 453);
+        assert_eq!(visuals.effects.len(), 33);
     }
 }
