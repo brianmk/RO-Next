@@ -84,6 +84,10 @@ pub struct PortedVisual {
     sprite_loader: Option<Arc<SpriteLoader>>,
     action_loader: Option<Arc<ActionLoader>>,
     game_file_loader: Option<Arc<GameFileLoader>>,
+    /// When set, the effect follows this entity (id + spawn offset) every
+    /// frame. Entity-attached skill effects (Blessing on an ally, caster auras,
+    /// ...) must move with the character instead of staying where it was cast.
+    follow_owner: Option<(ragnarok_packets::EntityId, [f32; 3])>,
     /// Child visuals spawned since the last step, handed to the client's
     /// effect holder through `EffectBase::take_spawned_effects`.
     pending_effects: Vec<Box<dyn EffectBase + Send + Sync>>,
@@ -118,6 +122,7 @@ impl PortedVisual {
             sprite_loader: Some(sprite_loader),
             action_loader: Some(action_loader),
             game_file_loader: Some(game_file_loader),
+            follow_owner: None,
             pending_effects: Vec::new(),
             launch_counter: 0,
         };
@@ -143,6 +148,14 @@ impl PortedVisual {
     /// by a status.
     pub fn status_key(&self) -> Option<crate::world::effect::StatusVisualKey> {
         self.status_key
+    }
+
+    /// Makes the effect follow `entity_id`, keeping the world offset it was
+    /// spawned with. Used for entity-attached skill effects whose ported body
+    /// would otherwise stay at the cast position.
+    pub fn follow_owner(mut self, entity_id: ragnarok_packets::EntityId, offset: [f32; 3]) -> Self {
+        self.follow_owner = Some((entity_id, offset));
+        self
     }
 
     /// Attaches the client's audio engine, so the sounds the ported bodies
@@ -220,6 +233,7 @@ impl PortedVisual {
             sprite_loader: self.sprite_loader.clone(),
             action_loader: self.action_loader.clone(),
             game_file_loader: self.game_file_loader.clone(),
+            follow_owner: None,
             pending_effects: Vec::new(),
             launch_counter: 0,
         };
@@ -293,9 +307,16 @@ impl PortedVisual {
 }
 
 impl EffectBase for PortedVisual {
-    fn update(&mut self, _entities: &[crate::world::Entity], delta_time: f32) -> bool {
+    fn update(&mut self, entities: &[crate::world::Entity], delta_time: f32) -> bool {
         if self.gets_deleted {
             return false;
+        }
+
+        if let Some((entity_id, offset)) = self.follow_owner
+            && let Some(entity) = entities.iter().find(|entity| entity.get_entity_id() == entity_id)
+        {
+            let position = entity.get_position();
+            self.holder.runtime_mut().position = [position.x + offset[0], position.y + offset[1], position.z + offset[2]];
         }
 
         let alive = match &self.audio_engine {
@@ -594,6 +615,7 @@ mod tests {
             sprite_loader: None,
             action_loader: None,
             game_file_loader: None,
+            follow_owner: None,
             pending_effects: Vec::new(),
             launch_counter: 0,
         }
@@ -703,6 +725,7 @@ mod tests {
             sprite_loader: None,
             action_loader: None,
             game_file_loader: None,
+            follow_owner: None,
             pending_effects: Vec::new(),
             launch_counter: 0,
         };

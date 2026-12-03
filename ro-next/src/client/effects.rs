@@ -727,6 +727,20 @@ impl Client {
         // forwards them to the same audio engine the descriptor effects use
         // (`port/sound_sink.rs`).
         .with_audio_engine(self.audio_engine.clone());
+        // Descriptor data marks entity-attached effects; their ported body
+        // must follow the owner (Blessing on an ally, caster buffs, ...)
+        // instead of staying at the position it was cast at.
+        let attached_to_owner = crate::world::skill_effect_layers(skill_id, phase)
+            .iter()
+            .any(|layer| layer.attached_entity);
+        if attached_to_owner && let Some(owner_position) = self.entity_position(owner_entity_id) {
+            visual = visual.follow_owner(owner_entity_id, [
+                position.x - owner_position.x,
+                position.y - owner_position.y,
+                position.z - owner_position.z,
+            ]);
+        }
+
         let parent_angle = self.entity_parent_angle(source_entity_id);
         {
             let runtime = visual.runtime_mut();
