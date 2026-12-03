@@ -514,7 +514,7 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
                             },
                             ScreenClip::unbound(),
                             Color::WHITE,
-                            false,
+                            true,
                         );
 
                         let text_area_width = crate::renderer::vending_sign::TEXT_WIDTH * sign_scale;
