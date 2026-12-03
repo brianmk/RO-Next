@@ -90,6 +90,11 @@ where
                 )
             },
             state_button! {
+                text: client_state().localization().ui().graphics_weather_label(),
+                state: self.settings_path.weather(),
+                event: Toggle(self.settings_path.weather()),
+            },
+            state_button! {
                 text: client_state().localization().ui().graphics_triple_buffering_label(),
                 state: self.settings_path.triple_buffering(),
                 event: Toggle(self.settings_path.triple_buffering()),

@@ -88,6 +88,10 @@ pub struct GraphicsSettings {
     /// Procedural grass density on grassy ground tiles.
     #[serde(default)]
     pub grass_detail: GrassDetail,
+    /// Whether map weather (snow, sakura, leaves, clouds, fog and the
+    /// ground-hugging fog) is rendered.
+    #[serde(default = "default_weather_enabled")]
+    pub weather: bool,
     pub sdsm: bool,
     pub high_quality_interface: bool,
     /// The resolution of the game window. This is applied while the client is
@@ -98,6 +102,10 @@ pub struct GraphicsSettings {
     /// enabled, [`Self::window_resolution`] is ignored.
     #[serde(default)]
     pub fullscreen: bool,
+}
+
+fn default_weather_enabled() -> bool {
+    true
 }
 
 fn default_window_resolution() -> WindowResolution {
@@ -121,6 +129,7 @@ impl Default for GraphicsSettings {
             shadow_detail: ShadowDetail::Medium,
             terrain_detail: TerrainDetail::Off,
             grass_detail: GrassDetail::Off,
+            weather: default_weather_enabled(),
             sdsm: true,
             high_quality_interface: true,
             window_resolution: default_window_resolution(),
