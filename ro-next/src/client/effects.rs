@@ -1321,9 +1321,9 @@ impl Client {
                         match layer.attached_entity {
                             // Item `.str` clips are authored for the official fixed
                             // screen scale; at the client's field of view they need a
-                            // little enlargement (2.5x) to read clearly.
-                            true => self.spawn_entity_effect(&path, entity_id, Vector3::new(0.0, 0.0, 0.0), 2.5, Color::WHITE, 0.0),
-                            false => self.spawn_position_effect(&path, position, Vector3::new(0.0, 0.0, 0.0), 2.5, Color::WHITE, 0.0),
+                            // little enlargement (3.5x) to read clearly.
+                            true => self.spawn_entity_effect(&path, entity_id, Vector3::new(0.0, 0.0, 0.0), 3.5, Color::WHITE, 0.0),
+                            false => self.spawn_position_effect(&path, position, Vector3::new(0.0, 0.0, 0.0), 3.5, Color::WHITE, 0.0),
                         }
                     }
                     crate::world::item_effects::ItemEffectKind::Spr => {
@@ -1331,7 +1331,7 @@ impl Client {
                         let params = SpriteEffectParams {
                             files: &[sprite.as_str()],
                             offset: Vector3::new(0.0, 6.0, 0.0),
-                            scale: 2.5,
+                            scale: 3.5,
                             duration_ms: 1000,
                             color: Color::WHITE,
                             additive: false,
