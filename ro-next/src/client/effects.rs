@@ -312,6 +312,48 @@ impl Client {
         )));
     }
 
+    /// Spawns an item's attached `.str` effect at the **middle of the
+    /// character** and in front of the sprite.
+    ///
+    /// The official client draws attached item effects with the
+    /// `ProcessEZ2STR(0, -80, 0)` screen offset (80 pixels above the feet) and
+    /// over the character. The classic descriptor path has no such offset, so
+    /// potion effects otherwise sit at the feet and behind the body.
+    pub(crate) fn spawn_item_attached_effect(&mut self, effect_path: &str, entity_id: EntityId, scale: f32) {
+        let Ok(effect) = self.effect_loader.get_or_load(effect_path, &self.texture_loader) else {
+            crate::logging::warn_once(
+                module_path!(),
+                effect_path,
+                format_args!("item effect: failed to load '{}'; effect skipped", effect_path),
+            );
+            return;
+        };
+        crate::logging::log_debug!("item effect: spawned '{}' on entity {}", effect_path, entity_id.0);
+        let frame_timer = effect.new_frame_timer();
+
+        self.effect_holder.add_effect(Box::new(
+            EffectWithLight::new(
+                effect,
+                frame_timer,
+                EffectCenter::Entity(entity_id, Point3::new(0.0, 0.0, 0.0)),
+                Vector3::new(0.0, 0.0, 0.0),
+                scale,
+                PointLightId::new(entity_id.0.wrapping_add(0x4000_0000)),
+                Vector3::new(0.0, 12.0, 0.0),
+                Color::WHITE,
+                0.0,
+                false,
+            )
+            // Official attached-item screen offset: 80 px up, i.e. the middle
+            // of a standing character.
+            .with_screen_offset(cgmath::Vector2::new(0.0, -80.0))
+            // Reverse-z: pull the quads just in front of the character sprite
+            // at the same world position, while real geometry between camera
+            // and effect still occludes it.
+            .with_depth_bias(1.0005),
+        ));
+    }
+
     /// Spawns a world effect (`.str`) centered on a world position.
     pub(crate) fn spawn_position_effect(
         &mut self,
@@ -1322,7 +1364,7 @@ impl Client {
                             // Item `.str` clips are authored for the official fixed
                             // screen scale; at the client's field of view they need a
                             // little enlargement (3.5x) to read clearly.
-                            true => self.spawn_entity_effect(&path, entity_id, Vector3::new(0.0, 0.0, 0.0), 3.5, Color::WHITE, 0.0),
+                            true => self.spawn_item_attached_effect(&path, entity_id, 3.5),
                             false => self.spawn_position_effect(&path, position, Vector3::new(0.0, 0.0, 0.0), 3.5, Color::WHITE, 0.0),
                         }
                     }
