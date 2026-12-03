@@ -268,6 +268,22 @@ def verify(exe: Path, linux: Path, version: str, timeout: float, hd_dir: Path | 
     if status.strip() != "200" or body.strip() != version:
         raise SystemExit(f"error: ro-next.version download failed (HTTP {status.strip()}, body {body.strip()!r})")
 
+    # Texture names in the official data can contain literal `..` segments
+    # (`gid..(side).bmp`); these must stay downloadable without opening a
+    # traversal hole. Download one such file as a smoke test.
+    tricky = next((entry for path, entry in entries.items() if ".." in path), None)
+    if tricky is not None:
+        url = tricky.get("url", "")
+        if url.startswith("/"):
+            url = API_BASE.split("/patcher-server", 1)[0] + url
+        code = subprocess.run(
+            ["curl", "-sk", "-o", "/dev/null", "-w", "%{http_code}", url],
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        if code != "200":
+            raise SystemExit(f"error: dot-dot filename download failed (HTTP {code}): {tricky.get('path')}")
+
     print(f"verified release {version}: live manifest matches the local build")
 
 
