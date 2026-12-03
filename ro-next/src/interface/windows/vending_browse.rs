@@ -147,7 +147,12 @@ where
             self.preview_handlers.push(ShowVendingItemPreview {
                 cart_index: item.cart_index,
             });
-            self.tooltips.push(format!("{}\n{} z", item.metadata.tooltip_text, item.price));
+            // The shop metadata only carries the composed name; build the full
+            // tooltip (class, defense, weight, description, ...) from the same
+            // item data the inventory tooltip uses, then append the shop price.
+            let mut tooltip = crate::world::item_tooltip_text(&item.as_inventory_item());
+            tooltip.push_str(&format!("\n\nPrice: {} z", item.price));
+            self.tooltips.push(tooltip);
         }
 
         self.shown_rows = rows;

@@ -88,25 +88,10 @@ impl Client {
             return;
         };
 
-        // The shop list packet only carries item ids, so the row has no player
-        // inventory entry. Build the same item shape the inventory uses and
-        // open the normal item preview (artwork, description, stats) for it.
-        let inventory_item = ro_next_networking::InventoryItem {
-            metadata: item.metadata,
-            index: item.cart_index,
-            item_id: ragnarok_packets::ItemId(item.item_id),
-            item_type: 0,
-            slot: [0; 4],
-            hire_expiration_date: 0,
-            details: ro_next_networking::InventoryItemDetails::Regular {
-                amount: match item.stock {
-                    u16::MAX => 1,
-                    stock => stock,
-                },
-                equipped_position: ragnarok_packets::EquipPosition::empty(),
-                flags: ragnarok_packets::RegularItemFlags::IDENTIFIED,
-            },
-        };
+        // The shop list packet only carries item ids, so the row has no
+        // player inventory entry. Reuse the normal preview with the synthetic
+        // item shape.
+        let inventory_item = item.as_inventory_item();
 
         super::items::open_item_info_window_for_item(
             &self.client_state,

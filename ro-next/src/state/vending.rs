@@ -179,6 +179,27 @@ impl VendingShopItem {
             metadata,
         }
     }
+    /// Build the inventory-item shape of this row so the normal item tooltip
+    /// and preview code can be reused (the shop packet only carries the id).
+    pub fn as_inventory_item(&self) -> ro_next_networking::InventoryItem<crate::world::ResourceMetadata> {
+        ro_next_networking::InventoryItem {
+            metadata: self.metadata.clone(),
+            index: self.cart_index,
+            item_id: ragnarok_packets::ItemId(self.item_id),
+            item_type: 0,
+            slot: [0; 4],
+            hire_expiration_date: 0,
+            details: ro_next_networking::InventoryItemDetails::Regular {
+                amount: match self.stock {
+                    u16::MAX => 1,
+                    stock => stock,
+                },
+                equipped_position: ragnarok_packets::EquipPosition::empty(),
+                flags: ragnarok_packets::RegularItemFlags::IDENTIFIED,
+            },
+        }
+    }
+
 }
 
 /// The vending shop of another player that is currently open in the browse
