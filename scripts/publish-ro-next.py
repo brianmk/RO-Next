@@ -339,8 +339,11 @@ def main() -> int:
         exe, linux = build(version)
 
     stage(arguments.remote, arguments.web_root, exe, linux, version, hd_dir)
-    publish(arguments.remote, arguments.web_root, arguments.reason)
+    # The release manifest embeds the version from patcher-server.json, so the
+    # config must be updated *before* publishing (there is a brief window where
+    # the API reports the new version with the previous manifest).
     set_config_version(arguments.remote, arguments.web_root, version)
+    publish(arguments.remote, arguments.web_root, arguments.reason)
     verify(exe, linux, version, arguments.verify_timeout, hd_dir)
 
     return 0
