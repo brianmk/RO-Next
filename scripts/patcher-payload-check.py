@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import subprocess
 import json
 import ssl
 import sys
@@ -124,6 +125,8 @@ def main() -> int:
     parser.add_argument("--exe", help="Windows client binary to compare against RO-Next.exe")
     parser.add_argument("--linux", help="Linux client binary to compare against the payload `ro-next`")
     parser.add_argument("--no-cargo-version", action="store_true", help="skip the ro-next/Cargo.toml version check")
+    parser.add_argument("--hd-dir", help="HD world-texture overlay to compare against payload `hd/`")
+    parser.add_argument("--require-hd", action="store_true", help="fail unless payload game_archives.ron mounts hd/")
     parser.add_argument("--expect-version", help="fail unless the manifest version equals this")
     parser.add_argument("--quiet-extra", action="store_true", help="do not list payload-only files")
     arguments = parser.parse_args()
@@ -180,6 +183,40 @@ def main() -> int:
                 f"(local {digest[:12]}, payload {str(entry.get('hash'))[:19]})"
             )
 
+    if arguments.hd_dir:
+        hd_dir = Path(arguments.hd_dir)
+        if not hd_dir.is_dir():
+            print(f"error: HD overlay not found: {hd_dir}", file=sys.stderr)
+            return 2
+
+        hd_files = [path for path in hd_dir.rglob("*") if path.is_file()]
+        for path in hd_files:
+            payload_path = "hd/" + path.relative_to(hd_dir).as_posix()
+            entry = published.get(payload_path)
+            if entry is None:
+                problems.append(f"missing from payload: {payload_path}")
+                continue
+            if entry.get("hash") != f"sha256:{sha256(path)}":
+                problems.append(f"stale in payload: {payload_path}")
+
+        print(f"HD overlay: {len(hd_files)} files compared")
+
+    if arguments.require_hd:
+        entry = published.get("client/game_archives.ron")
+        if entry is None:
+            problems.append("missing from payload: client/game_archives.ron")
+        else:
+            url = entry.get("url", "")
+            if url.startswith("/"):
+                url = arguments.api_base.split("/patcher-server", 1)[0] + url
+            try:
+                data = subprocess.run(["curl", "-sk", url], capture_output=True, text=True, check=True).stdout
+            except Exception as error:  # noqa: BLE001
+                problems.append(f"could not download client/game_archives.ron: {error}")
+            else:
+                if '"hd/"' not in data:
+                    problems.append("client/game_archives.ron does not mount hd/")
+
     if arguments.linux:
         linux = Path(arguments.linux)
         if not linux.is_file():
@@ -191,10 +228,12 @@ def main() -> int:
         elif entry.get("hash") != f"sha256:{sha256(linux)}":
             problems.append(f"stale in payload: ro-next (Linux client, local {sha256(linux)[:12]})")
 
+    hd_payload = {path for path in published if path.startswith("hd/")}
     extra = sorted(
         set(published)
         - set(local)
         - set(PRESENCE_ONLY)
+        - hd_payload
         - ({EXE_PAYLOAD_PATH, "ro-next"} if arguments.exe or arguments.linux else set())
     )
     if extra and not arguments.quiet_extra:

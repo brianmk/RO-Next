@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shlex
 import subprocess
 import sys
@@ -105,7 +106,24 @@ def build(version: str) -> tuple[Path, Path]:
     return exe, linux
 
 
-def stage(remote: str, web_root: str, exe: Path, linux: Path, version: str) -> None:
+def ensure_hd_mount(remote: str, web_root: str) -> None:
+    """The payload archive list is deployment data: make sure it mounts hd/."""
+    script = f"""
+import json
+from pathlib import Path
+path = Path({str(web_root + '/patcher-server/ro-next-files/client/game_archives.ron')!r})
+text = path.read_text()
+if '"hd/"' not in text:
+    text = text.replace('        "archive/",\\n', '        "archive/",\\n        "hd/",\\n')
+    path.write_text(text)
+    print("mounted hd/ in payload game_archives.ron")
+else:
+    print("payload already mounts hd/")
+"""
+    subprocess.run(["ssh", remote, "python3 -"], input=script, text=True, check=True)
+
+
+def stage(remote: str, web_root: str, exe: Path, linux: Path, version: str, hd_dir: Path | None) -> None:
     payload = f"{web_root}/patcher-server/ro-next-files"
 
     ssh(remote, f"install -d {shlex.quote(payload)}")
@@ -141,6 +159,19 @@ def stage(remote: str, web_root: str, exe: Path, linux: Path, version: str) -> N
         f"{remote}:{payload}/archive/",
     ])
 
+    if hd_dir is not None:
+        run([
+            "rsync",
+            "-a",
+            "--delete",
+            "-e",
+            "ssh",
+            f"{hd_dir}/",
+            f"{remote}:{payload}/hd/",
+        ])
+        ensure_hd_mount(remote, web_root)
+        print(f"staged HD overlay from {hd_dir} ({sum(1 for _ in hd_dir.rglob('*') if _.is_file())} files)")
+
     print(f"staged payload in {remote}:{payload}")
 
 
@@ -173,7 +204,7 @@ def publish(remote: str, web_root: str, reason: str) -> None:
     )
 
 
-def verify(exe: Path, linux: Path, version: str, timeout: float) -> None:
+def verify(exe: Path, linux: Path, version: str, timeout: float, hd_dir: Path | None) -> None:
     exe_hash = sha256(exe)
     linux_hash = sha256(linux)
     deadline = time.monotonic() + timeout
@@ -213,7 +244,7 @@ def verify(exe: Path, linux: Path, version: str, timeout: float) -> None:
             str(linux),
             "--expect-version",
             version,
-        ])
+        ] + (["--hd-dir", str(hd_dir), "--require-hd"] if hd_dir is not None else []))
     finally:
         manifest_path.unlink()
 
@@ -229,6 +260,11 @@ def main() -> int:
     parser.add_argument("--allow-dirty", action="store_true", help="allow uncommitted changes (not for releases)")
     parser.add_argument("--dry-run", action="store_true", help="print the plan without building or publishing")
     parser.add_argument("--verify-timeout", type=float, default=120.0, help="seconds to wait for the live manifest")
+    parser.add_argument(
+        "--hd-dir",
+        default=os.environ.get("RO_NEXT_HD_DIR", "/home/phantom/Games/ragnarok/CondaRo-client/game/hd"),
+        help="HD world-texture overlay to ship as payload `hd/` (set empty to skip)",
+    )
     arguments = parser.parse_args()
 
     version = version_from_cargo()
@@ -248,8 +284,12 @@ def main() -> int:
     else:
         print(f"live version is already {version}; a new release will still be published")
 
+    hd_dir = Path(arguments.hd_dir) if arguments.hd_dir else None
+    if hd_dir is not None and not hd_dir.is_dir():
+        raise SystemExit(f"error: HD overlay not found: {hd_dir} (pass --hd-dir, or --hd-dir '' to skip)")
+
     if arguments.dry_run:
-        print("dry-run: would build, stage, publish and verify")
+        print(f"dry-run: would build, stage{', HD pack from ' + str(hd_dir) if hd_dir else ''}, publish and verify")
         return 0
 
     if arguments.skip_build:
@@ -262,10 +302,10 @@ def main() -> int:
     else:
         exe, linux = build(version)
 
-    stage(arguments.remote, arguments.web_root, exe, linux, version)
+    stage(arguments.remote, arguments.web_root, exe, linux, version, hd_dir)
     publish(arguments.remote, arguments.web_root, arguments.reason)
     set_config_version(arguments.remote, arguments.web_root, version)
-    verify(exe, linux, version, arguments.verify_timeout)
+    verify(exe, linux, version, arguments.verify_timeout, hd_dir)
 
     return 0
 
