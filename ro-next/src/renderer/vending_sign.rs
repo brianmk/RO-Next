@@ -1,10 +1,11 @@
 //! Vending shop sign above a vendor.
 //!
-//! This mirrors `UIMerchantShopTitle::Paint` of the official client: a 140x34
-//! white rounded bubble with a one pixel gray inner outline, the money bag
-//! icon (`유저인터페이스\shop.bmp`) at (3, 3), and the shop name in black 12 px
-//! text fitted into the remaining 106 pixels. The bottom six pixels form the
-//! small pointer/tail below the bubble.
+//! This follows `UIMerchantShopTitle::Paint` of the official client: a white
+//! rounded bubble with a one pixel gray inner outline, the money bag icon
+//! (`유저인터페이스\shop.bmp`), and the shop name in black text fitted into the
+//! remaining label width. The size is enlarged from the official 140x34 so the
+//! sign stays readable at the client's fixed interface scale; the bottom
+//! pixels form the small pointer/tail below the bubble.
 //!
 //! The bubble is generated as a texture once at startup so it stays crisp at
 //! every interface scale, instead of being assembled from rectangles every
@@ -18,30 +19,29 @@ use crate::graphics::Texture;
 use crate::loaders::TextureLoader;
 
 /// Width of the sign in interface pixels (`UIMerchantShopTitle::SetSize`).
-pub const SIGN_WIDTH: f32 = 140.0;
+pub const SIGN_WIDTH: f32 = 220.0;
 /// Height of the sign in interface pixels.
-pub const SIGN_HEIGHT: f32 = 34.0;
+pub const SIGN_HEIGHT: f32 = 42.0;
 /// The sign is drawn this many pixels above the vendor's head.
-pub const SIGN_ABOVE_HEAD: f32 = 110.0;
 /// Money bag icon inset inside the bubble.
-pub const ICON_X: f32 = 3.0;
-pub const ICON_Y: f32 = 3.0;
-pub const ICON_SIZE: f32 = 24.0;
+pub const ICON_X: f32 = 4.0;
+pub const ICON_Y: f32 = 4.0;
+pub const ICON_SIZE: f32 = 28.0;
 /// Shop name position inside the bubble.
-pub const TEXT_X: f32 = 31.0;
+pub const TEXT_X: f32 = 38.0;
 pub const TEXT_Y: f32 = 8.0;
-/// Official label width: `geometry.width - 34`.
-pub const TEXT_WIDTH: f32 = 106.0;
-/// Official label font height.
-pub const TEXT_FONT_SIZE: f32 = 12.0;
+/// Width available for the shop name.
+pub const TEXT_WIDTH: f32 = 176.0;
+/// Shop name font height (larger than the official 12 px so it reads at 4K).
+pub const TEXT_FONT_SIZE: f32 = 18.0;
 
 /// The generated bubble texture is twice the logical size so interface
 /// scaling and high quality interfaces do not blur the outline.
 const SCALE: u32 = 2;
-const BODY_HEIGHT: u32 = 28 * SCALE;
+const BODY_HEIGHT: u32 = 36 * SCALE;
 const WIDTH: u32 = SIGN_WIDTH as u32 * SCALE;
 const HEIGHT: u32 = SIGN_HEIGHT as u32 * SCALE;
-const RADIUS: f32 = 5.0 * SCALE as f32;
+const RADIUS: f32 = 6.0 * SCALE as f32;
 
 const WHITE: Rgba<u8> = Rgba([0xFF, 0xFF, 0xFF, 0xFF]);
 const BORDER: Rgba<u8> = Rgba([0xC3, 0xC3, 0xC3, 0xFF]);
@@ -85,7 +85,7 @@ fn build_vending_sign_image() -> RgbaImage {
     let inner_x = 2.0 * SCALE as f32;
     let inner_y = 2.0 * SCALE as f32;
     let inner_width = WIDTH as f32 - 4.0 * SCALE as f32;
-    let inner_height = 24.0 * SCALE as f32;
+    let inner_height = BODY_HEIGHT as f32 - 4.0 * SCALE as f32;
     let inner_radius = (RADIUS - 2.0 * SCALE as f32).max(0.0);
     for y in 0..BODY_HEIGHT {
         for x in 0..WIDTH {

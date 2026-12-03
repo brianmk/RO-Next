@@ -419,7 +419,15 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
         // inner outline, the money bag icon (`shop.bmp`) and the shop name in
         // black 12 px text. The sign is placed 110 pixels above the vendor.
         if let Some(shop_name) = entity.get_vending_shop_name() {
-            let anchor_world = entity.get_position();
+            // Anchor the tail at the top of the head, like the official
+            // per-actor sign window. The head height uses the same world-space
+            // values as the status icons and chat bubbles, so the sign stays
+            // above the head at every resolution and zoom level.
+            let head_height = match entity.is_sitting() {
+                true => 12.0,
+                false => 21.0,
+            };
+            let anchor_world = entity.get_position() + cgmath::Vector3::new(0.0, head_height * entity.get_scale(), 0.0);
             let clip = self.current_camera.view_projection_matrix() * anchor_world.to_homogeneous();
 
             if clip.w.abs() > f32::EPSILON {
@@ -439,7 +447,7 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
                         };
                         let position = ScreenPosition {
                             left: anchor.left - size.width / 2.0,
-                            top: anchor.top - crate::renderer::vending_sign::SIGN_ABOVE_HEAD * scaling,
+                            top: anchor.top - size.height - 2.0 * scaling,
                         };
 
                         self.middle_interface_renderer.render_sprite(
