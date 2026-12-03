@@ -491,14 +491,16 @@ impl Client {
         client_tick: ClientTick,
         cast_time_ms: f32,
     ) {
-        // While the window is unfocused/occluded the render loop is paused,
+        // While the window is really hidden (minimized/occluded) the render
+        // loop is paused, and a merely unfocused window stays visible and
+        // keeps playing effects.
         // but network packets keep arriving. Spawning visual effects here
         // would queue them up and then play the whole backlog when the
         // window returns. Drop only the visuals; the state/network handlers
         // still process the packet.
-        if self.window_is_in_background() {
+        if self.window_is_hidden() {
             crate::logging::log_debug!(
-                "skill effect: suppressed skill {} phase {:?} while window is in background",
+                "skill effect: suppressed skill {} phase {:?} while the window is hidden",
                 skill_id.0,
                 phase
             );
@@ -597,7 +599,6 @@ impl Client {
             target_position,
             client_tick,
         );
-
     }
 
     /// The local player's learned level of `skill_id`, when
@@ -708,9 +709,7 @@ impl Client {
         // screen-pixel offset from the feet. Use that world anchor and drop the
         // screen offset so the body is not drawn at torso height.
         let head_anchored = ported_head_anchored(skill_id, phase);
-        if head_anchored
-            && let Some((overhead, _)) = self.entity_effect_heights(source_entity_id)
-        {
+        if head_anchored && let Some((overhead, _)) = self.entity_effect_heights(source_entity_id) {
             position.y += overhead;
         }
 
@@ -1366,12 +1365,16 @@ mod tests {
     fn head_anchored_ported_effects_use_the_overhead_anchor() {
         assert!(ported_head_anchored(SkillId(33), SkillPhase::Success), "Angelus is overhead");
         assert!(ported_head_anchored(SkillId(66), SkillPhase::Success), "Impositio is overhead");
-        assert!(!ported_head_anchored(SkillId(7), SkillPhase::Success), "Magnum Break is not overhead");
+        assert!(
+            !ported_head_anchored(SkillId(7), SkillPhase::Success),
+            "Magnum Break is not overhead"
+        );
     }
 
     /// The ported backend is the default; only an explicit falsy value turns it
-    /// off, so an existing launcher that sets `RO_NEXT_PORTED_FX=1` keeps working
-    /// and one that sets `0` gets the descriptor approximations back.
+    /// off, so an existing launcher that sets `RO_NEXT_PORTED_FX=1` keeps
+    /// working and one that sets `0` gets the descriptor approximations
+    /// back.
     #[test]
     fn ported_backend_is_on_unless_explicitly_disabled() {
         assert!(ported_fx_from_env(None), "unset must enable the official bodies");

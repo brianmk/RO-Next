@@ -41,6 +41,13 @@ impl Client {
             unreachable!("handle_input_move_skill called with a different event variant");
         };
 
+        crate::logging::log_info!(
+            "skill move: skill={} {:?} -> {:?}",
+            skill.skill_id.0,
+            source,
+            destination
+        );
+
         match (source, destination) {
             (SkillSource::SkillTree, SkillSource::Hotbar { slot }) => {
                 self.client_state

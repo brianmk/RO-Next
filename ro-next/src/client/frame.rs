@@ -14,11 +14,23 @@ impl Client {
     /// Whether the client window is currently considered to be in the
     /// background, and should therefore use the background frame rate limit.
     pub(crate) fn window_is_in_background(&self) -> bool {
-        if self.force_background || self.window_occluded || self.window_minimized {
+        if self.window_is_hidden() {
             return true;
         }
 
         self.window.is_some() && !self.window_has_focus()
+    }
+
+    /// Whether the window is actually hidden from the user (minimized,
+    /// occluded, or forced into the background by the test harness).
+    ///
+    /// A merely *unfocused* window is still visible: it renders at the
+    /// background frame rate and must keep playing skill effects. Treating it
+    /// as hidden dropped every effect/sound that arrived while another window
+    /// had focus, which is what made other players' self-buffs invisible
+    /// whenever the game window had lost focus (patcher start, alt-tab).
+    pub(crate) fn window_is_hidden(&self) -> bool {
+        self.force_background || self.window_occluded || self.window_minimized
     }
 
     /// Whether presenting frames has to be paused because the native Wayland

@@ -36,6 +36,55 @@ mod client;
 
 pub use self::client_config::checks::*;
 
+/// Prints what the library knows about the skill tree of the given jobs.
+///
+/// Diagnostic for "skill X does not show up" reports: it reads the same archive
+/// data as the client, so a missing name, icon or tree entry is visible here.
+pub fn dump_job_skills(jobs: &[u16]) {
+    use ragnarok_packets::JobId;
+
+    let loader = self::loaders::GameFileLoader::default();
+    loader.load_archives_from_settings();
+    loader.load_patched_lua_files();
+
+    let library = self::world::Library::new(&loader).expect("failed to build the library");
+
+    for job_id in jobs {
+        let job = JobId(*job_id);
+        println!("=== job {job_id}");
+
+        match self::world::SkillTreeLayout::resolve(&library, job) {
+            Some(tree) => {
+                for (tab_index, tab) in tree.tabs.iter().enumerate() {
+                    println!("  tab {tab_index}: {}", tab.name);
+
+                    let mut slots: Vec<_> = tab.skills.iter().collect();
+                    slots.sort_by_key(|(slot, _)| **slot);
+
+                    for (slot, skill_id) in slots {
+                        let info = library.get::<self::world::SkillListInformation>(*skill_id);
+                        let with_job = library.get::<self::world::SkillListRequirements>(
+                            self::world::SkillListKey::with_job(job, *skill_id),
+                        );
+                        let jobless = library.get::<self::world::SkillListRequirements>(
+                            self::world::SkillListKey::jobless(*skill_id),
+                        );
+                        println!(
+                            "    slot {slot:3} skill {:5} name={:26} icon={:22} req_job={:2} req_jobless={:2}",
+                            skill_id.0,
+                            info.name,
+                            library.skill_icon_path(*skill_id),
+                            with_job.required_skills.len(),
+                            jobless.required_skills.len(),
+                        );
+                    }
+                }
+            }
+            None => println!("  <no skill tree for this job>"),
+        }
+    }
+}
+
 mod client_config;
 mod graphics;
 mod input;
