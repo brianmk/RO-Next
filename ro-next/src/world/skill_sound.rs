@@ -457,6 +457,12 @@ impl SkillSoundPlayer {
 ///    `archive/data/client/skill_sounds.ron`,
 /// 4. the generic cast sound.
 pub(crate) fn skill_sound_candidates_for(skill_id: SkillId, phase: crate::world::SkillPhase) -> &'static [&'static str] {
+    // TF_BACKSLIDING (150) is an instant movement skill: the classic client
+    // plays no cast sound for it, so never fall back to the generic one.
+    if skill_id.0 == 150 {
+        return &[];
+    }
+
     if let Some(candidates) = crate::world::curated_skill_sound_files(skill_id) {
         return candidates;
     }

@@ -1862,6 +1862,24 @@ impl Client {
                                 self.input_event_buffer.push(InputEvent::OpenMarkerDetails { marker_identifier })
                             }
                         }
+                    } else if mouse_button == MouseButton::DoubleLeft {
+                        // Classic behaviour: double-clicking a vendor opens its shop.
+                        // The shop board is drawn above the vendor in render.rs.
+                        if let PickerTarget::Entity(entity_id) = input_report.mouse_target {
+                            let shop_name = self
+                                .client_state
+                                .follow(client_state().entities())
+                                .iter()
+                                .find(|entity| entity.get_entity_id() == entity_id)
+                                .and_then(|entity| entity.get_vending_shop_name().map(str::to_owned));
+
+                            if let Some(shop_name) = shop_name {
+                                self.input_event_buffer.push(InputEvent::BrowseVendingShop {
+                                    owner_account_id: entity_id.0,
+                                    shop_name,
+                                });
+                            }
+                        }
                     } else if mouse_button == MouseButton::Right && currently_playing {
                         #[cfg_attr(feature = "debug", ro_next_debug::debug_condition(!render_options.use_debug_camera))]
                         interface_frame.set_mouse_mode(MouseInputMode::RotateCamera);

@@ -542,9 +542,11 @@ impl Client {
         if members.is_empty() {
             party.clear();
             self.interface.close_window_with_class(WindowClass::Party);
-        } else if !was_in_party {
-            // The player just joined a party (login burst or accepted
-            // invite): show the roster like the original client.
+        } else if !was_in_party || !self.interface.is_window_with_class_open(WindowClass::Party) {
+            // The player just joined a party (login burst or accepted invite), or the
+            // roster changed while the window was closed: show it like the original
+            // client. The synthetic PE parties send ZC_ADD_MEMBER_TO_GROUP before the
+            // roster, so `was_in_party` can already be true here.
             self.open_party_window();
         }
     }

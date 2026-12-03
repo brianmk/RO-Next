@@ -6,6 +6,33 @@
 use crate::*;
 
 impl Client {
+    /// Reports a missing skill tree of the local player instead of silently
+    /// showing the fallback tree of the base class.
+    ///
+    /// The fallback is a client-data defect (the 2019 tables have no tree for
+    /// some classes, e.g. Rogue/Stalker), so it is shown once per job and also
+    /// logged at error level by [`crate::world::SkillTreeLayout::resolve`].
+    fn report_missing_skill_tree(&mut self, job_id: JobId) {
+        if crate::world::SkillTreeLayout::has_own_tree(&self.library, job_id) {
+            return;
+        }
+
+        static REPORTED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<u16>>> =
+            std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+
+        let mut reported = REPORTED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !reported.insert(job_id.0) {
+            return;
+        }
+
+        let message = format!(
+            "No skill tree data for your class (job {}). The skill window shows the fallback tree of the base class, so some skills may be missing.",
+            job_id.0
+        );
+
+        self.interface.open_window(ErrorWindow::new(message));
+    }
+
     /// `NetworkEvent::ResurrectPlayer`.
     pub(crate) fn handle_resurrect_player(&mut self, event: NetworkEvent, client_tick: ClientTick) {
         let NetworkEvent::ResurrectPlayer { entity_id } = event else {
@@ -228,6 +255,7 @@ impl Client {
         request_equipment_layers(&self.async_loader, &mut player);
 
         let layout = self.async_loader.request_skill_tree_layout_load(player.get_job_id(), client_tick);
+        self.report_missing_skill_tree(player.get_job_id());
         *self.client_state.follow_mut(client_state().skill_tree_window().selected_tab()) = layout.tabs.len().saturating_sub(1);
         *self.client_state.follow_mut(client_state().skill_tree().layout()) = layout;
         self.client_state
@@ -488,6 +516,7 @@ impl Client {
             .is_some_and(|player| player.get_entity_id().0 == account_id.0)
         {
             let layout = self.async_loader.request_skill_tree_layout_load(job_id, client_tick);
+            self.report_missing_skill_tree(job_id);
             *self.client_state.follow_mut(client_state().skill_tree_window().selected_tab()) = layout.tabs.len().saturating_sub(1);
             *self.client_state.follow_mut(client_state().skill_tree().layout()) = layout;
             self.client_state

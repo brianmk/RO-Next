@@ -5,7 +5,6 @@ use ro_next_interface::element::store::{ElementStore, ElementStoreMut};
 use ro_next_interface::element::{BaseLayoutInfo, Element};
 use ro_next_interface::event::{ClickHandler, DropHandler, Event, EventQueue};
 use ro_next_interface::layout::area::Area;
-use ro_next_interface::layout::tooltip::TooltipExt;
 use ro_next_interface::layout::{MouseButton, Resolvers, WindowLayout, with_single_resolver};
 use ro_next_interface::prelude::{HorizontalAlignment, VerticalAlignment};
 use ro_next_networking::{InventoryItem, InventoryItemDetails};
@@ -207,9 +206,6 @@ pub struct ItemBox<A> {
     plain: bool,
 }
 
-/// Tooltip id of the item box tooltip.
-struct ItemBoxTooltip;
-
 impl<A> ItemBox<A>
 where
     A: Copy,
@@ -343,7 +339,9 @@ where
             && !is_dragging
             && let Some(tooltip) = self.compare_tooltip.as_deref().or(self.tooltip.as_deref())
         {
-            layout.add_tooltip(tooltip, ItemBoxTooltip.tooltip_id());
+            // Items show their information immediately while hovered (the
+            // delayed tooltip path is for short button labels).
+            layout.add_immediate_tooltip(tooltip);
         }
 
         if let Some(item) = state.try_get(&self.item_path)

@@ -639,6 +639,41 @@ impl Client {
             // skill tree.
             crate::logging::log_warn!("skills: server sent an empty skill list (learned skills may be missing)");
         }
+        // Diagnostic: does every learned skill have an entry in the tree the
+        // window will draw? A mismatch is what makes levels/entries invisible.
+        {
+            let layout = self.client_state.follow(client_state().skill_tree().layout());
+            let entries: usize = layout.tabs.iter().map(|tab| tab.skills.len()).sum();
+            let matched = skill_information
+                .iter()
+                .filter(|information| {
+                    layout
+                        .tabs
+                        .iter()
+                        .any(|tab| tab.skills.values().any(|skill| skill.skill_id == information.skill_id))
+                })
+                .count();
+            let unmatched: Vec<u16> = skill_information
+                .iter()
+                .filter(|information| {
+                    !layout
+                        .tabs
+                        .iter()
+                        .any(|tab| tab.skills.values().any(|skill| skill.skill_id == information.skill_id))
+                })
+                .map(|information| information.skill_id.0)
+                .collect();
+
+            crate::logging::log_info!(
+                "skills: learned={} tree_tabs={} tree_entries={} matched={} unmatched={:?}",
+                skill_information.len(),
+                layout.tabs.len(),
+                entries,
+                matched,
+                unmatched
+            );
+        }
+
         *self.client_state.follow_mut(client_state().skill_tree().skills()) =
             skill_information.into_iter().map(LearnedSkill::new).collect();
 

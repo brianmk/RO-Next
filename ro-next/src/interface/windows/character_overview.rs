@@ -244,6 +244,17 @@ where
     })
 }
 
+/// Fills the `Lv {} / Jlv {}` template in order.
+///
+/// `str::replace` replaces **every** `{}`, so the old chained calls filled both
+/// placeholders with the base level (`Lv 99 / Jlv 99` instead of
+/// `Lv 99 / Jlv 70`). The placeholders have to be filled one at a time.
+fn format_levels(template: &str, base_level: usize, job_level: usize) -> String {
+    template
+        .replacen("{}", &base_level.to_string(), 1)
+        .replacen("{}", &job_level.to_string(), 1)
+}
+
 /// Selector for the level line: `Lv 99 / Jlv 69`.
 fn levels_display<A>(player_path: A) -> impl Selector<ClientState, String>
 where
@@ -252,9 +263,7 @@ where
     ro_next_interface::prelude::ComputedSelector::new_default(move |state: &ClientState| {
         let player = player_path.follow_safe(state);
         let level_template = client_state().localization().ui().character_level_text().follow_safe(state);
-        let mut text = level_template
-            .replace("{}", &player.base_level.to_string())
-            .replace("{}", &player.job_level.to_string());
+        let mut text = format_levels(&level_template, player.base_level, player.job_level);
 
         // Tell the player how many spirit spheres are active while they have
         // some (Dangerous Soul Collect/Zen fills all five, Critical
@@ -282,9 +291,7 @@ where
         let name = client_state().player_name().follow_safe(state).clone();
         let player = player_path.follow_safe(state);
         let level_template = client_state().localization().ui().character_level_text().follow_safe(state);
-        let level = level_template
-            .replace("{}", &player.base_level.to_string())
-            .replace("{}", &player.job_level.to_string());
+        let level = format_levels(&level_template, player.base_level, player.job_level);
 
         format!("{name}  {level}")
     })
@@ -690,7 +697,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{fraction, fraction_from_percent};
+    use super::{format_levels, fraction, fraction_from_percent};
 
     #[test]
     fn fraction_of_known_values() {
@@ -715,5 +722,15 @@ mod tests {
         assert_eq!(fraction_from_percent(Some(0.0)), Some(0.0));
         assert_eq!(fraction_from_percent(Some(100.0)), Some(1.0));
         assert_eq!(fraction_from_percent(None), None);
+    }
+
+    #[test]
+    fn job_level_uses_the_second_placeholder() {
+        assert_eq!(format_levels("Lv {} / Jlv {}", 99, 70), "Lv 99 / Jlv 70");
+    }
+
+    #[test]
+    fn a_missing_second_placeholder_keeps_the_base_level() {
+        assert_eq!(format_levels("Lv {}", 99, 70), "Lv 99");
     }
 }

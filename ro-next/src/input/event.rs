@@ -164,6 +164,8 @@ pub enum InputEvent {
     },
     /// Open or close the party window.
     TogglePartyWindow,
+    /// Open or close the party settings window (EXP share, item rules, leader).
+    TogglePartySettingsWindow,
     /// Create a new party with the given name.
     CreateParty {
         /// Name of the party.

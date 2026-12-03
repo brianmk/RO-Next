@@ -48,6 +48,7 @@ mod notification_hud;
 #[cfg(feature = "debug")]
 mod packet_inspector;
 mod party;
+mod party_settings;
 mod pincode;
 #[cfg(feature = "debug")]
 mod profiler;
@@ -124,6 +125,7 @@ pub use self::notification_hud::{NOTIFICATION_HUD_WIDTH, NotificationHudWindow};
 #[cfg(feature = "debug")]
 pub use self::packet_inspector::PacketInspectorWindow;
 pub use self::party::{PartyInviteWindow, PartyWindow};
+pub use self::party_settings::PartySettingsWindow;
 pub use self::pincode::PincodeWindow;
 #[cfg(feature = "debug")]
 pub use self::profiler::{ProfilerWindow, ProfilerWindowState};
@@ -193,6 +195,7 @@ pub enum WindowClass {
     Menu,
     Minimap,
     Party,
+    PartySettings,
     Guild,
     Clan,
     CompanionInfo,

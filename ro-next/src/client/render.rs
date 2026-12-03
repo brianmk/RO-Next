@@ -334,61 +334,109 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
         self.middle_interface_renderer
             .render_outlined_text(name, position, color, Color::BLACK, name_font_size, AlignHorizontal::Center);
 
+        // Lines below the name are stacked by measuring the text above them, so
+        // the offsets stay correct for every UI scaling factor and font.
+        let name_size = self.middle_interface_renderer.measure_text(name, name_font_size);
+        let next_line_top = position.top + name_size.height;
+
         // The label is cached on the entity (`<guild name>`), so this path does
         // not allocate a String per entity per frame.
-        let Some(guild_label) = entity.get_guild_label() else {
-            return;
-        };
+        if let Some(guild_label) = entity.get_guild_label() {
+            let guild_name_position = ScreenPosition {
+                left: position.left,
+                top: next_line_top + GUILD_NAME_GAP * self.scaling.get_factor(),
+            };
 
-        // The guild line is stacked directly below the name line. Measuring the name
-        // text keeps the offset correct for every UI scaling factor and font.
-        let name_size = self.middle_interface_renderer.measure_text(name, name_font_size);
-        let guild_name_position = ScreenPosition {
-            left: position.left,
-            top: position.top + name_size.height + GUILD_NAME_GAP * self.scaling.get_factor(),
-        };
+            self.middle_interface_renderer.render_outlined_text(
+                guild_label,
+                guild_name_position,
+                GUILD_NAME_COLOR,
+                Color::BLACK,
+                FontSize(GUILD_NAME_FONT_SIZE),
+                AlignHorizontal::Center,
+            );
 
-        self.middle_interface_renderer.render_outlined_text(
-            guild_label,
-            guild_name_position,
-            GUILD_NAME_COLOR,
-            Color::BLACK,
-            FontSize(GUILD_NAME_FONT_SIZE),
-            AlignHorizontal::Center,
-        );
-
-        // The classic client draws the guild emblem to the left of the guild name.
-        // The emblem is requested when the guild name becomes known; until the map
-        // server answered, a neutral placeholder is drawn instead of nothing/black.
-        let guild_id = entity.get_guild_id();
-
-        if guild_id != 0 {
             let guild_label_size = self
                 .middle_interface_renderer
                 .measure_text(guild_label, FontSize(GUILD_NAME_FONT_SIZE));
-            let emblem_extent = GUILD_EMBLEM_ICON_SIZE * self.scaling.get_factor();
-            let emblem_gap = 2.0 * self.scaling.get_factor();
-            let emblem_position = ScreenPosition {
-                left: guild_name_position.left - guild_label_size.width / 2.0 - emblem_gap - emblem_extent,
-                top: guild_name_position.top + (guild_label_size.height - emblem_extent) / 2.0,
-            };
-            let emblem_size = ScreenSize {
-                width: emblem_extent,
-                height: emblem_extent,
-            };
 
-            match self.guild_emblems.emblem(guild_id) {
-                Some(emblem) => self.middle_interface_renderer.render_sprite(
-                    emblem.texture.clone(),
-                    emblem_position,
-                    emblem_size,
-                    ScreenClip::unbound(),
-                    Color::WHITE,
-                    false,
-                ),
-                None => self
-                    .middle_interface_renderer
-                    .render_rectangle(emblem_position, emblem_size, GUILD_EMBLEM_PLACEHOLDER_COLOR),
+            // The classic client draws the guild emblem to the left of the guild name.
+            // The emblem is requested when the guild name becomes known; until the map
+            // server answered, a neutral placeholder is drawn instead of nothing/black.
+            let guild_id = entity.get_guild_id();
+
+            if guild_id != 0 {
+                let emblem_extent = GUILD_EMBLEM_ICON_SIZE * self.scaling.get_factor();
+                let emblem_gap = 2.0 * self.scaling.get_factor();
+                let emblem_position = ScreenPosition {
+                    left: guild_name_position.left - guild_label_size.width / 2.0 - emblem_gap - emblem_extent,
+                    top: guild_name_position.top + (guild_label_size.height - emblem_extent) / 2.0,
+                };
+                let emblem_size = ScreenSize {
+                    width: emblem_extent,
+                    height: emblem_extent,
+                };
+
+                match self.guild_emblems.emblem(guild_id) {
+                    Some(emblem) => self.middle_interface_renderer.render_sprite(
+                        emblem.texture.clone(),
+                        emblem_position,
+                        emblem_size,
+                        ScreenClip::unbound(),
+                        Color::WHITE,
+                        false,
+                    ),
+                    None => self
+                        .middle_interface_renderer
+                        .render_rectangle(emblem_position, emblem_size, GUILD_EMBLEM_PLACEHOLDER_COLOR),
+                }
+            }
+        }
+
+        // Vending: the classic client draws a shop sign above the vendor's head
+        // (roBrowser: Renderer/Entity/EntityRoom.js + UI/Components/EntityRoom). Draw
+        // the same board here; double-clicking the vendor opens it (frame.rs).
+        if let Some(shop_name) = entity.get_vending_shop_name() {
+            let anchor_world = entity.get_position() + cgmath::Vector3::new(0.0, 2.4, 0.0);
+            let clip = self.current_camera.view_projection_matrix() * anchor_world.to_homogeneous();
+
+            if clip.w.abs() > f32::EPSILON {
+                let screen = self.current_camera.clip_to_screen_space(clip);
+
+                if (0.0..=1.0).contains(&screen.x) && (0.0..=1.0).contains(&screen.y) {
+                    let anchor = ScreenPosition {
+                        left: screen.x * self.screen_size.width,
+                        top: screen.y * self.screen_size.height,
+                    };
+                    let font = FontSize(VENDING_LABEL_FONT_SIZE);
+                    let text_size = self.middle_interface_renderer.measure_text(shop_name, font);
+                    let padding = VENDING_BUBBLE_PADDING * self.scaling.get_factor();
+                    let bubble_size = ScreenSize {
+                        width: text_size.width + padding * 2.0,
+                        height: text_size.height + padding * 2.0,
+                    };
+                    let bubble_position = ScreenPosition {
+                        left: anchor.left - bubble_size.width / 2.0,
+                        top: anchor.top - bubble_size.height,
+                    };
+
+                    self.middle_interface_renderer.render_rectangle(
+                        bubble_position,
+                        bubble_size,
+                        VENDING_BUBBLE_COLOR,
+                    );
+                    self.middle_interface_renderer.render_outlined_text(
+                        shop_name,
+                        ScreenPosition {
+                            left: bubble_position.left + padding,
+                            top: bubble_position.top + padding,
+                        },
+                        VENDING_LABEL_COLOR,
+                        Color::BLACK,
+                        font,
+                        AlignHorizontal::Left,
+                    );
+                }
             }
         }
     }

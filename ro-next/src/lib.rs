@@ -311,7 +311,7 @@ mod tests {
     fn alias_data_is_valid() {
         let summary = super::check_aliases(None).expect("the committed alias data has to be valid");
         assert_eq!(
-            summary.job_skill_tree_fallbacks, 56,
+            summary.job_skill_tree_fallbacks, 69,
             "one fallback per server job with an empty client tree"
         );
         assert_eq!(

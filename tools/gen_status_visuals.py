@@ -29,7 +29,7 @@ OUTPUT = REPO / "ro-next" / "archive" / "data" / "client" / "status_visual_effec
 #: 2019 body tints; ground rings/looping effects are a later milestone.
 ROWS: list[dict[str, object]] = [
     # Classic body tints.
-    {"id": 23, "kind": "tint", "tint": (255, 115, 115), "priority": 10, "source": "classic red adrenaline tint"},
+    {"id": 23, "kind": "loop", "file": "adrenaline.str", "anchor": "Body", "duration_ms": 1000, "tint": (255, 140, 120), "scale": 0.8, "source": "official adrenaline.str looping aura (visible for every character showing the buff; a body tint alone was invisible on other actors)"},
     {"id": 147, "kind": "tint", "tint": (255, 115, 115), "priority": 10, "source": "classic red full-adrenaline tint"},
     {"id": 86, "kind": "tint", "tint": (255, 191, 191), "priority": 20, "source": "official Fury red glow"},
     # Soul Link's official body visual is EF_ASURABODY's blue outline; the
@@ -60,8 +60,8 @@ ROWS: list[dict[str, object]] = [
     # Classic looping/ground visuals (B1 follow-up). Assets were checked in
     # the CondaRO data.grf: effect/maximizepower.str, effect/twohand.str and
     # effect/ring_blue.tga.
-    {"id": 26, "kind": "loop", "file": "effect\\maximizepower.str", "anchor": "Body", "duration_ms": 1000, "tint": (255, 200, 90), "scale": 0.8, "source": "EF_MAXPOWER Maximize Power looping str"},
-    {"id": 2, "kind": "loop", "file": "effect\\twohand.str", "anchor": "Body", "duration_ms": 1000, "tint": (255, 190, 90), "scale": 0.8, "source": "EF_TWOHANDQUICKEN Two Hand Quicken looping str"},
+    {"id": 26, "kind": "loop", "file": "maximizepower.str", "anchor": "Body", "duration_ms": 1000, "tint": (255, 200, 90), "scale": 0.8, "source": "EF_MAXPOWER Maximize Power looping str"},
+    {"id": 2, "kind": "loop", "file": "twohand.str", "anchor": "Body", "duration_ms": 1000, "tint": (255, 190, 90), "scale": 0.8, "source": "EF_TWOHANDQUICKEN Two Hand Quicken looping str"},
     {"id": 8, "kind": "ring", "texture": "effect\\ring_blue.tga", "radius": 8.0, "height": 0.5, "duration_ms": 4000, "color": (80, 160, 60), "pulse": 0.2, "source": "Quagmire ground ring"},
 ]
 

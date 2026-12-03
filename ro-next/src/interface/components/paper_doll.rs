@@ -16,7 +16,6 @@ use ro_next_interface::element::Element;
 use ro_next_interface::element::store::{ElementStore, ElementStoreMut};
 use ro_next_interface::event::{ClickHandler, DropHandler, Event, EventQueue};
 use ro_next_interface::layout::area::Area;
-use ro_next_interface::layout::tooltip::TooltipExt;
 use ro_next_interface::layout::{MouseButton, Resolvers, WindowLayout, with_single_resolver};
 use ro_next_networking::{InventoryItem, InventoryItemDetails};
 use rust_state::{Path, PathExt, Selector, State};
@@ -381,9 +380,7 @@ where
                     None => paper_doll_texts.slot_name(slot.equip_position()),
                 };
 
-                struct PaperDollSlotTooltip;
-
-                layout.add_tooltip(tooltip, PaperDollSlotTooltip.tooltip_id());
+                layout.add_immediate_tooltip(tooltip);
             }
         }
     }

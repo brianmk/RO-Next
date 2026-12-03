@@ -247,6 +247,8 @@ pub struct WindowLayout<'a, App: Application> {
     use_secondary_color: bool,
 
     tooltips: Vec<Tooltip<'a>>,
+    /// Tooltips shown as soon as the element is hovered (no delay).
+    immediate_tooltips: Vec<&'a str>,
     tooltip_timers: BTreeMap<TooltipId, Instant>,
 
     focus_id_lookup: BTreeMap<FocusId, ElementId>,
@@ -281,6 +283,7 @@ impl<App: Application> Default for WindowLayout<'_, App> {
 
             tooltips: Vec::new(),
             tooltip_timers: BTreeMap::new(),
+            immediate_tooltips: Vec::new(),
 
             focus_id_lookup: BTreeMap::new(),
 
@@ -309,6 +312,7 @@ impl<'a, App: Application> WindowLayout<'a, App> {
         self.clips.push(App::Clip::unbound());
 
         self.tooltips.clear();
+        self.immediate_tooltips.clear();
         self.focus_id_lookup.clear();
         self.mouse_mode = None;
     }
@@ -567,6 +571,16 @@ impl<'a, App: Application> WindowLayout<'a, App> {
         self.layers[self.current_layer].custom_instructions.push(instruction);
     }
 
+    /// Register a tooltip that is rendered immediately while the mouse is
+    /// over the element, without the usual tooltip delay.
+    ///
+    /// Item boxes use this: the classic client shows an item's information as
+    /// soon as it is hovered, while the delayed path is meant for short button
+    /// labels.
+    pub fn add_immediate_tooltip(&mut self, text: &'a str) {
+        self.immediate_tooltips.push(text);
+    }
+
     pub fn add_tooltip(&mut self, text: &'a str, id: TooltipId) {
         let tooltip = Tooltip { text, id };
         self.tooltips.push(tooltip);
@@ -586,6 +600,8 @@ impl<'a, App: Application> WindowLayout<'a, App> {
     /// Update tooltips and collect those that have been registered for some
     /// time. Those are the tooltips that will be rendered to the screen.
     pub fn update_tooltips(&mut self, tooltips: &mut Vec<&'a str>) {
+        tooltips.extend(self.immediate_tooltips.iter().copied());
+
         self.tooltip_timers.retain(|id, timer| {
             let mut found = false;
 

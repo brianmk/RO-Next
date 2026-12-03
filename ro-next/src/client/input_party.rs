@@ -20,6 +20,20 @@ impl Client {
         }
     }
 
+    /// `InputEvent::TogglePartySettingsWindow`.
+    pub(crate) fn handle_input_toggle_party_settings_window(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
+        let InputEvent::TogglePartySettingsWindow = event else {
+            unreachable!("handle_input_toggle_party_settings_window called with a different event variant");
+        };
+
+        if self.client_state.try_follow(this_entity()).is_some() {
+            match self.interface.is_window_with_class_open(WindowClass::PartySettings) {
+                true => self.interface.close_window_with_class(WindowClass::PartySettings),
+                false => self.interface.open_window(PartySettingsWindow),
+            }
+        }
+    }
+
     /// `InputEvent::CreateParty`.
     pub(crate) fn handle_input_create_party(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
         let InputEvent::CreateParty { name } = event else {

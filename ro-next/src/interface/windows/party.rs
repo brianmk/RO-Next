@@ -538,14 +538,6 @@ impl Element<ClientState> for PartyBookingJoinRequestList {
     }
 }
 
-fn settings_disabled() -> impl Selector<ClientState, bool> {
-    ComputedSelector::<_, bool>::new_default(|state: &ClientState| {
-        let player_name = client_state().player_name().follow_safe(state);
-        let party = client_state().party().follow_safe(state);
-        !party.is_leader(player_name)
-    })
-}
-
 fn show_booking() -> impl Selector<ClientState, bool> {
     ComputedSelector::<_, bool>::new_default(|state: &ClientState| client_state().party_booking().follow_safe(state).visible)
 }
@@ -556,34 +548,6 @@ fn roster_tab_disabled() -> impl Selector<ClientState, bool> {
 
 fn booking_tab_disabled() -> impl Selector<ClientState, bool> {
     ComputedSelector::<_, bool>::new_default(|state: &ClientState| client_state().party_booking().follow_safe(state).visible)
-}
-
-fn experience_text() -> impl Selector<ClientState, String> {
-    ComputedSelector::<_, String>::new_default(
-        |state: &ClientState| match client_state().party().follow_safe(state).experience_option {
-            1 => "EXP sharing: even share".to_owned(),
-            2 => "EXP sharing: fixed by the server".to_owned(),
-            _ => "EXP sharing: each take".to_owned(),
-        },
-    )
-}
-
-fn item_pickup_text() -> impl Selector<ClientState, String> {
-    ComputedSelector::<_, String>::new_default(
-        |state: &ClientState| match client_state().party().follow_safe(state).item_pickup {
-            true => "Item pickup: even share".to_owned(),
-            false => "Item pickup: each take".to_owned(),
-        },
-    )
-}
-
-fn item_share_text() -> impl Selector<ClientState, String> {
-    ComputedSelector::<_, String>::new_default(
-        |state: &ClientState| match client_state().party().follow_safe(state).item_share {
-            true => "Item sharing: on".to_owned(),
-            false => "Item sharing: off".to_owned(),
-        },
-    )
 }
 
 fn booking_status_text() -> impl Selector<ClientState, String> {
@@ -630,7 +594,6 @@ impl CustomWindow<ClientState> for PartyWindow {
 
         let create_input_path = client_state().party().create_name_input();
         let invite_input_path = client_state().party().invite_name_input();
-        let leader_input_path = client_state().party().leader_name_input();
 
         let register_level_path = client_state().party_booking().register_level_input();
         let register_map_path = client_state().party_booking().register_map_input();
@@ -677,56 +640,18 @@ impl CustomWindow<ClientState> for PartyWindow {
             queue.queue(InputEvent::LeaveParty);
         };
 
-        let leader_action = move |state: &State<ClientState>, queue: &mut EventQueue<ClientState>| {
-            let name = state.get(&leader_input_path).trim().to_owned();
+        let open_settings_disabled = ComputedSelector::<_, bool>::new_default(|state: &ClientState| {
+            client_state().party().follow(state).is_none_or(|party| !party.is_in_party())
+        });
 
-            if !name.is_empty() {
-                state.update_value_with(leader_input_path, |input: &mut String| input.clear());
-                queue.queue(InputEvent::ChangePartyLeader { name });
-            }
-        };
-
-        let exp_even_action = move |state: &State<ClientState>, queue: &mut EventQueue<ClientState>| {
-            let party = state.follow(client_state().party());
-            queue.queue(InputEvent::ChangePartyOption {
-                experience_option: 1,
-                item_pickup: party.item_pickup,
-                item_share: party.item_share,
-            });
-        };
-
-        let exp_each_action = move |state: &State<ClientState>, queue: &mut EventQueue<ClientState>| {
-            let party = state.follow(client_state().party());
-            queue.queue(InputEvent::ChangePartyOption {
-                experience_option: 0,
-                item_pickup: party.item_pickup,
-                item_share: party.item_share,
-            });
-        };
-
-        let item_pickup_action = move |state: &State<ClientState>, queue: &mut EventQueue<ClientState>| {
-            let party = state.follow(client_state().party());
-            queue.queue(InputEvent::ChangePartyOption {
-                experience_option: party.experience_option,
-                item_pickup: !party.item_pickup,
-                item_share: party.item_share,
-            });
-        };
-
-        let item_share_action = move |state: &State<ClientState>, queue: &mut EventQueue<ClientState>| {
-            let party = state.follow(client_state().party());
-            queue.queue(InputEvent::ChangePartyOption {
-                experience_option: party.experience_option,
-                item_pickup: party.item_pickup,
-                item_share: !party.item_share,
-            });
+        let open_settings_action = move |_: &State<ClientState>, queue: &mut EventQueue<ClientState>| {
+            queue.queue(InputEvent::TogglePartySettingsWindow);
         };
 
         let noop = |_: &State<ClientState>, _: &mut EventQueue<ClientState>| {};
 
         struct CreatePartyName;
         struct InvitePartyName;
-        struct LeaderName;
         struct RegisterLevel;
         struct RegisterMap;
         struct RegisterJobs;
@@ -931,62 +856,11 @@ impl CustomWindow<ClientState> for PartyWindow {
                                 disabled_tooltip: client_state().localization().ui().party_not_in_party_tooltip(),
                                 event: leave_action,
                             },
-                            text! {
-                                text: "Party settings (leader only)",
-                            },
-                            text! {
-                                text: experience_text(),
-                            },
-                            split! {
-                                gaps: 8.0,
-                                children: (
-                                    button! {
-                                        text: "Even share",
-                                        disabled: settings_disabled(),
-                                        disabled_tooltip: "Only the party leader can change the EXP sharing rule.",
-                                        event: exp_even_action,
-                                    },
-                                    button! {
-                                        text: "Each take",
-                                        disabled: settings_disabled(),
-                                        disabled_tooltip: "Only the party leader can change the EXP sharing rule.",
-                                        event: exp_each_action,
-                                    },
-                                ),
-                            },
-                            text! {
-                                text: item_pickup_text(),
-                            },
                             button! {
-                                text: "Toggle item pickup rule",
-                                disabled: settings_disabled(),
-                                disabled_tooltip: "Only the party leader can change the item rules.",
-                                event: item_pickup_action,
-                            },
-                            text! {
-                                text: item_share_text(),
-                            },
-                            button! {
-                                text: "Toggle item sharing",
-                                disabled: settings_disabled(),
-                                disabled_tooltip: "Only the party leader can change the item rules.",
-                                event: item_share_action,
-                            },
-                            text! {
-                                text: "Change party leader",
-                            },
-                            text_box! {
-                                ghost_text: "New leader name",
-                                state: leader_input_path,
-                                input_handler: DefaultHandler::<_, _, NAME_LENGTH>::new(leader_input_path, leader_action),
-                                focus_id: LeaderName,
-                                overflow_behavior: OverflowBehavior::Shrink,
-                            },
-                            button! {
-                                text: "Make leader",
-                                disabled: settings_disabled(),
-                                disabled_tooltip: "Only the current party leader can transfer leadership.",
-                                event: leader_action,
+                                text: "Party settings",
+                                disabled: open_settings_disabled,
+                                disabled_tooltip: "Join a party to open its settings.",
+                                event: open_settings_action,
                             },
                         ),
                     },

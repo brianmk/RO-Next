@@ -226,10 +226,12 @@ where
 
         if area.check().run(layout) {
             layout.set_hovered();
+            // Same hit-test rule as the framework buttons: without the hover
+            // gate one click toggled every footer button.
+            layout.register_click_handler(MouseButton::Left, self);
         }
 
         layout.add_image(icon_area, image, Color::rgb_u8(255, 255, 255), Slice::NONE, false);
-        layout.register_click_handler(MouseButton::Left, self);
     }
 }
 
@@ -292,6 +294,10 @@ where
 
         if hovered {
             layout.set_hovered();
+            // Only the hovered tab may handle the click. Registering every tab
+            // made one click run all three handlers, so the last tab in the
+            // strip always won and the clicked tab never changed.
+            layout.register_click_handler(MouseButton::Left, self);
         }
 
         let background = match (selected, hovered) {
@@ -330,7 +336,6 @@ where
             OverflowBehavior::Shrink,
         );
 
-        layout.register_click_handler(MouseButton::Left, self);
     }
 }
 

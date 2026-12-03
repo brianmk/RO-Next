@@ -178,6 +178,7 @@ impl Client {
                 InputEvent::ClaimMailItems { .. } => self.handle_input_claim_mail_items(event, input_report, client_tick),
                 InputEvent::DeleteMail { .. } => self.handle_input_delete_mail(event, input_report, client_tick),
                 InputEvent::TogglePartyWindow => self.handle_input_toggle_party_window(event, input_report, client_tick),
+                InputEvent::TogglePartySettingsWindow => self.handle_input_toggle_party_settings_window(event, input_report, client_tick),
                 InputEvent::CreateParty { .. } => self.handle_input_create_party(event, input_report, client_tick),
                 InputEvent::InviteToParty { .. } => self.handle_input_invite_to_party(event, input_report, client_tick),
                 InputEvent::AcceptPartyInvite { .. } => self.handle_input_accept_party_invite(event, input_report, client_tick),

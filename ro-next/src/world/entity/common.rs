@@ -1709,6 +1709,29 @@ impl Common {
                 duration_ms: u32::MAX,
             }));
 
+        // Merchant cart: the classic client draws the cart sprite behind the character
+        // (a separate entity at the same cell; the ACT offsets place it). Draw it before
+        // the body layers so the character always stays in front of the cart.
+        if let Some(cart_animation) = self.cart_animation.as_ref() {
+            cart_animation.render(
+                instructions,
+                camera,
+                add_to_picker,
+                self.entity_id,
+                body_position,
+                &self.animation_state,
+                self.direction,
+                alpha,
+                tint,
+                render_scale,
+                self.imf.as_deref(),
+                false,
+                false,
+                -0.05,
+                1.0,
+            );
+        }
+
         // Robe layer. The classic client draws the robe with the body palette
         // and the animated `RobeOpacity` alpha; robes whose per-motion
         // `DrawOnTop` entry says "behind" are drawn before the body, everything

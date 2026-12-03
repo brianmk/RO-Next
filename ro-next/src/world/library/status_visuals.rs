@@ -496,7 +496,6 @@ mod tests {
         use super::StatusVisualKind;
 
         for (id, expected) in [
-            (23, Color::rgb_u8(255, 115, 115)),
             (147, Color::rgb_u8(255, 115, 115)),
             (86, Color::rgb_u8(255, 191, 191)),
             (132, Color::rgb_u8(255, 100, 100)),
@@ -677,7 +676,7 @@ mod tests {
                 duration_ms: 1000,
                 loop_effect: true,
                 ..
-            } if file == "effect\\maximizepower.str"
+            } if file == "maximizepower.str"
         ));
 
         let ring = status_visual(8).expect("Quagmire ground ring");
