@@ -213,10 +213,10 @@ struct SkillSoundState {
     exists: HashMap<String, bool>,
     /// The sound lane of every entity that is currently playing a sound.
     lanes: HashMap<EntityId, LaneSound>,
-    /// Last wav played per entity, used to collapse the completion sound and
-    /// the ported effect body repeating the same official wave (Aspersio and
-    /// Blessing played it twice otherwise).
-    recent: HashMap<EntityId, (String, Option<u16>, Instant)>,
+    /// Completion waves waiting for the ported effect body of the same cast.
+    /// Each cast pushes one entry; the body consumes one when it repeats the
+    /// wave at its own frame, so a *second* cast still sounds twice.
+    pending_completion: HashMap<(EntityId, u16), Vec<(String, Instant)>>,
 }
 
 struct LaneSound {
@@ -283,17 +283,61 @@ impl SkillSoundPlayer {
             return;
         };
 
+        if let Some(entity_id) = entity_id {
+            self.record_completion_echo(entity_id, skill_id.0, wav);
+        }
+
         self.play(wav, entity_id, position);
     }
 
     /// Plays a sound recorded by the ported effect backend.
     ///
-    /// It shares the entity lane and the duplicate window with the
-    /// descriptor/completion sounds of the same cast, so a body that repeats
-    /// the official wave (`priest_aspersio.wav`, `EF_Blessing.wav`, ...) does
-    /// not make the skill audible twice.
+    /// The completion packet of the cast already played its wave and left one
+    /// echo entry; the first time the body repeats that same wave it is
+    /// consumed here. Every cast leaves its own echo, so casting the skill
+    /// twice still plays the sound twice.
     pub fn play_ported_sound(&self, wav: &str, entity_id: EntityId, position: Point3<f32>, skill_id: u16) {
-        self.play_internal(wav, Some(entity_id), Some(position), Some(skill_id));
+        // The ported body repeats the wave the completion packet already
+        // played for this very cast; consume that cast's echo instead of
+        // playing it again. A second cast pushes its own echo, so it still
+        // sounds.
+        if self.take_completion_echo(entity_id, skill_id, wav) {
+            return;
+        }
+
+        self.play(wav, Some(entity_id), Some(position));
+    }
+
+    fn record_completion_echo(&self, entity_id: EntityId, skill_id: u16, wav: &str) {
+        let mut state = self.state.lock().unwrap();
+        let now = Instant::now();
+        state.pending_completion.retain(|_, echoes| {
+            echoes.retain(|(_, at)| now.duration_since(*at) < Duration::from_secs(5));
+            !echoes.is_empty()
+        });
+
+        state
+            .pending_completion
+            .entry((entity_id, skill_id))
+            .or_default()
+            .push((wav.to_string(), now));
+    }
+
+    fn take_completion_echo(&self, entity_id: EntityId, skill_id: u16, wav: &str) -> bool {
+        let mut state = self.state.lock().unwrap();
+        let now = Instant::now();
+        let Some(echoes) = state.pending_completion.get_mut(&(entity_id, skill_id)) else {
+            return false;
+        };
+
+        echoes.retain(|(_, at)| now.duration_since(*at) < Duration::from_secs(5));
+        let matching = echoes.iter().position(|(echo, _)| echo.eq_ignore_ascii_case(wav));
+
+        let Some(index) = matching else {
+            return false;
+        };
+        echoes.remove(index);
+        true
     }
 
     /// Stops all sound lanes, e.g. on map change / logout.
@@ -354,10 +398,6 @@ impl SkillSoundPlayer {
     }
 
     fn play(&self, wav: &str, entity_id: Option<EntityId>, position: Option<Point3<f32>>) {
-        self.play_internal(wav, entity_id, position, None);
-    }
-
-    fn play_internal(&self, wav: &str, entity_id: Option<EntityId>, position: Option<Point3<f32>>, skill_id: Option<u16>) {
         let exists = self.wav_exists(wav);
 
         if !exists {
@@ -372,32 +412,6 @@ impl SkillSoundPlayer {
         // Take over the lane of this entity: a new sound preempts the previous
         // one and starts from the beginning.
         let lane_key = entity_id.unwrap_or(EntityId(0));
-
-        // The completion sound and the ported effect body of one cast often
-        // name the same official wave (the body repeats the packet sound at
-        // its own frame). Collapse that repeat instead of starting the same
-        // file again.
-        {
-            let mut state = self.state.lock().unwrap();
-            let now = Instant::now();
-            state
-                .recent
-                .retain(|_, (_, _, at)| now.duration_since(*at) < Duration::from_secs(5));
-
-            // Only collapse a repeat of the *same skill*: several skills share
-            // the generic `ef_beginspell.wav`, and a plain wav match silenced
-            // the next skill's cast sound (Holy Light after any other cast).
-            if let Some((last_wav, last_skill, at)) = state.recent.get(&lane_key)
-                && skill_id.is_some()
-                && last_skill == &skill_id
-                && last_wav.eq_ignore_ascii_case(wav)
-                && now.duration_since(*at) < Duration::from_millis(1500)
-            {
-                return;
-            }
-
-            state.recent.insert(lane_key, (wav.to_string(), skill_id, now));
-        }
 
         let previous = {
             let mut state = self.state.lock().unwrap();
@@ -604,6 +618,26 @@ mod tests {
         for candidate in crate::world::generic_cast_sound_files() {
             assert!(player.wav_exists(candidate), "generic cast sound is missing: {candidate}");
         }
+    }
+
+    /// One completion echo per cast, consumed once by the ported body: two
+    /// casts of the same skill must still be audible twice.
+    #[test]
+    fn completion_echo_is_consumed_once_per_cast() {
+        let player = SkillSoundPlayer::new_muted_for_tests(Arc::new(GameFileLoader::default()));
+        let entity = EntityId(7);
+
+        player.record_completion_echo(entity, 68, "effect\\priest_aspersio.wav");
+        player.record_completion_echo(entity, 68, "effect\\priest_aspersio.wav");
+
+        assert!(player.take_completion_echo(entity, 68, "effect\\PRIEST_ASPERSIO.wav"));
+        assert!(player.take_completion_echo(entity, 68, "effect\\priest_aspersio.wav"));
+        assert!(!player.take_completion_echo(entity, 68, "effect\\priest_aspersio.wav"));
+
+        // A different skill neither consumes nor is consumed by that echo.
+        player.record_completion_echo(entity, 34, "effect\\ef_blessing.wav");
+        assert!(!player.take_completion_echo(entity, 68, "effect\\ef_blessing.wav"));
+        assert!(player.take_completion_echo(entity, 34, "effect\\ef_blessing.wav"));
     }
 
     /// Prints the muted-mode play/preempt log lines for every table entry and
