@@ -357,6 +357,11 @@ impl Client {
             let spirit_sphere_texture = texture_loader.get_or_load("effect\\thunder_center.bmp", ImageType::Color).ok();
         });
 
+        time_phase!("load vending sign assets", {
+            let vending_sign_texture = Some(crate::renderer::vending_sign::build_vending_sign_texture(&texture_loader));
+            let vending_sign_icon_texture = texture_loader.get_or_load("유저인터페이스\\shop.bmp", ImageType::Color).ok();
+        });
+
         time_phase!("create graphics engine", {
             let graphics_engine = GraphicsEngine::initialize(GraphicsEngineDescriptor {
                 capabilities,
@@ -623,6 +628,8 @@ impl Client {
             warp_portal,
             environment,
             spirit_sphere_texture,
+            vending_sign_texture,
+            vending_sign_icon_texture,
             teleport_vanish_sound_effect,
             recent_teleport_vanishes: Vec::new(),
             path_finder,

@@ -2072,6 +2072,8 @@ impl Client {
                 skill_name_texts: &self.skill_name_texts,
                 environment: &self.environment,
                 spirit_sphere_texture: self.spirit_sphere_texture.as_ref(),
+                vending_sign_texture: self.vending_sign_texture.as_ref(),
+                vending_sign_icon_texture: self.vending_sign_icon_texture.as_ref(),
                 effect_renderer: &mut self.effect_renderer,
                 bottom_interface_renderer: &self.bottom_interface_renderer,
                 middle_interface_renderer: &mut self.middle_interface_renderer,

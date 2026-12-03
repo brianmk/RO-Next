@@ -64,6 +64,8 @@ pub(crate) struct MapRenderContext<'a, 'm: 'a> {
     pub(crate) skill_name_texts: &'a SkillNameTexts,
     pub(crate) environment: &'a crate::world::Environment,
     pub(crate) spirit_sphere_texture: Option<&'a Arc<Texture>>,
+    pub(crate) vending_sign_texture: Option<&'a Arc<Texture>>,
+    pub(crate) vending_sign_icon_texture: Option<&'a Arc<Texture>>,
     pub(crate) effect_renderer: &'a mut EffectRenderer,
     pub(crate) bottom_interface_renderer: &'a GameInterfaceRenderer,
     pub(crate) middle_interface_renderer: &'a mut GameInterfaceRenderer,
@@ -77,6 +79,25 @@ pub(crate) struct MapRenderContext<'a, 'm: 'a> {
     pub(crate) bounding_box_object_set_buffer: &'a mut ResourceSetBuffer<ObjectKey>,
     #[cfg(feature = "debug")]
     pub(crate) debug_marker_renderer: &'a mut DebugMarkerRenderer,
+}
+
+/// Fits the shop name into the 106 px label of the vending sign.
+///
+/// The official `UIStaticText::SetTextFitted` shrinks the 12 px font and only
+/// then truncates, so the whole name usually stays readable.
+fn fitted_shop_sign_text(renderer: &GameInterfaceRenderer, text: &str, max_width: f32) -> (String, f32) {
+    let mut font_size = crate::renderer::vending_sign::TEXT_FONT_SIZE;
+
+    while font_size > 8.0 && renderer.measure_text(text, FontSize(font_size)).width > max_width {
+        font_size -= 0.5;
+    }
+
+    let mut fitted = text.to_owned();
+    while !fitted.is_empty() && renderer.measure_text(&fitted, FontSize(font_size)).width > max_width {
+        fitted.pop();
+    }
+
+    (fitted, font_size)
 }
 
 impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
@@ -393,11 +414,12 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
             }
         }
 
-        // Vending: the classic client draws a shop sign above the vendor's head
-        // (roBrowser: Renderer/Entity/EntityRoom.js + UI/Components/EntityRoom). Draw
-        // the same board here; double-clicking the vendor opens it (frame.rs).
+        // Vending: the classic client draws the `UIMerchantShopTitle` bubble
+        // above the vendor's head: a 140x34 white rounded sign with a gray
+        // inner outline, the money bag icon (`shop.bmp`) and the shop name in
+        // black 12 px text. The sign is placed 110 pixels above the vendor.
         if let Some(shop_name) = entity.get_vending_shop_name() {
-            let anchor_world = entity.get_position() + cgmath::Vector3::new(0.0, 2.4, 0.0);
+            let anchor_world = entity.get_position();
             let clip = self.current_camera.view_projection_matrix() * anchor_world.to_homogeneous();
 
             if clip.w.abs() > f32::EPSILON {
@@ -408,34 +430,58 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
                         left: screen.x * self.screen_size.width,
                         top: screen.y * self.screen_size.height,
                     };
-                    let font = FontSize(VENDING_LABEL_FONT_SIZE);
-                    let text_size = self.middle_interface_renderer.measure_text(shop_name, font);
-                    let padding = VENDING_BUBBLE_PADDING * self.scaling.get_factor();
-                    let bubble_size = ScreenSize {
-                        width: text_size.width + padding * 2.0,
-                        height: text_size.height + padding * 2.0,
-                    };
-                    let bubble_position = ScreenPosition {
-                        left: anchor.left - bubble_size.width / 2.0,
-                        top: anchor.top - bubble_size.height,
-                    };
 
-                    self.middle_interface_renderer.render_rectangle(
-                        bubble_position,
-                        bubble_size,
-                        VENDING_BUBBLE_COLOR,
-                    );
-                    self.middle_interface_renderer.render_outlined_text(
-                        shop_name,
-                        ScreenPosition {
-                            left: bubble_position.left + padding,
-                            top: bubble_position.top + padding,
-                        },
-                        VENDING_LABEL_COLOR,
-                        Color::BLACK,
-                        font,
-                        AlignHorizontal::Left,
-                    );
+                    if let (Some(bubble), Some(icon)) = (self.vending_sign_texture, self.vending_sign_icon_texture) {
+                        let scaling = self.scaling.get_factor();
+                        let size = ScreenSize {
+                            width: crate::renderer::vending_sign::SIGN_WIDTH * scaling,
+                            height: crate::renderer::vending_sign::SIGN_HEIGHT * scaling,
+                        };
+                        let position = ScreenPosition {
+                            left: anchor.left - size.width / 2.0,
+                            top: anchor.top - crate::renderer::vending_sign::SIGN_ABOVE_HEAD * scaling,
+                        };
+
+                        self.middle_interface_renderer.render_sprite(
+                            Arc::clone(bubble),
+                            position,
+                            size,
+                            ScreenClip::unbound(),
+                            Color::WHITE,
+                            false,
+                        );
+
+                        let icon_inset = crate::renderer::vending_sign::ICON_X * scaling;
+                        let icon_top = crate::renderer::vending_sign::ICON_Y * scaling;
+                        let icon_size = crate::renderer::vending_sign::ICON_SIZE * scaling;
+                        self.middle_interface_renderer.render_sprite(
+                            Arc::clone(icon),
+                            ScreenPosition {
+                                left: position.left + icon_inset,
+                                top: position.top + icon_top,
+                            },
+                            ScreenSize {
+                                width: icon_size,
+                                height: icon_size,
+                            },
+                            ScreenClip::unbound(),
+                            Color::WHITE,
+                            false,
+                        );
+
+                        let text_area_width = crate::renderer::vending_sign::TEXT_WIDTH * scaling;
+                        let (text, font_size) = fitted_shop_sign_text(self.middle_interface_renderer, shop_name, text_area_width);
+                        self.middle_interface_renderer.render_text(
+                            &text,
+                            ScreenPosition {
+                                left: position.left + crate::renderer::vending_sign::TEXT_X * scaling,
+                                top: position.top + crate::renderer::vending_sign::TEXT_Y * scaling,
+                            },
+                            Color::BLACK,
+                            FontSize(font_size),
+                            AlignHorizontal::Left,
+                        );
+                    }
                 }
             }
         }

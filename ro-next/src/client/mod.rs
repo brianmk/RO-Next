@@ -135,14 +135,6 @@ pub(crate) const GUILD_NAME_COLOR: Color = Color::rgb_u8(0x9D, 0xB4, 0xC8);
 pub(crate) const GUILD_EMBLEM_ICON_SIZE: f32 = 14.0;
 /// Neutral placeholder color for guild emblems that are not loaded yet.
 pub(crate) const GUILD_EMBLEM_PLACEHOLDER_COLOR: Color = Color::rgba_u8(0x78, 0x78, 0x78, 0xB4);
-/// Base font size of the vending shop title drawn below the character name.
-pub(crate) const VENDING_LABEL_FONT_SIZE: f32 = 12.0;
-/// Warm gold color of the vending shop title, so an open shop is obvious.
-pub(crate) const VENDING_LABEL_COLOR: Color = Color::rgb_u8(0xFF, 0xC8, 0x4D);
-/// Padding inside the vending shop sign above a vendor's head.
-pub(crate) const VENDING_BUBBLE_PADDING: f32 = 4.0;
-/// Background of the vending shop sign (dark, mostly opaque like the classic board).
-pub(crate) const VENDING_BUBBLE_COLOR: Color = Color::rgba_u8(0x10, 0x10, 0x18, 0xD8);
 
 pub(crate) const INITIAL_SCALING_FACTOR: Scaling = Scaling::new(1.0);
 pub(crate) const FALLBACK_PACKET_VERSION: SupportedPacketVersion = SupportedPacketVersion::_20220406;
@@ -697,6 +689,11 @@ pub struct Client {
     /// Classic spirit-sphere texture (`effect\thunder_center.bmp`), drawn as
     /// orbiting blue-white balls around entities with active spirit spheres.
     pub(crate) spirit_sphere_texture: Option<Arc<Texture>>,
+    /// White rounded bubble of the vending shop sign above a vendor
+    /// (`UIMerchantShopTitle`).
+    pub(crate) vending_sign_texture: Option<Arc<Texture>>,
+    /// Money bag icon of the vending shop sign (`유저인터페이스\shop.bmp`).
+    pub(crate) vending_sign_icon_texture: Option<Arc<Texture>>,
     /// Sound of the entity teleport/logout disappear effect (data-driven, see
     /// `client_config::ui_audio`; `None` disables it).
     pub(crate) teleport_vanish_sound_effect: Option<SoundEffectKey>,
