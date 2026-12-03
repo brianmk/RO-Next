@@ -24,6 +24,7 @@ struct ModelVertexInput {
     [[vk::location(2)]] var texture_coordinates: float2;
     [[vk::location(3)]] var color: float3;
     [[vk::location(5)]] var wind_affinity: float;
+    [[vk::location(6)]] var baked_light: float3;
 }
 
 struct ModelVertexOutput {
@@ -33,6 +34,7 @@ struct ModelVertexOutput {
     [[vk::location(2)]] var normal: float3;
     [[vk::location(3)]] var texture_coordinates: float2;
     [[vk::location(4)]] var color: float3;
+    [[vk::location(5)]] var baked_light: float3;
 }
 
 [[vk::binding(0, 0)]] var global_uniforms: ConstantBuffer<GlobalUniforms>;
@@ -72,6 +74,7 @@ func vs_main(input: ModelVertexInput) -> ModelVertexOutput {
     output.normal = normalize(mul(instance.inv_world, float4(input.normal, 0.0)).xyz);
     output.texture_coordinates = input.texture_coordinates;
     output.color = input.color;
+    output.baked_light = input.baked_light;
     return output;
 }
 
@@ -146,7 +149,14 @@ func fragment(input: ModelVertexOutput) -> float4 {
 
         let normal = normalize(input.normal);
 
-        var ambient_light_contribution = global_uniforms.ambient_color.rgb;
+        // The baked GND lightmap is split in two: the share that hides indirect
+        // light (static occlusion, always applied) and the share that hides the
+        // sun (the shadow the map editor baked in, faded out at night so no
+        // shadow survives after the sun is gone).
+        let baked_ambient = lerp(float3(1.0, 1.0, 1.0), input.baked_light, global_uniforms.baked_light_strength.x);
+        let baked_sun = lerp(float3(1.0, 1.0, 1.0), input.baked_light, global_uniforms.baked_light_strength.y);
+
+        var ambient_light_contribution = global_uniforms.ambient_color.rgb * baked_ambient;
 
         let light_direction = normalize(-directional_light.direction.xyz);
         let light_percent = max(dot(light_direction, normal), 0.0);
@@ -202,7 +212,7 @@ func fragment(input: ModelVertexOutput) -> float4 {
         let translucence = shadow_translucence.SampleLevel(linear_sampler, float3(shadow_coords.xy, partition_index), 0.0).r;
         visibility *= translucence;
 
-        let directional_light_contribution = directional_light.color.rgb * light_percent * visibility;
+        let directional_light_contribution = directional_light.color.rgb * light_percent * visibility * baked_sun;
 
         var point_light_contribution = float3(0.0);
         for (var index = 0; index < light_count; index++) {
@@ -239,6 +249,23 @@ func fragment(input: ModelVertexOutput) -> float4 {
         }
 
         let base_color = diffuse_color.rgb * input.color;
+
+        let lighting_view = debug_lighting_view(
+            global_uniforms.lighting_view,
+            base_color.rgb,
+            ambient_light_contribution,
+            directional_light_contribution,
+            point_light_contribution,
+            input.baked_light,
+            visibility,
+            light_count
+        );
+
+        if (lighting_view.active) {
+            fragment_color = float4(lighting_view.color, diffuse_color.a);
+            return fragment_color;
+        }
+
         var light_contributions = saturate(ambient_light_contribution + directional_light_contribution + point_light_contribution);
 
         if (global_uniforms.stylized_lighting != 0u) {

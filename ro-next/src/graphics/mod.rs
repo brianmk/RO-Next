@@ -116,6 +116,14 @@ pub(crate) struct GlobalUniforms {
     moon_fill: [f32; 4],
     /// Procedural weather: x kind, y time, z intensity, w seed.
     weather: [f32; 4],
+    /// Debug illumination view (`LightingView`), `0` corners the normal
+    /// shading.
+    lighting_view: u32,
+    /// std140 padding to keep the struct a multiple of 16 bytes.
+    _lighting_view_padding: [u32; 3],
+    /// Baked lightmap strength: x for the ambient term, y for the sun.
+    baked_light_strength: [f32; 2],
+    _baked_light_padding: [f32; 2],
 }
 
 #[derive(Copy, Clone, Pod, Zeroable)]
@@ -502,6 +510,10 @@ impl Prepare for GlobalContext {
             _fog_padding: [0.0; 2],
             moon_fill: instructions.uniforms.moon_fill.components_linear(),
             weather: instructions.uniforms.weather,
+            lighting_view: instructions.uniforms.lighting_view.into(),
+            _lighting_view_padding: [0; 3],
+            baked_light_strength: instructions.uniforms.baked_light_strength,
+            _baked_light_padding: [0.0; 2],
         };
 
         self.directional_light_uniforms = DirectionalLightUniforms {

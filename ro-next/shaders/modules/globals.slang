@@ -31,4 +31,12 @@ public struct GlobalUniforms {
     public var moon_fill: float4;
     // Procedural weather: x kind, y time, z intensity, w seed.
     public var weather: float4;
+    // Debug illumination view, one of `LIGHTING_VIEW_*` in `forward.slang`.
+    public var lighting_view: uint;
+    public var _lighting_view_padding: uint3;
+    // Baked GND lightmap strength: x is the share applied to the ambient term,
+    // y the share applied to the sun. `1.0` uses the lightmap as authored,
+    // `0.0` ignores it (fully dynamic lighting).
+    public var baked_light_strength: float2;
+    public var _baked_light_padding: float2;
 };

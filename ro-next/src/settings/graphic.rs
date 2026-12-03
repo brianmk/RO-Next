@@ -92,6 +92,26 @@ pub struct GraphicsSettings {
     /// ground-hugging fog) is rendered.
     #[serde(default = "default_weather_enabled")]
     pub weather: bool,
+    /// How much of the baked GND lightmap is applied, `0.0..=1.0`.
+    ///
+    /// The lightmap holds the shadow and contact darkening Gravity baked into
+    /// the map for a fixed sun. The client now moves the sun, so the baked
+    /// shadow has to compete with the real one: at `1.0` the map keeps exactly
+    /// the darkening it was authored with, at `0.0` all light is dynamic, and
+    /// the default halves it. The share that hides the sun fades out at night
+    /// on its own, because there is no sun to cast it.
+    ///
+    /// Only the `Enhanced` lighting mode applies this, `Classic` always uses
+    /// `1.0` so that it keeps reproducing the original client.
+    #[serde(default = "default_baked_shadow_strength")]
+    pub baked_shadow_strength: f32,
+    /// Strength of the light every nearby character throws around itself,
+    /// `0.0..=1.0` (`0.0` disables it).
+    ///
+    /// The light only appears when the scene is dark, so this is a taste knob
+    /// and not a day/night switch: at noon it does nothing at all.
+    #[serde(default = "default_character_light_strength")]
+    pub character_light_strength: f32,
     pub sdsm: bool,
     pub high_quality_interface: bool,
     /// The resolution of the game window. This is applied while the client is
@@ -106,6 +126,14 @@ pub struct GraphicsSettings {
 
 fn default_weather_enabled() -> bool {
     true
+}
+
+fn default_baked_shadow_strength() -> f32 {
+    0.5
+}
+
+fn default_character_light_strength() -> f32 {
+    0.35
 }
 
 fn default_window_resolution() -> WindowResolution {
@@ -130,6 +158,8 @@ impl Default for GraphicsSettings {
             terrain_detail: TerrainDetail::Off,
             grass_detail: GrassDetail::Off,
             weather: default_weather_enabled(),
+            baked_shadow_strength: default_baked_shadow_strength(),
+            character_light_strength: default_character_light_strength(),
             sdsm: true,
             high_quality_interface: true,
             window_resolution: default_window_resolution(),

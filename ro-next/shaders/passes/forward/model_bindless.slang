@@ -15,6 +15,7 @@ struct ModelBindlessVertexInput {
     [[vk::location(3)]] var color: float3;
     [[vk::location(4)]] var texture_index: int;
     [[vk::location(5)]] var wind_affinity: float;
+    [[vk::location(6)]] var baked_light: float3;
 }
 
 struct ModelBindlessVertexOutput {
@@ -25,6 +26,7 @@ struct ModelBindlessVertexOutput {
     [[vk::location(3)]] var texture_coordinates: float2;
     [[vk::location(4)]] var color: float3;
     [[vk::location(5)]] var texture_index: int;
+    [[vk::location(6)]] var baked_light: float3;
 }
 
 [[vk::binding(0, 0)]] var global_uniforms: ConstantBuffer<GlobalUniforms>;
@@ -79,6 +81,7 @@ func vs_main(input: ModelBindlessVertexInput) -> ModelBindlessVertexOutput {
     output.texture_coordinates = input.texture_coordinates;
     output.color = input.color;
     output.texture_index = input.texture_index;
+    output.baked_light = input.baked_light;
     return output;
 }
 
@@ -194,7 +197,12 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
         // without a material stay fully diffuse).
         let roughness = clamp(normal_sample.a, 0.04, 1.0);
 
-        var ambient_light_contribution = global_uniforms.ambient_color.rgb;
+        // See `model.slang`: the baked lightmap is split into the share that
+        // hides indirect light and the share that hides the sun.
+        let baked_ambient = lerp(float3(1.0, 1.0, 1.0), input.baked_light, global_uniforms.baked_light_strength.x);
+        let baked_sun = lerp(float3(1.0, 1.0, 1.0), input.baked_light, global_uniforms.baked_light_strength.y);
+
+        var ambient_light_contribution = global_uniforms.ambient_color.rgb * baked_ambient;
 
         let light_direction = normalize(-directional_light.direction.xyz);
         let light_percent = max(dot(light_direction, normal), 0.0);
@@ -258,7 +266,7 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
         let specular_strength = 0.12 * (1.0 - roughness);
         let specular = pow(saturate(dot(normal, half_direction)), shininess) * specular_strength * visibility;
 
-        let directional_light_contribution = directional_light.color.rgb * (light_percent + specular) * visibility;
+        let directional_light_contribution = directional_light.color.rgb * (light_percent + specular) * visibility * baked_sun;
 
         var point_light_contribution = float3(0.0);
         for (var index = 0; index < light_count; index++) {
@@ -298,6 +306,23 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
         }
 
         let base_color = diffuse_color.rgb * input.color;
+
+        let lighting_view = debug_lighting_view(
+            global_uniforms.lighting_view,
+            base_color.rgb,
+            ambient_light_contribution,
+            directional_light_contribution,
+            point_light_contribution,
+            input.baked_light,
+            visibility,
+            light_count
+        );
+
+        if (lighting_view.active) {
+            fragment_color = float4(lighting_view.color, diffuse_color.a);
+            return fragment_color;
+        }
+
         let light_contributions = saturate(ambient_light_contribution + directional_light_contribution + point_light_contribution);
         var color = base_color.rgb * light_contributions;
 

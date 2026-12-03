@@ -161,6 +161,87 @@ public func calculate_mip_level(texture_coordinate: float2) -> float {
     return max(0.0, 0.5 * log2(delta_max_squared));
 }
 
+// Debug illumination views. The values are mirrored by `LightingView` in
+// `graphics/settings.rs`; they are part of the shader interface, so the order
+// must not change without changing the enum as well.
+public static const var LIGHTING_VIEW_OFF: uint = 0;
+public static const var LIGHTING_VIEW_ALBEDO: uint = 1;
+public static const var LIGHTING_VIEW_AMBIENT: uint = 2;
+public static const var LIGHTING_VIEW_DIRECTIONAL: uint = 3;
+public static const var LIGHTING_VIEW_POINT: uint = 4;
+public static const var LIGHTING_VIEW_BAKED: uint = 5;
+public static const var LIGHTING_VIEW_SHADOW: uint = 6;
+public static const var LIGHTING_VIEW_LIGHT_COUNT: uint = 7;
+
+/// The colour a debug view replaces the shaded fragment with.
+public struct LightingViewSample {
+    /// When false, `color` is meaningless and the pass must shade normally.
+    public var active: bool;
+    public var color: float3;
+}
+
+/// Resolves a debug illumination view.
+///
+/// Every argument except `albedo` is a term the pass already computed, so the
+/// view costs nothing but the branch when it is off. The views deliberately
+/// ignore scene fog and the palette grade: they show the term itself, not the
+/// image the term ends up in.
+public func debug_lighting_view(
+    view: uint,
+    albedo: float3,
+    ambient: float3,
+    directional: float3,
+    point_light: float3,
+    baked_light: float3,
+    shadow_visibility: float,
+    light_count: uint
+) -> LightingViewSample {
+    var sample: LightingViewSample;
+    sample.active = view != LIGHTING_VIEW_OFF;
+    sample.color = float3(0.0);
+
+    if (!sample.active) {
+        return sample;
+    }
+
+    switch (view) {
+        case LIGHTING_VIEW_ALBEDO:
+            sample.color = albedo;
+            break;
+        case LIGHTING_VIEW_AMBIENT:
+            sample.color = ambient;
+            break;
+        case LIGHTING_VIEW_DIRECTIONAL:
+            sample.color = directional;
+            break;
+        case LIGHTING_VIEW_POINT:
+            sample.color = point_light;
+            break;
+        case LIGHTING_VIEW_BAKED:
+            // The raw GND lightmap factor, before any of it is applied.
+            sample.color = baked_light;
+            break;
+        case LIGHTING_VIEW_SHADOW:
+            // Unshadowed fragments are white, fully occluded ones black.
+            sample.color = float3(shadow_visibility, shadow_visibility, shadow_visibility);
+            break;
+        case LIGHTING_VIEW_LIGHT_COUNT: {
+            // Heat map from blue (no light) over green to red (many lights).
+            // The ramp saturates at the number of lights a typical scene has,
+            // so the difference between two and four lights is still visible.
+            let t = saturate(float(light_count) / 8.0);
+            sample.color = saturate(float3(t, 1.0 - abs(t * 2.0 - 1.0), 1.0 - t));
+            break;
+        }
+        default:
+            // Unknown value: shade normally rather than showing black.
+            sample.active = false;
+            break;
+    }
+
+    return sample;
+}
+
 /// Takes a single (bilinear PCF) sample of the directional shadow.
 ///
 /// The green channel of the translucence texture marks texels where the closest occluder

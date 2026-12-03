@@ -103,7 +103,6 @@ pub const LOD_DISTANCE: f32 = 480.0;
 /// Index/vertex range of one drawable piece of the ground.
 #[derive(Debug, Clone, Copy)]
 pub struct GroundRange {
-    pub base_vertex: u32,
     pub index_offset: u32,
     pub index_count: u32,
 }
@@ -285,7 +284,7 @@ fn emit_ground(
     model_vertices.extend(reduced);
     model_indices.extend(indices.into_iter().map(|index| index + base_vertex));
 
-    GroundRange { base_vertex, index_offset, index_count }
+    GroundRange { index_offset, index_count }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -365,7 +364,7 @@ fn build_ground_tiles(
             let ground_surface = &ground_data.surfaces[surface_index as usize];
 
             let (first_texture_coordinates, second_texture_coordinates, third_texture_coordinates, fourth_texture_coordinates) =
-                map_texture_coordinates(&ground_textures, ground_surface);
+                map_texture_coordinates(ground_textures, ground_surface);
 
             let neighbor_color = |x_offset: usize, y_offset: usize| {
                 let Some(neighbor_tile) = ground_tiles.get(tile_x + x_offset + (tile_y + y_offset) * width) else {
@@ -385,25 +384,27 @@ fn build_ground_tiles(
             let color_north_east = neighbor_color(1, 1);
             let color_north = neighbor_color(0, 1);
 
-            // GND lightmaps: the surface color is modulated by the decoded
-            // corner light of the surface's lightmap. Surfaces without a
-            // lightmap (or maps without lightmap data) keep their color, so
-            // maps without data render exactly as before.
-            let corner_color = |corner: usize, base: Color| match lightmap_corner_color(ground_data, ground_surface.light_map_index, corner)
-            {
-                Some(light) => Color {
-                    red: base.red * light.red,
-                    green: base.green * light.green,
-                    blue: base.blue * light.blue,
-                    alpha: base.alpha,
-                },
-                None => base,
+            // GND lightmaps: the decoded corner light of the surface's lightmap is
+            // carried as a separate per-vertex factor instead of being multiplied
+            // into the surface colour. The renderer decides at runtime how much of
+            // it to apply (see `ModelVertex::baked_light`), so the authored
+            // darkening stays available without forcing the sun shadow that the
+            // map editor baked onto a sun that now moves across the sky.
+            let light_map_index = ground_surface.light_map_index;
+            let corner_baked = |corner: usize| match lightmap_corner_color(ground_data, light_map_index, corner) {
+                Some(light) => Vector3::new(light.red, light.green, light.blue),
+                None => Vector3::new(1.0, 1.0, 1.0),
             };
 
-            let color_first = corner_color(0, ground_surface.color.into());
-            let color_second = corner_color(1, color_east);
-            let color_third = corner_color(2, color_north);
-            let color_fourth = corner_color(3, color_north_east);
+            let color_first = ground_surface.color.into();
+            let color_second = color_east;
+            let color_third = color_north;
+            let color_fourth = color_north_east;
+
+            let baked_first = corner_baked(0);
+            let baked_second = corner_baked(1);
+            let baked_third = corner_baked(2);
+            let baked_fourth = corner_baked(3);
 
             // Terrain displacement: top surfaces are subdivided into a grid and
             // offset by their height map. Walls stay as two triangles; their
@@ -429,6 +430,7 @@ fn build_ground_tiles(
                         fourth_texture_coordinates,
                     ],
                     [color_first, color_second, color_third, color_fourth],
+                    [baked_first, baked_second, baked_third, baked_fourth],
                     ground_surface.texture_index as i32,
                 );
                 continue;
@@ -436,63 +438,81 @@ fn build_ground_tiles(
 
 
             if let Some(first_normal) = first_normal {
-                vertices.push(NativeModelVertex::new(
-                    first_position,
-                    first_normal,
-                    first_texture_coordinates,
-                    ground_surface.texture_index as i32,
-                    color_first,
-                    0.0,
-                    smallvec_inline![0;3],
-                ));
-                vertices.push(NativeModelVertex::new(
-                    second_position,
-                    first_normal,
-                    second_texture_coordinates,
-                    ground_surface.texture_index as i32,
-                    color_second,
-                    0.0,
-                    smallvec_inline![0;3],
-                ));
-                vertices.push(NativeModelVertex::new(
-                    third_position,
-                    first_normal,
-                    third_texture_coordinates,
-                    ground_surface.texture_index as i32,
-                    color_third,
-                    0.0,
-                    smallvec_inline![0;3],
-                ));
+                vertices.push(
+                    NativeModelVertex::new(
+                        first_position,
+                        first_normal,
+                        first_texture_coordinates,
+                        ground_surface.texture_index as i32,
+                        color_first,
+                        0.0,
+                        smallvec_inline![0;3],
+                    )
+                    .with_baked_light(baked_first),
+                );
+                vertices.push(
+                    NativeModelVertex::new(
+                        second_position,
+                        first_normal,
+                        second_texture_coordinates,
+                        ground_surface.texture_index as i32,
+                        color_second,
+                        0.0,
+                        smallvec_inline![0;3],
+                    )
+                    .with_baked_light(baked_second),
+                );
+                vertices.push(
+                    NativeModelVertex::new(
+                        third_position,
+                        first_normal,
+                        third_texture_coordinates,
+                        ground_surface.texture_index as i32,
+                        color_third,
+                        0.0,
+                        smallvec_inline![0;3],
+                    )
+                    .with_baked_light(baked_third),
+                );
             }
 
             if let Some(second_normal) = second_normal {
-                vertices.push(NativeModelVertex::new(
-                    third_position,
-                    second_normal,
-                    third_texture_coordinates,
-                    ground_surface.texture_index as i32,
-                    color_third,
-                    0.0,
-                    smallvec_inline![0;3],
-                ));
-                vertices.push(NativeModelVertex::new(
-                    second_position,
-                    second_normal,
-                    second_texture_coordinates,
-                    ground_surface.texture_index as i32,
-                    color_second,
-                    0.0,
-                    smallvec_inline![0;3],
-                ));
-                vertices.push(NativeModelVertex::new(
-                    fourth_position,
-                    second_normal,
-                    fourth_texture_coordinates,
-                    ground_surface.texture_index as i32,
-                    color_fourth,
-                    0.0,
-                    smallvec_inline![0;3],
-                ));
+                vertices.push(
+                    NativeModelVertex::new(
+                        third_position,
+                        second_normal,
+                        third_texture_coordinates,
+                        ground_surface.texture_index as i32,
+                        color_third,
+                        0.0,
+                        smallvec_inline![0;3],
+                    )
+                    .with_baked_light(baked_third),
+                );
+                vertices.push(
+                    NativeModelVertex::new(
+                        second_position,
+                        second_normal,
+                        second_texture_coordinates,
+                        ground_surface.texture_index as i32,
+                        color_second,
+                        0.0,
+                        smallvec_inline![0;3],
+                    )
+                    .with_baked_light(baked_second),
+                );
+                vertices.push(
+                    NativeModelVertex::new(
+                        fourth_position,
+                        second_normal,
+                        fourth_texture_coordinates,
+                        ground_surface.texture_index as i32,
+                        color_fourth,
+                        0.0,
+                        smallvec_inline![0;3],
+                    )
+                    .with_baked_light(baked_fourth),
+                );
             }
         }
     }
@@ -801,11 +821,12 @@ fn push_tessellated_surface(
     positions: [Point3<f32>; 4],
     texture_coordinates: [Vector2<f32>; 4],
     colors: [Color; 4],
+    baked: [Vector3<f32>; 4],
     texture_index: i32,
 ) {
     let steps = subdivision.max(1);
     let stride = steps as usize + 1;
-    let mut grid: Vec<(Point3<f32>, Vector2<f32>, Color)> = Vec::with_capacity(stride * stride);
+    let mut grid: Vec<GroundGridCell> = Vec::with_capacity(stride * stride);
 
     for j in 0..=steps {
         for i in 0..=steps {
@@ -830,6 +851,7 @@ fn push_tessellated_surface(
                 blue: colors[0].blue * w0 + colors[1].blue * w1 + colors[3].blue * w2 + colors[2].blue * w3,
                 alpha: colors[0].alpha,
             };
+            let baked_light = baked[0] * w0 + baked[1] * w1 + baked[3] * w2 + baked[2] * w3;
 
             // Fading the offset to zero at the border keeps every tile watertight
             // against a neighbour with another material and amplitude. The fade
@@ -844,7 +866,12 @@ fn push_tessellated_surface(
             let offset = (height - 0.5) * 2.0 * amplitude * falloff;
 
             // y points down in map space, so "up" is a smaller y.
-            grid.push((Point3::new(position.x, position.y - offset, position.z), uv, color));
+            grid.push(GroundGridCell {
+                position: Point3::new(position.x, position.y - offset, position.z),
+                texture_coordinates: uv,
+                color,
+                baked_light,
+            });
         }
     }
 
@@ -863,29 +890,45 @@ fn push_tessellated_surface(
     }
 }
 
+/// One grid sample of a tessellated ground surface, before it becomes a vertex.
+///
+/// The colour and the baked lightmap factor are interpolated separately: the
+/// colour carries the surface tint, the factor carries how much light the map
+/// editor baked onto it.
+#[derive(Clone, Copy)]
+struct GroundGridCell {
+    position: Point3<f32>,
+    texture_coordinates: Vector2<f32>,
+    color: Color,
+    baked_light: Vector3<f32>,
+}
+
 fn push_ground_triangle(
     vertices: &mut Vec<NativeModelVertex>,
-    a: (Point3<f32>, Vector2<f32>, Color),
-    b: (Point3<f32>, Vector2<f32>, Color),
-    c: (Point3<f32>, Vector2<f32>, Color),
+    a: GroundGridCell,
+    b: GroundGridCell,
+    c: GroundGridCell,
     texture_index: i32,
 ) {
-    let Some(normal) = NativeModelVertex::calculate_normal(a.0, b.0, c.0) else {
+    let Some(normal) = NativeModelVertex::calculate_normal(a.position, b.position, c.position) else {
         return;
     };
 
     let normal = upward(normal);
 
-    for (position, uv, color) in [a, b, c] {
-        vertices.push(NativeModelVertex::new(
-            position,
-            normal,
-            uv,
-            texture_index,
-            color,
-            0.0,
-            smallvec_inline![0; 3],
-        ));
+    for cell in [a, b, c] {
+        vertices.push(
+            NativeModelVertex::new(
+                cell.position,
+                normal,
+                cell.texture_coordinates,
+                texture_index,
+                cell.color,
+                0.0,
+                smallvec_inline![0; 3],
+            )
+            .with_baked_light(cell.baked_light),
+        );
     }
 }
 
@@ -913,6 +956,7 @@ mod terrain_tests {
         Vector2::new(1.0, 1.0),
     ];
     const COLORS: [Color; 4] = [Color::WHITE, Color::WHITE, Color::WHITE, Color::WHITE];
+    const BAKED: [Vector3<f32>; 4] = [Vector3::new(1.0, 1.0, 1.0); 4];
 
     fn heightmap(texel: u8) -> TerrainHeightmap {
         let image = image::ImageBuffer::from_pixel(4, 4, image::Rgba([texel, texel, texel, 255]));
@@ -922,32 +966,14 @@ mod terrain_tests {
     #[test]
     fn subdivision_produces_a_grid_of_triangles() {
         let mut vertices = Vec::new();
-        push_tessellated_surface(
-            &mut vertices,
-            4,
-            0.0,
-            &heightmap(128),
-            CORNERS,
-            UVS,
-            COLORS,
-            0,
-        );
+        push_tessellated_surface(&mut vertices, 4, 0.0, &heightmap(128), CORNERS, UVS, COLORS, BAKED, 0);
         assert_eq!(vertices.len(), 6 * 4 * 4);
     }
 
     #[test]
     fn displacement_fades_out_at_the_surface_border() {
         let mut vertices = Vec::new();
-        push_tessellated_surface(
-            &mut vertices,
-            4,
-            2.0,
-            &heightmap(255),
-            CORNERS,
-            UVS,
-            COLORS,
-            0,
-        );
+        push_tessellated_surface(&mut vertices, 4, 2.0, &heightmap(255), CORNERS, UVS, COLORS, BAKED, 0);
 
         let mut border_flat = true;
         let mut displaced = false;
@@ -970,16 +996,7 @@ mod terrain_tests {
     #[test]
     fn normals_stay_normalized() {
         let mut vertices = Vec::new();
-        push_tessellated_surface(
-            &mut vertices,
-            2,
-            1.0,
-            &heightmap(200),
-            CORNERS,
-            UVS,
-            COLORS,
-            0,
-        );
+        push_tessellated_surface(&mut vertices, 2, 1.0, &heightmap(200), CORNERS, UVS, COLORS, BAKED, 0);
         for vertex in &vertices {
             let length = (vertex.normal[0].powi(2) + vertex.normal[1].powi(2) + vertex.normal[2].powi(2)).sqrt();
             assert!((length - 1.0).abs() < 1e-4);

@@ -177,6 +177,8 @@
         graphics_resolution_label: "Auflösung",
         graphics_borderless_fullscreen_label: "Randloses Vollbild",
         graphics_lighting_mode_label: "Beleuchtungsmodus",
+        graphics_baked_shadow_label: "Gebackene Schatten",
+        graphics_character_light_label: "Charakterlicht",
         graphics_terrain_detail_label: "Geländedetail",
         graphics_grass_detail_label: "Grasdetail",
         graphics_weather_label: "Wettereffekte",

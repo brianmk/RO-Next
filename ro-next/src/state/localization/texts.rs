@@ -223,6 +223,10 @@ pub struct UiTexts {
     pub graphics_resolution_label: String,
     pub graphics_borderless_fullscreen_label: String,
     pub graphics_lighting_mode_label: String,
+    /// Slider label for `GraphicsSettings::baked_shadow_strength`.
+    pub graphics_baked_shadow_label: String,
+    /// Slider label for `GraphicsSettings::character_light_strength`.
+    pub graphics_character_light_label: String,
     /// Dropdown label for `GraphicsSettings::terrain_detail`.
     pub graphics_terrain_detail_label: String,
     /// Dropdown label for `GraphicsSettings::grass_detail`.
@@ -365,6 +369,8 @@ impl Default for UiTexts {
             graphics_resolution_label: "Resolution".to_owned(),
             graphics_borderless_fullscreen_label: "Borderless fullscreen".to_owned(),
             graphics_lighting_mode_label: "Lighting mode".to_owned(),
+            graphics_baked_shadow_label: "Baked shadows".to_owned(),
+            graphics_character_light_label: "Character light".to_owned(),
             graphics_terrain_detail_label: "Terrain detail".to_owned(),
             graphics_grass_detail_label: "Grass detail".to_owned(),
             graphics_weather_label: "Weather effects".to_owned(),

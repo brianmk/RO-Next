@@ -45,6 +45,14 @@ const FIRST_WEATHER_DELAY_SECONDS: f32 = 15.0;
 const NIGHT_AMBIENT_SCALE: f32 = 0.45;
 const NIGHT_SUN_SCALE: f32 = 0.30;
 const NIGHT_TINT: Color = Color::rgb(0.62, 0.72, 1.0);
+/// Darkness below which no character presence light is added at all.
+pub const CHARACTER_LIGHT_DARKNESS_START: f32 = 0.25;
+/// Darkness at which the character presence light reaches full strength.
+pub const CHARACTER_LIGHT_DARKNESS_END: f32 = 0.65;
+/// Tint of the character presence light. The moonlit blue of the night fill,
+/// so the pool a character throws on the ground agrees with the light on the
+/// sprite.
+pub const CHARACTER_LIGHT_TINT: Color = NIGHT_TINT;
 const NIGHT_BACKGROUND: Color = Color::rgb_u8(4, 8, 20);
 const DAY_PRONTERA_BACKGROUND: Color = Color::rgb_u8(78, 116, 170);
 
@@ -59,6 +67,36 @@ pub struct EnvironmentSample {
     pub moon_fill: Color,
     pub background_color: Color,
     pub scene_fog: Option<SceneFog>,
+}
+
+impl EnvironmentSample {
+    /// How dark the scene is, `0.0` in bright light and `1.0` when almost
+    /// nothing reaches it.
+    ///
+    /// This looks at the light the scene actually receives rather than at the
+    /// clock: a dungeon is dark at noon and a snowfield is bright at midnight,
+    /// and both should get the treatment their light calls for.
+    pub fn darkness(&self) -> f32 {
+        fn luminance(color: Color) -> f32 {
+            0.2126 * color.red + 0.7152 * color.green + 0.0722 * color.blue
+        }
+
+        let light = luminance(self.ambient_light_color) + luminance(self.directional_light_color);
+
+        (1.0 - light).clamp(0.0, 1.0)
+    }
+
+    /// Strength of the character presence light for this frame, `0.0..=1.0`.
+    ///
+    /// The ramp is zero until [`CHARACTER_LIGHT_DARKNESS_START`] so that
+    /// characters do not glow in bright daylight, and saturates at
+    /// [`CHARACTER_LIGHT_DARKNESS_END`], which a lit map does not reach but a
+    /// cave or a night does.
+    pub fn character_light_factor(&self) -> f32 {
+        let ramp = (self.darkness() - CHARACTER_LIGHT_DARKNESS_START) / (CHARACTER_LIGHT_DARKNESS_END - CHARACTER_LIGHT_DARKNESS_START);
+
+        smoothstep(ramp)
+    }
 }
 
 /// Pins the day/night cycle for reproducible captures (the offscreen test

@@ -8,7 +8,7 @@ use super::color::Color;
 #[cfg(feature = "debug")]
 use super::settings::RenderOptions;
 use super::vertices::ModelVertex;
-use super::{Buffer, ShadowDetail, ShadowMethod, SlugFont, Texture, TextureSet, TileVertex, WaterVertex};
+use super::{Buffer, LightingView, ShadowDetail, ShadowMethod, SlugFont, Texture, TextureSet, TileVertex, WaterVertex};
 use crate::graphics::{CornerDiameter, ScreenClip, ScreenPosition, ScreenSize, ShadowPadding};
 #[cfg(feature = "debug")]
 use crate::world::MarkerIdentifier;
@@ -78,6 +78,12 @@ pub struct Uniforms {
     pub moon_fill: Color,
     /// Procedural weather: x kind, y time, z intensity, w seed.
     pub weather: [f32; 4],
+    /// Show a single lighting term instead of the shaded result.
+    pub lighting_view: LightingView,
+    /// Share of the baked GND lightmap applied to the ambient term (`x`) and
+    /// to the sun (`y`). `[1.0, 1.0]` reproduces the classic look, `[0.0, 0.0]`
+    /// makes both terms fully dynamic.
+    pub baked_light_strength: [f32; 2],
     pub enhanced_lighting: bool,
     pub shadow_method: ShadowMethod,
     pub shadow_detail: ShadowDetail,
@@ -98,6 +104,8 @@ impl Default for Uniforms {
             fog_range: [0.0, 0.0],
             moon_fill: Color::rgba(0.0, 0.0, 0.0, 0.0),
             weather: [0.0; 4],
+            lighting_view: LightingView::Off,
+            baked_light_strength: [1.0, 1.0],
             enhanced_lighting: false,
             shadow_method: ShadowMethod::Hard,
             shadow_detail: ShadowDetail::Low,

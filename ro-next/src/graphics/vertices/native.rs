@@ -13,6 +13,9 @@ pub struct NativeModelVertex {
     pub color: Color,
     pub wind_affinity: f32,
     pub smoothing_groups: SmallVec<[i32; 3]>,
+    /// Baked lightmap factor, `Vector3::new(1.0, 1.0, 1.0)` when the surface
+    /// has no lightmap. Carried through to [`ModelVertex::baked_light`].
+    pub baked_light: Vector3<f32>,
 }
 
 impl NativeModelVertex {
@@ -33,7 +36,14 @@ impl NativeModelVertex {
             color,
             wind_affinity,
             smoothing_groups,
+            baked_light: Vector3::new(1.0, 1.0, 1.0),
         }
+    }
+
+    /// Sets the baked lightmap factor, see [`Self::baked_light`].
+    pub fn with_baked_light(mut self, baked_light: Vector3<f32>) -> Self {
+        self.baked_light = baked_light;
+        self
     }
 
     pub const fn zeroed() -> NativeModelVertex {
@@ -45,10 +55,11 @@ impl NativeModelVertex {
             color: Color::rgba(0.0, 0.0, 0.0, 0.0),
             wind_affinity: 0.0,
             smoothing_groups: smallvec_inline![0; 3],
+            baked_light: Vector3::new(1.0, 1.0, 1.0),
         }
     }
 
-    fn into_model_vertex(self) -> ModelVertex {
+    pub(crate) fn into_model_vertex(self) -> ModelVertex {
         ModelVertex::new(
             self.position,
             self.normal,
@@ -57,6 +68,7 @@ impl NativeModelVertex {
             self.texture_index,
             self.wind_affinity,
         )
+        .with_baked_light([self.baked_light.x, self.baked_light.y, self.baked_light.z])
     }
 
     pub fn convert_to_model_vertices(
@@ -92,5 +104,42 @@ impl NativeModelVertex {
             true => Some(normal.normalize()),
             false => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cgmath::{Point3, Vector2, Vector3};
+
+    use super::NativeModelVertex;
+    use crate::graphics::Color;
+
+    fn vertex() -> NativeModelVertex {
+        NativeModelVertex::new(
+            Point3::new(1.0, 2.0, 3.0),
+            Vector3::new(0.0, 1.0, 0.0),
+            Vector2::new(0.5, 0.5),
+            0,
+            Color::WHITE,
+            0.0,
+            smallvec::smallvec_inline![0; 3],
+        )
+    }
+
+    #[test]
+    fn baked_light_defaults_to_unoccluded() {
+        assert_eq!(vertex().into_model_vertex().baked_light, [1.0, 1.0, 1.0]);
+    }
+
+    /// The GND lightmap factor has to reach the GPU vertex untouched: if it
+    /// were folded into the colour during the conversion, the renderer
+    /// could no longer blend it.
+    #[test]
+    fn baked_light_survives_the_conversion() {
+        let baked = Vector3::new(0.25, 0.5, 0.75);
+        let converted = NativeModelVertex::convert_to_model_vertices(vec![vertex().with_baked_light(baked)], None);
+
+        assert_eq!(converted[0].baked_light, [0.25, 0.5, 0.75]);
+        assert_eq!(converted[0].color, [1.0, 1.0, 1.0], "the lightmap must not darken the colour");
     }
 }

@@ -311,6 +311,24 @@ func fragment(input: ForwardEntityVertexOutput) -> ForwardEntityFragmentOutput {
         }
 
         let base_color = diffuse_color * input.color;
+
+        let lighting_view = debug_lighting_view(
+            global_uniforms.lighting_view,
+            base_color.rgb,
+            ambient_light_contribution,
+            directional_light_contribution,
+            point_light_contribution,
+            float3(1.0, 1.0, 1.0),
+            visibility,
+            light_count
+        );
+
+        if (lighting_view.active) {
+            output.color = float4(lighting_view.color, alpha_channel);
+            output.depth = frag_depth;
+            return output;
+        }
+
         let light_contributions = saturate(ambient_light_contribution + directional_light_contribution + point_light_contribution);
         var color = base_color.rgb * light_contributions;
 
