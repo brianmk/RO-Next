@@ -724,7 +724,7 @@ pub struct Client {
     #[cfg(not(feature = "debug"))]
     pub(crate) networking_system: NetworkingSystem<ClientPacketCallback>,
     pub(crate) audio_engine: Arc<AudioEngine<GameFileLoader>>,
-    pub(crate) skill_sounds: SkillSoundPlayer,
+    pub(crate) skill_sounds: std::sync::Arc<SkillSoundPlayer>,
     pub(crate) active_master_volume: f32,
     pub(crate) active_sound_effect_volume: f32,
     pub(crate) active_background_music_volume: f32,

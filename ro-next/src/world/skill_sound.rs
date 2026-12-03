@@ -30,6 +30,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use cgmath::Point3;
 use ragnarok_packets::{AccountId, ClientTick, EntityId, SkillId};
@@ -212,6 +213,10 @@ struct SkillSoundState {
     exists: HashMap<String, bool>,
     /// The sound lane of every entity that is currently playing a sound.
     lanes: HashMap<EntityId, LaneSound>,
+    /// Last wav played per entity, used to collapse the completion sound and
+    /// the ported effect body repeating the same official wave (Aspersio and
+    /// Blessing played it twice otherwise).
+    recent: HashMap<EntityId, (String, Instant)>,
 }
 
 struct LaneSound {
@@ -279,6 +284,16 @@ impl SkillSoundPlayer {
         };
 
         self.play(wav, entity_id, position);
+    }
+
+    /// Plays a sound recorded by the ported effect backend.
+    ///
+    /// It shares the entity lane and the duplicate window with the
+    /// descriptor/completion sounds of the same cast, so a body that repeats
+    /// the official wave (`priest_aspersio.wav`, `EF_Blessing.wav`, ...) does
+    /// not make the skill audible twice.
+    pub fn play_ported_sound(&self, wav: &str, entity_id: EntityId, position: Point3<f32>) {
+        self.play(wav, Some(entity_id), Some(position));
     }
 
     /// Stops all sound lanes, e.g. on map change / logout.
@@ -353,6 +368,25 @@ impl SkillSoundPlayer {
         // Take over the lane of this entity: a new sound preempts the previous
         // one and starts from the beginning.
         let lane_key = entity_id.unwrap_or(EntityId(0));
+
+        // The completion sound and the ported effect body of one cast often
+        // name the same official wave (the body repeats the packet sound at
+        // its own frame). Collapse that repeat instead of starting the same
+        // file again.
+        {
+            let mut state = self.state.lock().unwrap();
+            let now = Instant::now();
+            state.recent.retain(|_, (_, at)| now.duration_since(*at) < Duration::from_secs(5));
+
+            if let Some((last_wav, at)) = state.recent.get(&lane_key)
+                && last_wav.eq_ignore_ascii_case(wav)
+                && now.duration_since(*at) < Duration::from_millis(1500)
+            {
+                return;
+            }
+
+            state.recent.insert(lane_key, (wav.to_string(), now));
+        }
 
         let previous = {
             let mut state = self.state.lock().unwrap();

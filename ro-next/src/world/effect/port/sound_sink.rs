@@ -28,10 +28,12 @@
 //! without an audio device.
 
 use cgmath::Point3;
+use ragnarok_packets::EntityId;
 use ro_next_audio::AudioEngine;
 
 use super::runtime::EffectRuntime;
 use crate::loaders::GameFileLoader;
+use crate::world::skill_sound::SkillSoundPlayer;
 
 /// `PlayWave`'s `maximumDistance` argument, in world units
 /// (`g_soundMgr->PlayWave(..., 250, 40, 1.0f, 0)`). The descriptor effect
@@ -148,6 +150,27 @@ impl SoundSink for AudioEffectSink<'_> {
         let sound_effect = self.audio_engine.load(&sound.name);
         self.audio_engine
             .play_spatial_sound_effect(sound_effect, position, EFFECT_SOUND_RANGE);
+    }
+}
+
+/// Plays ported effect sounds through the client's [`SkillSoundPlayer`] lane,
+/// so they share the duplicate window with the completion sound of the same
+/// cast (Aspersio/Blessing would otherwise be heard twice: once when the
+/// packet completes and once at the body's own `PlayWave` frame).
+pub struct SkillSoundSink<'a> {
+    player: &'a SkillSoundPlayer,
+    entity_id: EntityId,
+}
+
+impl<'a> SkillSoundSink<'a> {
+    pub fn new(player: &'a SkillSoundPlayer, entity_id: EntityId) -> Self {
+        Self { player, entity_id }
+    }
+}
+
+impl SoundSink for SkillSoundSink<'_> {
+    fn play(&mut self, sound: &PortedSound, position: Point3<f32>) {
+        self.player.play_ported_sound(&sound.name, self.entity_id, position);
     }
 }
 

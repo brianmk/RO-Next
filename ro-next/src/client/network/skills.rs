@@ -435,7 +435,18 @@ impl Client {
         // skills claimed their cast here (the step above only
         // recorded the acknowledgment), cast-time skills play their
         // single sound now.
-        self.play_completion_sound(source_entity_id, skill_id, SkillPhase::Success, source_position, client_tick);
+        // Buffs/support effects are owned by the affected entity (the ported
+        // visual follows it), so play the completion wave on the same entity
+        // lane. That lets the lane's duplicate window collapse the ported body
+        // repeating the same wave (Aspersio, Blessing).
+        let sound_entity_id = if destination_entity_id != EntityId(0) {
+            destination_entity_id
+        } else {
+            source_entity_id
+        };
+        let sound_position = destination_position.or(source_position);
+
+        self.play_completion_sound(sound_entity_id, skill_id, SkillPhase::Success, sound_position, client_tick);
 
         // `ZC_USE_SKILL` (0x09CB) is sent for every no-damage skill
         // and its `level` field is the skill

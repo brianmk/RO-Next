@@ -225,7 +225,7 @@ impl Client {
             let audio_engine = Arc::new(AudioEngine::new(game_file_loader.clone()));
         });
 
-        let skill_sounds = SkillSoundPlayer::new(audio_engine.clone(), game_file_loader.clone());
+        let skill_sounds = std::sync::Arc::new(SkillSoundPlayer::new(audio_engine.clone(), game_file_loader.clone()));
 
         if skill_sounds.is_muted() {
             println!("[sound] muted mode active: skill sound playback is logged, not audible");

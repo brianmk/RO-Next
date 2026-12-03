@@ -41,10 +41,11 @@ use ro_next_audio::AudioEngine;
 
 use super::holder::PortedEffectHolder;
 use super::runtime::{EffectRuntime, PendingEffectLaunch};
-use super::sound_sink::AudioEffectSink;
+use super::sound_sink::{AudioEffectSink, SkillSoundSink};
 use crate::loaders::{ActionLoader, GameFileLoader, ImageType, SpriteLoader, TextureLoader};
 use crate::renderer::EffectRenderer;
 use crate::world::effect::EffectBase;
+use crate::world::skill_sound::SkillSoundPlayer;
 use crate::world::{Camera, PointLightManager};
 
 /// A live ported effect in the client's effect list.
@@ -56,6 +57,11 @@ pub struct PortedVisual {
     /// The client's audio engine. `None` in unit tests (no audio device); the
     /// recorded sounds are then dropped by [`PortedEffectHolder::update`].
     audio_engine: Option<Arc<AudioEngine<GameFileLoader>>>,
+    /// Client skill-sound lanes, used by [`SkillSoundSink`] when available so
+    /// the ported body's waves are deduplicated against the completion sound.
+    sound_player: Option<Arc<SkillSoundPlayer>>,
+    /// Entity the skill/status effect belongs to (sound lane + diagnostics).
+    owner_entity_id: Option<ragnarok_packets::EntityId>,
     /// Assets already requested from the loader. Ported bodies launch their
     /// primitives over time, so the texture list grows after construction.
     /// Owned strings because a `.str` clip's texture names come from its
@@ -114,6 +120,8 @@ impl PortedVisual {
                 .with_game_file_loader(&game_file_loader),
             texture_loader: Some(texture_loader),
             audio_engine: None,
+            sound_player: None,
+            owner_entity_id: None,
             prefetched: HashSet::new(),
             gets_deleted: false,
             applied_tint: None,
@@ -148,6 +156,15 @@ impl PortedVisual {
     /// by a status.
     pub fn status_key(&self) -> Option<crate::world::effect::StatusVisualKey> {
         self.status_key
+    }
+
+    /// Routes the ported body's sounds through the client's skill-sound
+    /// player, so they share a lane/duplicate window with the completion sound
+    /// of the same cast.
+    pub fn with_sound_player(mut self, player: Arc<SkillSoundPlayer>, entity_id: ragnarok_packets::EntityId) -> Self {
+        self.sound_player = Some(player);
+        self.owner_entity_id = Some(entity_id);
+        self
     }
 
     /// Makes the effect follow `entity_id`, keeping the world offset it was
@@ -225,6 +242,8 @@ impl PortedVisual {
             holder,
             texture_loader: Some(texture_loader),
             audio_engine: self.audio_engine.clone(),
+            sound_player: self.sound_player.clone(),
+            owner_entity_id: self.owner_entity_id,
             prefetched: HashSet::new(),
             gets_deleted: false,
             applied_tint: None,
@@ -319,14 +338,18 @@ impl EffectBase for PortedVisual {
             self.holder.runtime_mut().position = [position.x + offset[0], position.y + offset[1], position.z + offset[2]];
         }
 
-        let alive = match &self.audio_engine {
-            Some(audio_engine) => {
+        let alive = match (&self.audio_engine, &self.sound_player, self.owner_entity_id) {
+            (Some(_), Some(player), Some(entity_id)) => {
+                let mut sink = SkillSoundSink::new(player, entity_id);
+                self.holder.update_with_sounds(delta_time as f64, &mut sink)
+            }
+            (Some(audio_engine), ..) => {
                 let mut sink = AudioEffectSink::new(audio_engine);
                 self.holder.update_with_sounds(delta_time as f64, &mut sink)
             }
             // No audio device (tests): the simulation still steps and drops
             // the sounds.
-            None => self.holder.update(delta_time as f64),
+            (None, ..) => self.holder.update(delta_time as f64),
         };
         self.prefetch_textures();
 
@@ -607,6 +630,8 @@ mod tests {
             holder: PortedEffectHolder::new(effect, 1).expect("registered effect"),
             texture_loader: None,
             audio_engine: None,
+            sound_player: None,
+            owner_entity_id: None,
             prefetched: HashSet::new(),
             gets_deleted: false,
             applied_tint: None,
@@ -717,6 +742,8 @@ mod tests {
                 .with_str_clips(clips),
             texture_loader: None,
             audio_engine: None,
+            sound_player: None,
+            owner_entity_id: None,
             prefetched: HashSet::new(),
             gets_deleted: false,
             applied_tint: None,
