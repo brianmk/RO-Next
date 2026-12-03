@@ -1271,6 +1271,20 @@ impl Client {
         )]);
     }
 
+    /// Turns an item-effect sound name from the data table (`effect/흡기`,
+    /// `_heal_effect`, ...) into the path [`AudioEngine::load`] expects.
+    ///
+    /// The audio engine prefixes every path with `data\wav\`, so the string
+    /// must **not** include that prefix (doing so loaded
+    /// `data\wav\data\wav\...` and silently played nothing).
+    fn item_sound_path(wav: &str) -> String {
+        let mut path = wav.replace('/', "\\");
+        if !path.to_ascii_lowercase().ends_with(".wav") {
+            path.push_str(".wav");
+        }
+        path
+    }
+
     /// Plays the official effect of a consumed item.
     ///
     /// The item id is resolved through `data\client\item_effects.ron`
@@ -1306,10 +1320,10 @@ impl Client {
 
                         match layer.attached_entity {
                             // Item `.str` clips are authored for the official fixed
-                            // screen scale; at the client's field of view they read
-                            // very small, so draw them five times larger.
-                            true => self.spawn_entity_effect(&path, entity_id, Vector3::new(0.0, 0.0, 0.0), 5.0, Color::WHITE, 0.0),
-                            false => self.spawn_position_effect(&path, position, Vector3::new(0.0, 0.0, 0.0), 5.0, Color::WHITE, 0.0),
+                            // screen scale; at the client's field of view they need a
+                            // little enlargement (2.5x) to read clearly.
+                            true => self.spawn_entity_effect(&path, entity_id, Vector3::new(0.0, 0.0, 0.0), 2.5, Color::WHITE, 0.0),
+                            false => self.spawn_position_effect(&path, position, Vector3::new(0.0, 0.0, 0.0), 2.5, Color::WHITE, 0.0),
                         }
                     }
                     crate::world::item_effects::ItemEffectKind::Spr => {
@@ -1317,7 +1331,7 @@ impl Client {
                         let params = SpriteEffectParams {
                             files: &[sprite.as_str()],
                             offset: Vector3::new(0.0, 6.0, 0.0),
-                            scale: 5.0,
+                            scale: 2.5,
                             duration_ms: 1000,
                             color: Color::WHITE,
                             additive: false,
@@ -1340,7 +1354,7 @@ impl Client {
                 }
 
                 if let Some(wav) = &layer.wav {
-                    let path = format!("data\\wav\\{}.wav", wav.replace('/', "\\"));
+                    let path = Self::item_sound_path(wav);
                     let sound = self.audio_engine.load(&path);
                     self.audio_engine.play_spatial_sound_effect(sound, position, 250.0);
                     played_layer_sound = true;
@@ -1352,7 +1366,7 @@ impl Client {
             // the shared heal/potion drink sound so every consumable plays
             // exactly one sound.
             if !played_layer_sound {
-                let sound = self.audio_engine.load("data\\wav\\_heal_effect.wav");
+                let sound = self.audio_engine.load(&Self::item_sound_path("_heal_effect"));
                 self.audio_engine.play_spatial_sound_effect(sound, position, 250.0);
             }
 
@@ -1435,13 +1449,28 @@ impl Client {
             self.effect_holder.add_effect(Box::new(sprite));
         }
 
-        let sound_effect = self.audio_engine.load("data\\wav\\_heal_effect.wav");
+        let sound_effect = self.audio_engine.load(&Self::item_sound_path("_heal_effect"));
         self.audio_engine.play_spatial_sound_effect(sound_effect, position, 250.0);
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn item_sound_paths_are_relative_to_data_wav() {
+        // `AudioEngine::load` adds the `data\wav\` prefix itself; including
+        // it here produced `data\wav\data\wav\...` and played nothing.
+        assert_eq!(Client::item_sound_path("effect/흡기"), "effect\\흡기.wav");
+        assert_eq!(Client::item_sound_path("_heal_effect"), "_heal_effect.wav");
+        assert_eq!(
+            Client::item_sound_path("effect\\ac_concentration.wav"),
+            "effect\\ac_concentration.wav"
+        );
+        assert!(!Client::item_sound_path("effect/흡기").starts_with("data\\wav"));
+    }
+
     use ragnarok_packets::{SkillId, UnitId};
 
     use super::{
