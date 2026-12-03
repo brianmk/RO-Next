@@ -2,10 +2,11 @@
 //!
 //! `CZ_REQ_BUY_FROMMC` (0x0130) requests the list; rAthena answers with
 //! `ZC_PC_PURCHASE_ITEMLIST_FROMMC` (0x0800), which carries the seller's cart
-//! slot, price, stock and item id of every row. The official client shows the
-//! shop as a grid of item icons (`UIMerchantItemShopWnd`); hovering a cell
-//! shows the item's tooltip, right-clicking opens its full preview and double
-//! clicking buys one unit (`CZ_PC_PURCHASE_ITEMLIST_FROMMC`, 0x0134).
+//! slot, price, stock and item id of every row. The window is a vertical list
+//! with the item icon on the left, the name in the middle and the price on the
+//! right; hovering the icon shows the item tooltip and right-clicking opens the
+//! full preview (`UIMerchantItemShopWnd` behaviour, with the row layout the
+//! server uses for player shops).
 
 use ro_next_interface::element::store::{ElementStore, ElementStoreMut};
 use ro_next_interface::element::Element;
@@ -28,27 +29,31 @@ use crate::state::theme::{ColorTokensPathExt, DesignTokensPathExt, InterfaceThem
 use crate::state::vending::{VendingBrowse, VendingBrowsePathExt};
 use crate::state::{ClientState, client_theme};
 
-/// Width of the shop window (`UIMerchantItemShopWnd` / roBrowser `VendingShop`).
-pub const VENDING_BROWSE_WIDTH: f32 = 288.0;
+/// Width of the shop window: one row is icon + name + price.
+pub const VENDING_BROWSE_WIDTH: f32 = 340.0;
 /// Available width inside the window border.
 const CONTENT_WIDTH: f32 = VENDING_BROWSE_WIDTH - 8.0;
-/// The grid starts 16 px from the window edge, like the official item window.
-const GRID_LEFT: f32 = 12.0;
-const CELL_SIZE: f32 = 32.0;
-const COLUMNS: usize = 8;
-const MINIMUM_ROWS: usize = 2;
-const MAXIMUM_ROWS: usize = 6;
+/// One shop row.
+const ROW_HEIGHT: f32 = 36.0;
+/// Item cell at the left of a row.
+const ITEM_CELL_SIZE: f32 = 32.0;
+const ITEM_CELL_X: f32 = 4.0;
+const ITEM_CELL_INSET_Y: f32 = 2.0;
+const ITEM_ICON_INSET: f32 = 4.0;
+/// Name starts right of the icon cell.
+const ITEM_NAME_X: f32 = 44.0;
+const ITEM_NAME_WIDTH: f32 = 170.0;
+/// Price is right aligned in the row.
+const PRICE_WIDTH: f32 = 102.0;
 /// Footer strip with the close button.
 const FOOTER_HEIGHT: f32 = 34.0;
-/// Item icon inset inside its 32 px slot.
-const ICON_INSET: f32 = 4.0;
 /// Close button size (`btn_close.bmp`).
 const CLOSE_BUTTON_WIDTH: f32 = 42.0;
 const CLOSE_BUTTON_HEIGHT: f32 = 20.0;
 /// Fallback title when the shop entry did not carry a name.
 const DEFAULT_SHOP_TITLE: &str = "Vending";
 
-/// Double click on a cell buys one unit.
+/// Double click on a row buys one unit.
 struct BuyVendingItem {
     cart_index: InventoryIndex,
     price: u32,
@@ -64,7 +69,7 @@ impl ClickHandler<ClientState> for BuyVendingItem {
     }
 }
 
-/// Right click on a cell opens the full item preview (image + description).
+/// Right click on an item icon opens the full item preview.
 struct ShowVendingItemPreview {
     cart_index: InventoryIndex,
 }
@@ -88,13 +93,13 @@ impl ClickHandler<ClientState> for CloseShop {
     }
 }
 
-pub struct ShopGridLayoutInfo {
+pub struct ShopListLayoutInfo {
     area: Area,
     content_height: f32,
     rows: usize,
 }
 
-pub struct VendingShopGrid<A> {
+pub struct VendingShopList<A> {
     browse_path: A,
     shown_rows: Vec<(InventoryIndex, u32, u16)>,
     buy_handlers: Vec<BuyVendingItem>,
@@ -103,7 +108,7 @@ pub struct VendingShopGrid<A> {
     close_handler: CloseShop,
 }
 
-impl<A> VendingShopGrid<A>
+impl<A> VendingShopList<A>
 where
     A: Path<ClientState, VendingBrowse> + Copy,
 {
@@ -149,11 +154,11 @@ where
     }
 }
 
-impl<A> Element<ClientState> for VendingShopGrid<A>
+impl<A> Element<ClientState> for VendingShopList<A>
 where
     A: Path<ClientState, VendingBrowse> + Copy + 'static,
 {
-    type LayoutInfo = ShopGridLayoutInfo;
+    type LayoutInfo = ShopListLayoutInfo;
 
     fn create_layout_info(
         &mut self,
@@ -166,11 +171,11 @@ where
 
         with_single_resolver(resolvers, |resolver| {
             let count = state.get(&self.browse_path).items().len();
-            let rows = count.div_ceil(COLUMNS).clamp(MINIMUM_ROWS, MAXIMUM_ROWS);
-            let content_height = rows as f32 * CELL_SIZE + FOOTER_HEIGHT;
+            let rows = count.clamp(2, 13);
+            let content_height = rows as f32 * ROW_HEIGHT + FOOTER_HEIGHT;
             let area = resolver.with_height(content_height);
 
-            ShopGridLayoutInfo {
+            ShopListLayoutInfo {
                 area,
                 content_height,
                 rows,
@@ -189,73 +194,118 @@ where
         let items = state.get(&self.browse_path).items();
 
         let text_primary = *state.get(&client_theme().tokens().color().text_primary());
+        let text_secondary = *state.get(&client_theme().tokens().color().text_secondary());
         let hover_color = *state.get(&client_theme().tokens().color().surface_highlight());
         let font_small = *state.get(&client_theme().tokens().typography().font_sm());
+        let font_body = *state.get(&client_theme().tokens().typography().font_body());
 
         for row in 0..layout_info.rows {
-            for column in 0..COLUMNS {
-                let index = row * COLUMNS + column;
-                let cell_area = Area {
-                    left: area.left + GRID_LEFT + column as f32 * CELL_SIZE,
-                    top: area.top + row as f32 * CELL_SIZE,
-                    width: CELL_SIZE,
-                    height: CELL_SIZE,
-                };
+            let row_top = area.top + row as f32 * ROW_HEIGHT;
+            let row_area = Area {
+                left: area.left,
+                top: row_top,
+                width: CONTENT_WIDTH,
+                height: ROW_HEIGHT,
+            };
+            let cell_area = Area {
+                left: area.left + ITEM_CELL_X,
+                top: row_top + ITEM_CELL_INSET_Y,
+                width: ITEM_CELL_SIZE,
+                height: ITEM_CELL_SIZE,
+            };
+            layout.add_image(cell_area, SkinImage::InventoryPanel, Color::WHITE, Slice::NONE, false);
 
-                let hovered = cell_area.check().run(layout);
+            let Some(item) = items.get(row) else {
+                continue;
+            };
 
-                if hovered {
-                    layout.add_rectangle(
-                        cell_area,
-                        CornerDiameter::uniform(0.0),
-                        hover_color,
-                        Color::TRANSPARENT,
-                        ShadowPadding::uniform(0.0),
-                    );
-                }
+            let icon_area = Area {
+                left: cell_area.left + ITEM_ICON_INSET,
+                top: cell_area.top + ITEM_ICON_INSET,
+                width: ITEM_CELL_SIZE - 2.0 * ITEM_ICON_INSET,
+                height: ITEM_CELL_SIZE - 2.0 * ITEM_ICON_INSET,
+            };
+            let icon_hovered = icon_area.check().run(layout);
+            let row_hovered = row_area.check().run(layout);
+            let hovered = icon_hovered || row_hovered;
 
-                layout.add_image(cell_area, SkinImage::InventoryPanel, Color::WHITE, Slice::NONE, false);
-
-                let Some(item) = items.get(index) else {
-                    continue;
-                };
-
-                if let Some(texture) = &item.metadata.texture {
-                    layout.add_texture(
-                        Area {
-                            left: cell_area.left + ICON_INSET,
-                            top: cell_area.top + ICON_INSET,
-                            width: CELL_SIZE - 2.0 * ICON_INSET,
-                            height: CELL_SIZE - 2.0 * ICON_INSET,
-                        },
-                        texture.clone(),
-                        Color::WHITE,
-                        false,
-                    );
-                }
-
-                if item.stock > 1 && item.stock != u16::MAX {
-                    layout.add_text(
-                        cell_area,
-                        &item.stock.to_string(),
-                        font_small,
-                        text_primary,
-                        Color::TRANSPARENT,
-                        HorizontalAlignment::Right { offset: 2.0, border: 0.0 },
-                        VerticalAlignment::Bottom { offset: 1.0 },
-                        OverflowBehavior::Shrink,
-                    );
-                }
-
-                if hovered {
-                    layout.add_immediate_tooltip(&self.tooltips[index]);
-                    layout.register_click_handler(MouseButton::Right, &self.preview_handlers[index]);
-                    layout.register_click_handler(MouseButton::DoubleLeft, &self.buy_handlers[index]);
-                }
+            if hovered {
+                layout.add_rectangle(
+                    row_area,
+                    CornerDiameter::uniform(0.0),
+                    hover_color,
+                    Color::TRANSPARENT,
+                    ShadowPadding::uniform(0.0),
+                );
             }
+
+            if let Some(texture) = &item.metadata.texture {
+                layout.add_texture(icon_area, texture.clone(), Color::WHITE, false);
+            }
+
+            if icon_hovered {
+                // The item description and price pop up when the icon is hovered.
+                layout.add_immediate_tooltip(&self.tooltips[row]);
+                layout.register_click_handler(MouseButton::Right, &self.preview_handlers[row]);
+            }
+
+            // The row itself buys (double click).
+            if hovered {
+                layout.register_click_handler(MouseButton::DoubleLeft, &self.buy_handlers[row]);
+            }
+
+            layout.add_text(
+                Area {
+                    left: area.left + ITEM_NAME_X,
+                    top: row_top + 10.0,
+                    width: ITEM_NAME_WIDTH,
+                    height: 16.0,
+                },
+                &item.metadata.name,
+                font_body,
+                text_primary,
+                Color::TRANSPARENT,
+                HorizontalAlignment::Left { offset: 0.0, border: 0.0 },
+                VerticalAlignment::Center { offset: 0.0 },
+                OverflowBehavior::Shrink,
+            );
+
+            if item.stock > 1 && item.stock != u16::MAX {
+                layout.add_text(
+                    Area {
+                        left: area.left + ITEM_NAME_X,
+                        top: row_top + 22.0,
+                        width: ITEM_NAME_WIDTH,
+                        height: 12.0,
+                    },
+                    &format!("x{}", item.stock),
+                    font_small,
+                    text_secondary,
+                    Color::TRANSPARENT,
+                    HorizontalAlignment::Left { offset: 0.0, border: 0.0 },
+                    VerticalAlignment::Center { offset: 0.0 },
+                    OverflowBehavior::Shrink,
+                );
+            }
+
+            layout.add_text(
+                Area {
+                    left: area.left + CONTENT_WIDTH - PRICE_WIDTH - 8.0,
+                    top: row_top + 10.0,
+                    width: PRICE_WIDTH,
+                    height: 16.0,
+                },
+                &format!("{} z", item.price),
+                font_body,
+                text_primary,
+                Color::TRANSPARENT,
+                HorizontalAlignment::Right { offset: 0.0, border: 0.0 },
+                VerticalAlignment::Center { offset: 0.0 },
+                OverflowBehavior::Shrink,
+            );
         }
 
-        // Footer: the classic button bar with the close button on the right.
+        // Footer: classic button bar with the close button on the right.
         let footer_y = area.top + layout_info.content_height - 23.0;
         layout.add_image(
             Area {
@@ -336,7 +386,7 @@ where
             gaps: 0.0,
             minimum_width: VENDING_BROWSE_WIDTH,
             maximum_width: VENDING_BROWSE_WIDTH,
-            elements: VendingShopGrid::new(self.browse_path),
+            elements: VendingShopList::new(self.browse_path),
         }
     }
 }

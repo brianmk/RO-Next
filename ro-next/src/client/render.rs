@@ -414,10 +414,50 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
             }
         }
 
+    }
+
+    /// Draws the classic blue-white spirit spheres around entities with an
+    /// active sphere count (Monk/Champion). The data comes from
+    /// `ZC_SPIRITS` (see `state::spirit_orbs`); the same texture and layered
+    /// additive quads as roBrowserLegacy's `SpiritSphere` renderer are used.
+    pub(crate) fn render_spirit_spheres(&mut self) {
+        let Some(texture) = self.spirit_sphere_texture.cloned() else {
+            return;
+        };
+
+        let entities = self.client_state.follow(client_state().entities());
+        let orbs = self.client_state.follow(client_state().spirit_orbs());
+        let time = self.animation_timer_ms / 1000.0;
+
+        for entry in orbs.entries() {
+            if entry.amount <= 0 {
+                continue;
+            }
+            let Some(entity) = entities.iter().find(|entity| entity.get_entity_id() == entry.entity_id) else {
+                continue;
+            };
+            let position = entity.get_position() + Vector3::new(0.0, 0.0, 0.0);
+            crate::world::spirit_sphere_renderer::render(
+                self.effect_renderer,
+                self.current_camera,
+                texture.clone(),
+                position,
+                self.screen_size,
+                entry.amount,
+                time,
+            );
+        }
+    }
+
+    /// Draws the vending shop sign (`UIMerchantShopTitle`) above an entity.
+    ///
+    /// This is deliberately independent of the character-name setting: a shop
+    /// sign is always visible, while names can be hidden.
+    pub(crate) fn render_vending_sign(&self, entity: &Entity) {
         // Vending: the classic client draws the `UIMerchantShopTitle` bubble
-        // above the vendor's head: a 140x34 white rounded sign with a gray
-        // inner outline, the money bag icon (`shop.bmp`) and the shop name in
-        // black 12 px text. The sign is placed 110 pixels above the vendor.
+        // above the vendor's head: a white rounded sign with a gray inner
+        // outline, the money bag icon (`shop.bmp`) and the shop name in black
+        // text, anchored at the top of the head.
         if let Some(shop_name) = entity.get_vending_shop_name() {
             // Anchor the tail at the top of the head, like the official
             // per-actor sign window. The head height uses the same world-space
@@ -492,41 +532,7 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
                     }
                 }
             }
-        }
-    }
-
-    /// Draws the classic blue-white spirit spheres around entities with an
-    /// active sphere count (Monk/Champion). The data comes from
-    /// `ZC_SPIRITS` (see `state::spirit_orbs`); the same texture and layered
-    /// additive quads as roBrowserLegacy's `SpiritSphere` renderer are used.
-    pub(crate) fn render_spirit_spheres(&mut self) {
-        let Some(texture) = self.spirit_sphere_texture.cloned() else {
-            return;
-        };
-
-        let entities = self.client_state.follow(client_state().entities());
-        let orbs = self.client_state.follow(client_state().spirit_orbs());
-        let time = self.animation_timer_ms / 1000.0;
-
-        for entry in orbs.entries() {
-            if entry.amount <= 0 {
-                continue;
-            }
-            let Some(entity) = entities.iter().find(|entity| entity.get_entity_id() == entry.entity_id) else {
-                continue;
-            };
-            let position = entity.get_position() + Vector3::new(0.0, 0.0, 0.0);
-            crate::world::spirit_sphere_renderer::render(
-                self.effect_renderer,
-                self.current_camera,
-                texture.clone(),
-                position,
-                self.screen_size,
-                entry.amount,
-                time,
-            );
-        }
-    }
+        }    }
 
     #[inline(always)]
     #[cfg_attr(feature = "debug", ro_next_debug::profile)]
@@ -554,6 +560,11 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
         self.effect_holder.render(self.effect_renderer, self.current_camera);
         self.environment.render(self.effect_renderer, self.current_camera, self.screen_size);
         self.render_spirit_spheres();
+
+        // Shop signs are part of the world, not of the optional name labels.
+        for entity in self.client_state.follow(client_state().entities()) {
+            self.render_vending_sign(entity);
+        }
 
         if let Some(player) = self.client_state.try_follow(this_entity()) {
             #[cfg(feature = "debug")]
