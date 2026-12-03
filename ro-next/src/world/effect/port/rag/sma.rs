@@ -57,7 +57,7 @@ pub fn sma(runtime: &mut EffectRuntime, flag: i8) {
     // `CopyVector(this->state.lastPrim->render.position, this->render.position);`
     state.position = position;
 
-    for index in 0..4usize {
+    for (index, y_offset) in y_offsets.iter().enumerate() {
         let slot = &mut state.slots[index];
 
         slot.life = 1;
@@ -65,7 +65,7 @@ pub fn sma(runtime: &mut EffectRuntime, flag: i8) {
         slot.alpha_b = 0;
         slot.vec_b_now[0] = position[0];
         slot.vec_b_now[2] = position[2];
-        slot.vec_b_now[1] = (position[1] - 10.0) + y_offsets[index];
+        slot.vec_b_now[1] = (position[1] - 10.0) + *y_offset;
         slot.rot_start = 0;
         slot.height[1] = 0.8;
         slot.flag1[0] = flag;

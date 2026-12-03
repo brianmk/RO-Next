@@ -248,8 +248,8 @@ pub fn spawn(effect: EffectId) -> Option<Box<dyn PortedEffect>> {
         EffectId::Revive => Box::new(Revive::default()),
         EffectId::Fireball => Box::new(FireBall::default()),
         // `RagEffect.cpp:23287-23288` / `:23278-23279`.
-        EffectId::Firearrow => Box::new(FireArrow::default()),
-        EffectId::Icearrow => Box::new(IceArrow::default()),
+        EffectId::Firearrow => Box::new(FireArrow),
+        EffectId::Icearrow => Box::new(IceArrow),
         // `RagEffect.cpp:19764-19781`; `EffectTypes.cpp:863-872` lifetimes 300.
         // `EF_CHEMICAL3` / `EF_CHEMICAL4` - `RagEffect.cpp:24367-24373`,
         // `:21124-21133`; lifetimes `EffectTypes.cpp:448`, `:632`.

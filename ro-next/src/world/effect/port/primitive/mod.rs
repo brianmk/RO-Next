@@ -1411,9 +1411,9 @@ impl EffectPrimitiveState {
             master.position[2] + self.delta_pos2[2],
         ];
         self.position = self.org_pos;
-        self.radius_speed = self.radius_accel + self.radius_speed;
-        self.radius = self.radius_speed + self.radius;
-        self.longitude = self.long_speed + self.longitude;
+        self.radius_speed += self.radius_accel;
+        self.radius += self.radius_speed;
+        self.longitude += self.long_speed;
         self.process_alpha(master);
     }
 

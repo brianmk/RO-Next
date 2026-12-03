@@ -41,7 +41,7 @@ impl PortedEffect for RemoveTrap {
             // discarded by the original).
             let _discard = runtime.rng.clamped_random(360);
             let grav_accel = runtime.rng.clamped_random(10) as f32 / 1000.0 + 0.08;
-            let longitude = (runtime.rng.clamped_random(360)) as i32;
+            let longitude = runtime.rng.clamped_random(360);
 
             let mote = runtime.launch(PrimitiveId::Orbit, [0.0, 0.0, 0.0]);
             let state = runtime.primitive_mut(mote);

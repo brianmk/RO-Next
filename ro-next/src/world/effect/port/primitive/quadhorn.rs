@@ -25,7 +25,7 @@ pub fn on_process(state: &mut EffectPrimitiveState, angles: &Angles, master: &Ma
         state.accel = state.change_accel;
     }
 
-    state.speed = state.accel + state.speed;
+    state.speed += state.accel;
 
     state.speed3d = forward(state.speed, &state.transform.values);
     state.delta_pos = [

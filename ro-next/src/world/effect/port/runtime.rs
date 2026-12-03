@@ -580,6 +580,7 @@ impl EffectRuntime {
         let delta_z = z - self.position[2];
 
         if delta_x != 0.0 || delta_z != 0.0 {
+            #[allow(clippy::approx_constant)] // official `Face` uses the 3.141592f literal
             let mut angle = ((delta_x as f64).atan2((-delta_z) as f64) as f32 / 3.141592f32) * 180.0;
             self.render_angle = angle;
 
@@ -603,6 +604,7 @@ impl EffectRuntime {
     pub fn heading(x: f32, z: f32, target_x: f32, target_z: f32) -> f32 {
         let delta_x = target_x - x;
         let delta_z = target_z - z;
+        #[allow(clippy::approx_constant)] // official `Heading` uses the 3.141592f literal
         let mut angle = ((delta_x as f64).atan2((-delta_z) as f64) as f32 / 3.141592f32) * 180.0;
 
         if angle >= 360.0 {

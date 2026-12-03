@@ -10,7 +10,7 @@ use super::super::math::matrix_mult;
 use super::super::primitive::PrimitiveId;
 use super::super::runtime::{EffectRuntime, PortedEffect};
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct IncAgility {
     /// `false` = Inc Agility (`agi_up.bmp`), `true` = Inc Agi-Dex
     /// (`dex_agi_up.bmp`).
@@ -20,12 +20,6 @@ pub struct IncAgility {
 impl IncAgility {
     pub fn new(dex: bool) -> Self {
         Self { dex }
-    }
-}
-
-impl Default for IncAgility {
-    fn default() -> Self {
-        Self { dex: false }
     }
 }
 

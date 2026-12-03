@@ -150,7 +150,11 @@ mod tests {
         let image = build_vending_sign_image();
 
         assert_eq!(*image.get_pixel(0, 0), CLEAR, "the top left corner must be transparent");
-        assert_eq!(*image.get_pixel(WIDTH - 1, 0), CLEAR, "the top right corner must be transparent");
+        assert_eq!(
+            *image.get_pixel(WIDTH - 1, 0),
+            CLEAR,
+            "the top right corner must be transparent"
+        );
         assert_eq!(*image.get_pixel(WIDTH / 2, BODY_HEIGHT / 2), WHITE);
     }
 

@@ -75,10 +75,10 @@ pub(crate) fn spawn_trail(runtime: &mut EffectRuntime, texture: &'static str, ki
         let mut slots = [SlotSetup::default(); 4];
 
         if kind == 0 {
-            slots[0] = draw_slot(runtime, &angles, 0);
+            slots[0] = draw_slot(runtime, angles, 0);
         } else if kind == 1 {
             for slot in &mut slots {
-                *slot = draw_slot(runtime, &angles, 1);
+                *slot = draw_slot(runtime, angles, 1);
             }
         }
 
@@ -114,10 +114,7 @@ pub(crate) fn spawn_trail(runtime: &mut EffectRuntime, texture: &'static str, ki
         }
 
         if kind == 1 {
-            for index in 0..4usize {
-                let setup = slots[index];
-                let slot = &mut state.slots[index];
-
+            for (slot, setup) in state.slots.iter_mut().zip(slots.iter()) {
                 slot.life = 1;
                 slot.max_height = setup.max_height;
                 slot.distance = setup.distance;

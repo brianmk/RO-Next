@@ -134,6 +134,7 @@ fn ground_height(tile: &GroundTile, u: f32, v: f32) -> f32 {
     south + (north - south) * v
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_quad(
     vertices: &mut Vec<NativeModelVertex>,
     base_left: Point3<f32>,

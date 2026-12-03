@@ -680,8 +680,8 @@ fn parse(content: &str) -> Result<DamageNumbers, String> {
             return Err(format!("digit {} has an empty image size", row.digit));
         }
     }
-    for digit in 0..10 {
-        if !seen_digits[digit] {
+    for (digit, seen) in seen_digits.iter().enumerate().take(10) {
+        if !seen {
             return Err(format!("missing digit row {digit}"));
         }
     }
@@ -953,6 +953,7 @@ impl DamageNumber {
     /// The colour follows the official packet handler: a critical hit is yellow
     /// (`GameObject.cpp:1917-1919`), damage to the local player is red
     /// (`:1931`), everything else is white (`:1924`).
+    #[allow(clippy::too_many_arguments)]
     pub fn damage(
         entity_id: EntityId,
         position: Point3<f32>,
@@ -1093,7 +1094,7 @@ impl DamageNumber {
         // Scale (`MsgEffect.cpp:250-254`, `:289-293`, `:342-346`, `:543-547`).
         if style.scale_growth > 0.0 {
             if self.scale < style.max_scale {
-                self.scale = elapsed * style.scale_growth + self.scale;
+                self.scale += elapsed * style.scale_growth;
             } else if self.scale > style.max_scale {
                 self.scale = style.max_scale;
             }

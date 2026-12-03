@@ -126,13 +126,13 @@ impl Vending {
 
     /// Entries that can be sent to the server (a name and at least one priced
     /// row are required).
-    pub fn open_request(&self) -> Option<(String, Vec<(u16, u16, u32)>)> {
+    pub fn open_request(&self) -> Option<(String, Vec<OpenShopRow>)> {
         let shop_name = self.shop_name.trim();
         if shop_name.is_empty() {
             return None;
         }
 
-        let items: Vec<(u16, u16, u32)> = self
+        let items: Vec<OpenShopRow> = self
             .entries
             .iter()
             .filter(|entry| entry.is_priced())
@@ -162,6 +162,12 @@ pub struct VendingShopItem {
     /// `iteminfo` when the shop list arrives. The packet only carries item ids.
     pub metadata: crate::world::ResourceMetadata,
 }
+
+/// One row of an open-shop request: cart slot, amount and unit price.
+///
+/// `CZ_REQ_OPENSTORE2` echoes the cart slots of the entries the player priced,
+/// which is why the slot leads the row instead of the item id.
+type OpenShopRow = (u16, u16, u32);
 
 impl VendingShopItem {
     pub fn new(

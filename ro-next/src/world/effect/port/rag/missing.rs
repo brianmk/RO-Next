@@ -124,7 +124,7 @@ fn slash_fan(runtime: &mut EffectRuntime, reverse: bool) {
     let position = EffectRuntime::official_position(runtime.position);
 
     let lifetime = runtime.lifetime;
-    let rise_angle = runtime.get_angle(target[0] - position[0], target[2] - position[2]) as i16;
+    let rise_angle = runtime.get_angle(target[0] - position[0], target[2] - position[2]);
     let index = runtime.launch(PrimitiveId::SlashFan, [0.0, 0.0, 0.0]);
     let state = runtime.primitive_mut(index);
 
@@ -459,7 +459,7 @@ impl PortedEffect for Lord {
     }
 }
 
-/// `EffectId` -> one of the bodies above.
+// `EffectId` -> one of the bodies above.
 
 /// `EF_BOTTOM_GOSPEL` (370) - `RagEffect.cpp:10384-10386`, lifetime 19999
 /// (`EffectTypes.cpp:379`).

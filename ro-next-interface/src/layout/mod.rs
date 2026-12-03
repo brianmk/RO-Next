@@ -546,7 +546,9 @@ impl<'a, App: Application> WindowLayout<'a, App> {
     /// Draws `image` repeated at its native `tile_width` x `tile_height` size
     /// from the top left of `area`, instead of stretching it.
     pub fn add_tiled_image(&mut self, area: Area, image: App::Image, color: App::Color, tile_width: f32, tile_height: f32, smooth: bool) {
-        if !(tile_width > 0.0) || !(tile_height > 0.0) || !(area.width > 0.0) || !(area.height > 0.0) {
+        let positive = [tile_width, tile_height, area.width, area.height].iter().all(|value| *value > 0.0);
+
+        if !positive {
             return;
         }
 

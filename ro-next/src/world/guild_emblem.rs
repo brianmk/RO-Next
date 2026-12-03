@@ -74,8 +74,7 @@ pub fn encode_emblem(image: RgbaImage) -> Result<Vec<u8>, String> {
     let image = if image.dimensions() == (24, 24) {
         image
     } else {
-        let resized = image::imageops::resize(&image, 24, 24, image::imageops::FilterType::Lanczos3);
-        resized
+        image::imageops::resize(&image, 24, 24, image::imageops::FilterType::Lanczos3)
     };
 
     let mut rgb = image::RgbImage::new(24, 24);

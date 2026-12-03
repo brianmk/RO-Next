@@ -45,8 +45,7 @@ impl<'r, 's> Iterator for ColorSpanIterator<'r, 's> {
             // a character of a legacy-encoded server string.
             if absolute_color_position + 7 <= self.text.len()
                 && let Some(potential_color) = self.text.get(absolute_color_position + 1..absolute_color_position + 7)
-            {
-                if potential_color.chars().all(|c| c.is_ascii_hexdigit()) {
+                && potential_color.chars().all(|c| c.is_ascii_hexdigit()) {
                     if absolute_color_position > start_position {
                         let span_text = &self.text[start_position..absolute_color_position];
                         self.position = absolute_color_position;
@@ -62,7 +61,6 @@ impl<'r, 's> Iterator for ColorSpanIterator<'r, 's> {
 
                     return self.next();
                 }
-            }
 
             // Invalid color code - continue searching.
             current_position = absolute_color_position + 1;

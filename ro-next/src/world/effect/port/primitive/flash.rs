@@ -29,11 +29,11 @@ pub fn on_process(state: &mut EffectPrimitiveState, angles: &Angles, master: &Ma
         state.height_size = 0.0;
     }
 
-    state.long_speed = state.long_accel + state.long_speed;
-    state.height_speed = state.height_speed + state.height_accel;
-    state.longitude = state.long_speed + state.longitude;
-    state.height_size = state.height_speed + state.height_size;
-    state.arc_angle = state.width_speed + state.arc_angle;
+    state.long_speed += state.long_accel;
+    state.height_speed += state.height_accel;
+    state.longitude += state.long_speed;
+    state.height_size += state.height_speed;
+    state.arc_angle += state.width_speed;
 
     // The original ignores `angles` in this branch; the parameter is kept so
     // the call site matches the other primitives.

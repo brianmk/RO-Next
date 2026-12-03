@@ -2050,9 +2050,10 @@ pub fn render_pyramid(state: &EffectPrimitiveState, out: &mut Vec<SlotTriangle>)
 
 /// The `flag1[0] == 3` colour override of `RenderPyramid`.
 ///
-/// The original does `state.argb = ((((rand() % 11) << 8) + rand() % 11) << 8)
-/// - 0xD7D701` *inside the render call*, i.e. it mutates the simulation state
-/// and flickers with the process-wide `std::rand` sequence. Rendering in the
+/// The original computes `state.argb = v - 0xD7D701` _inside the render
+/// call_, where `v` packs two `rand() % 11` draws eight bits apart. That
+/// mutates the simulation state and flickers with the process-wide
+/// `std::rand` sequence. Rendering in the
 /// port is `&self` (it must not touch the simulation), so the same shape is
 /// built from a deterministic hash of the frame and slot phase: the alpha byte
 /// stays zero and the colour bytes stay in `0..11`, so the additive spark
@@ -3663,9 +3664,7 @@ pub fn render_lightning_arc(state: &EffectPrimitiveState, out: &mut Vec<SlotTria
             let end = [slot.vec_b_now[0] + c1, slot.vec_b_now[1] + y1, slot.vec_b_now[2] + s1];
 
             if segment > 0 && segment < 19 {
-                let mut ring = 0i32;
-
-                for angle in [0i32, 120, 240] {
+                for (ring, angle) in [0i32, 120, 240].into_iter().enumerate() {
                     let across = slot.max_height * table_cos(angle);
                     let up = slot.max_height * table_sin(angle);
                     let offset_x = across * table_cos(side);
@@ -3701,7 +3700,6 @@ pub fn render_lightning_arc(state: &EffectPrimitiveState, out: &mut Vec<SlotTria
                         }
                     }
 
-                    ring += 1;
                     prev_start = ring_start;
                     prev_end = ring_end;
                 }
@@ -3775,9 +3773,7 @@ pub fn render_lightning_tube(state: &EffectPrimitiveState, out: &mut Vec<SlotTri
             let end = [slot.vec_b_now[0] + c1, slot.vec_b_now[1] + y1, slot.vec_b_now[2] + s1];
 
             if next > 1 && next < 20 {
-                let mut ring = 0i32;
-
-                for angle in [0i32, 120, 240] {
+                for (ring, angle) in [0i32, 120, 240].into_iter().enumerate() {
                     let across = slot.max_height * table_cos(angle);
                     let up = slot.max_height * table_sin(angle);
                     let offset_x = across * table_cos(side);
@@ -3807,7 +3803,6 @@ pub fn render_lightning_tube(state: &EffectPrimitiveState, out: &mut Vec<SlotTri
                         }
                     }
 
-                    ring += 1;
                     prev_start = ring_start;
                     prev_end = ring_end;
                 }
@@ -5060,7 +5055,7 @@ fn project_window_pixel(camera: &dyn Camera, position: [f32; 3], viewport: Scree
 /// official client) ends up 1.5 *below* the port's floor and loses the depth
 /// test against the terrain.
 pub fn triangle_points(triangle: &SlotTriangle) -> [Point3<f32>; 3] {
-    triangle.corners.map(|corner| super::render3d::world_space_position(corner))
+    triangle.corners.map(super::render3d::world_space_position)
 }
 
 /// The texture coordinates of one [`SlotTriangle`] as [`Vector2`]s.
@@ -5311,7 +5306,7 @@ pub fn render_rotated_plate(state: &EffectPrimitiveState, out: &mut Vec<SlotTria
         let shift = slot.flag1[1] as f32 * slot.height[1];
         let outer = shift + slot.distance;
         let inner = slot.distance - shift;
-        let back = slot.height[1] * -1.0;
+        let back = -slot.height[1];
 
         let display = slot.full_display_angle as i32;
         let rise = slot.rise_angle as i32;
@@ -5911,10 +5906,7 @@ pub fn render_ground_bar(state: &EffectPrimitiveState, out: &mut Vec<SlotTriangl
             127 => (185, 185, 185),
             _ => continue,
         };
-        let forced_depth = match slot.flag1[0] {
-            30..=38 => true,
-            _ => false,
-        };
+        let forced_depth = matches!(slot.flag1[0], 30..=38);
 
         if forced_depth {
             emit_tei_rect_18_near(

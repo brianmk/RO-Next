@@ -60,7 +60,7 @@ fn purple_slash(runtime: &mut EffectRuntime, angle: i16) {
     state.texture = Some("effect\\purpleslash.tga");
     state.size = 0.0;
 
-    for slot_index in 0..4usize {
+    for (slot_index, jitter_value) in jitter.iter().enumerate() {
         let slot = &mut state.slots[slot_index];
 
         slot.life = 1;
@@ -69,7 +69,7 @@ fn purple_slash(runtime: &mut EffectRuntime, angle: i16) {
         slot.alpha_b = 0;
         slot.vec_b_now[0] = position[0];
         slot.vec_b_now[2] = position[2];
-        slot.vec_b_now[1] = jitter[slot_index] + (position[1] - 10.0);
+        slot.vec_b_now[1] = *jitter_value + (position[1] - 10.0);
         slot.rot_start = angle;
         slot.height[1] = 0.8;
         slot.flag1[0] = 0;

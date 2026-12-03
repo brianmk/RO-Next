@@ -263,7 +263,7 @@ where
     ro_next_interface::prelude::ComputedSelector::new_default(move |state: &ClientState| {
         let player = player_path.follow_safe(state);
         let level_template = client_state().localization().ui().character_level_text().follow_safe(state);
-        let mut text = format_levels(&level_template, player.base_level, player.job_level);
+        let mut text = format_levels(level_template, player.base_level, player.job_level);
 
         // Tell the player how many spirit spheres are active while they have
         // some (Dangerous Soul Collect/Zen fills all five, Critical
@@ -291,7 +291,7 @@ where
         let name = client_state().player_name().follow_safe(state).clone();
         let player = player_path.follow_safe(state);
         let level_template = client_state().localization().ui().character_level_text().follow_safe(state);
-        let level = format_levels(&level_template, player.base_level, player.job_level);
+        let level = format_levels(level_template, player.base_level, player.job_level);
 
         format!("{name}  {level}")
     })

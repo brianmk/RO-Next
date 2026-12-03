@@ -140,10 +140,8 @@ impl Ez2StrPlayer {
             self.init_frame(clips);
         }
 
-        for layer in 0..clips.len() {
+        for (layer, clip) in clips.iter().enumerate() {
             self.layer_drawn[layer] = false;
-
-            let clip = &clips[layer];
 
             if clip.frames.is_empty() {
                 continue;

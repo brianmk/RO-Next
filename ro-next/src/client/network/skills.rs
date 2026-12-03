@@ -797,7 +797,7 @@ impl Client {
             if matches!(unit_id, UnitId::WarpWaiting) {
                 let params = crate::world::PrimitiveParams {
                     texture: "effect\\ring_blue.tga",
-                    seed: u32::from(client_tick.0) ^ (entity_id.0 << 8),
+                    seed: client_tick.0 ^ (entity_id.0 << 8),
                     count: 1,
                     duration_ms: 9_999_000,
                     delay_ms: 0,

@@ -52,8 +52,8 @@ fn scatter_item_icons(runtime: &mut EffectRuntime, kind: i8) {
     let mut height8 = [0i16; 4];
 
     for index in 0..4usize {
-        for value in 0..4usize {
-            heights[index][value] = runtime.rng.clamped_random(360) as i16;
+        for value in heights[index].iter_mut() {
+            *value = runtime.rng.clamped_random(360) as i16;
         }
 
         distances[index] = runtime.rng.clamped_random(11) as f32 * 0.1 + 3.0;
@@ -81,8 +81,8 @@ fn scatter_item_icons(runtime: &mut EffectRuntime, kind: i8) {
         slot.vec_b_now[2] = position[2] + offset_z;
         slot.vec_b_now[1] = position[1] - 5.0 - drop;
 
-        for value in 0..4usize {
-            slot.height[value] = f32::from(heights[index][value]);
+        for (value, height) in slot.height.iter_mut().take(4).enumerate() {
+            *height = f32::from(heights[index][value]);
         }
 
         slot.distance = distances[index];

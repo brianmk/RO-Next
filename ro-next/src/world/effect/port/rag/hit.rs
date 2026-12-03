@@ -139,7 +139,7 @@ impl PortedEffect for Hit1 {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Hit2 {
     option: i32,
 }
@@ -147,12 +147,6 @@ pub struct Hit2 {
 impl Hit2 {
     pub fn new(option: i32) -> Self {
         Self { option }
-    }
-}
-
-impl Default for Hit2 {
-    fn default() -> Self {
-        Self { option: 0 }
     }
 }
 
@@ -208,7 +202,11 @@ impl PortedEffect for Hit2 {
 
                 state.alpha = 0.0;
                 state.alpha_speed = state.max_alpha * 0.125;
-                state.texture = Some(if index % 2 == 0 { "effect\\lens1.tga" } else { "effect\\lens2.tga" });
+                state.texture = Some(if index.is_multiple_of(2) {
+                    "effect\\lens1.tga"
+                } else {
+                    "effect\\lens2.tga"
+                });
             }
 
             // The original alternates the texture by fragment index; the
