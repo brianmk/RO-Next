@@ -145,6 +145,8 @@ def stage(remote: str, web_root: str, exe: Path, linux: Path, version: str) -> N
 
 
 def set_config_version(remote: str, web_root: str, version: str) -> None:
+    # The script must go over stdin: `python3 - <script>` would pass the script
+    # as argv after the "-" and silently execute an empty program.
     script = f"""
 import json
 from pathlib import Path
@@ -156,7 +158,10 @@ client["clientVersion"] = f"RO-Next {version} (Rust/wgpu)"
 path.write_text(json.dumps(config, indent=4) + "\\n")
 print("config version", client["version"])
 """
-    ssh(remote, "python3 - " + shlex.quote(script))
+    print(f"+ ssh {remote} python3 - (update patcher config version to {version})", flush=True)
+    result = subprocess.run(["ssh", remote, "python3 -"], input=script, text=True, check=True)
+    if result.returncode != 0:
+        raise SystemExit("error: could not update patcher-server.json")
 
 
 def publish(remote: str, web_root: str, reason: str) -> None:
