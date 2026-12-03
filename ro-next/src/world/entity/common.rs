@@ -1710,8 +1710,9 @@ impl Common {
             }));
 
         // Merchant cart: the classic client draws the cart sprite behind the character
-        // (a separate entity at the same cell; the ACT offsets place it). Draw it before
-        // the body layers so the character always stays in front of the cart.
+        // (a separate entity at the same cell; the ACT offsets place it). Draw it
+        // before the body layers so the character always stays in front of the
+        // cart.
         if let Some(cart_animation) = self.cart_animation.as_ref() {
             cart_animation.render(
                 instructions,
@@ -1850,12 +1851,13 @@ impl Common {
             let phase = ((client_tick.0 / 16).wrapping_mul(4) % 181) as f32;
             let wave = phase.to_radians().sin();
 
-            // `(sin + 3)` and `(2 * sin + 5)` pixels, converted to a sprite
-            // scale of roughly 2.5-5 % and 5-10 %.
+            // `(sin + 3)` and `(2 * sin + 5)` pixels, expressed as a scale of
+            // each frame part about its own centre (2-4 % and 3-7 %). Scaling
+            // the whole actor about the feet left the bottom edge of every
+            // part open; the per-part scale is symmetric like the official
+            // `box.top/bottom/left/right +/- spread`.
             for (spread, color_alpha) in [(wave + 3.0, 0x64u8), (2.0 * wave + 5.0, 0x78u8)] {
-                let scale = self.scale * (1.0 + spread * 0.010);
-
-                animation_data.render(
+                animation_data.render_with_screen_expansion(
                     instructions,
                     camera,
                     add_to_picker,
@@ -1865,12 +1867,14 @@ impl Common {
                     self.direction,
                     alpha * (color_alpha as f32 / 255.0),
                     Color::rgb_u8(255, 255, 255),
-                    scale,
+                    render_scale,
                     self.imf.as_deref(),
                     true,
                     true,
                     -0.02 - spread * 0.001,
                     1.0,
+                    0.0,
+                    1.0 + spread * 0.010,
                 );
             }
         }

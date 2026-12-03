@@ -981,6 +981,7 @@ impl AnimationData {
             depth_boost,
             y_scale,
             0.0,
+            1.0,
         );
     }
 
@@ -1005,6 +1006,7 @@ impl AnimationData {
         depth_boost: f32,
         y_scale: f32,
         screen_expansion: f32,
+        part_scale: f32,
     ) {
         let frame = self.get_frame(animation_state, camera, direction);
         let head_behind_body = imf.is_some_and(|imf| self.head_behind_body(imf, animation_state, camera, direction));
@@ -1023,6 +1025,21 @@ impl AnimationData {
 
             let frame_size = Vector2::new(frame.size.x as f32, frame.size.y as f32);
 
+            // Scale this frame part about its own quad centre, not the actor
+            // origin. The official pulse outline grows each layer's screen box
+            // symmetrically; scaling the whole actor about the feet leaves the
+            // bottom edge of every part open. The vertex quad is x in [-1, 1]
+            // and y in [0, 2], so the centre is (0, 1) in x/y.
+            let frame_part_transform = if part_scale == 1.0 {
+                frame_part.affine_matrix
+            } else {
+                let centre = Vector3::new(0.0, 1.0, 1.0);
+                frame_part.affine_matrix
+                    * Matrix4::from_translation(centre)
+                    * Matrix4::from_nonuniform_scale(part_scale, part_scale, 1.0)
+                    * Matrix4::from_translation(-centre)
+            };
+
             let (texture_size, texture_position) = self.get_texture_coordinates();
             let (depth_offset, curvature) = camera.calculate_depth_offset_and_curvature(&world_matrix, SPRITE_SCALE, SPRITE_SCALE);
 
@@ -1040,7 +1057,7 @@ impl AnimationData {
 
             instructions.push(EntityInstruction {
                 world: world_matrix,
-                frame_part_transform: frame_part.affine_matrix,
+                frame_part_transform,
                 texture_position,
                 texture_size,
                 frame_size,
