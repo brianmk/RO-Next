@@ -132,10 +132,13 @@ textures). Verdicts:
   `AddressMode::Repeat`, so this is the metric that catches upscalers breaking tileability.
 - `not upscaled`: output dimension equals the source dimension.
 
-Current prototype (252 textures from `prontera` + `prt_fild08`, CPU Lanczos 2x + 0.35 unsharp):
-252/252 ok, PSNR 32.7-99.9 dB (median 42.9). Median sharpness gain is 0.87, i.e. the CPU engine
-is *faithful but soft* -- it proves the plumbing, it does not add detail. Only the AI engine
-(`--engine realesrgan --scale 4`) actually gains resolution.
+Current shipped pack (2026-12-03): 252 textures from `prontera` + `prt_fild08`,
+**Real-ESRGAN x4** (`realesrgan-x4plus`, padding 32, no extra sharpen) in
+`hd/data/texture/...` (~474 MiB, 1024x1024 for the 256px sources). QA verdicts:
+59 ok, 193 review -- the review verdicts are dominated by colour drift
+(PSNR of the downscaled HD image vs source), which is expected for a generative
+upscaler; 8 textures additionally show a worse wrap edge (tiling seam). The
+earlier CPU Lanczos x2 pack had 252/252 ok but gained no detail.
 
 ## Size and delivery
 
