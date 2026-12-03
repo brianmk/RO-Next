@@ -5,6 +5,51 @@
 //! input data.
 use crate::*;
 
+/// The vending shop sign under the given screen position, if any.
+///
+/// The sign is drawn as a world overlay above the vendor's head (see
+/// `render.rs`), not as an entity sprite, so the normal entity picker does
+/// not see it. Hit-test the same projected rectangle here so clicking the
+/// bubble opens the shop like it does in the official client.
+fn vending_sign_at(
+    state: &State<ClientState>,
+    camera: &(dyn crate::world::Camera + Send + Sync),
+    screen_size: ScreenSize,
+    scaling: Scaling,
+    position: ScreenPosition,
+) -> Option<(u32, String)> {
+    let scaling = scaling.get_factor();
+    let width = crate::renderer::vending_sign::SIGN_WIDTH * scaling;
+    let height = crate::renderer::vending_sign::SIGN_HEIGHT * scaling;
+
+    state.follow(client_state().entities()).iter().find_map(|entity| {
+        let shop_name = entity.get_vending_shop_name()?;
+        let head_height = match entity.is_sitting() {
+            true => 12.0,
+            false => 21.0,
+        };
+        let head = entity.get_position() + cgmath::Vector3::new(0.0, head_height * entity.get_scale(), 0.0);
+        let clip = camera.view_projection_matrix() * head.to_homogeneous();
+
+        if clip.w.abs() <= f32::EPSILON {
+            return None;
+        }
+
+        let screen = camera.clip_to_screen_space(clip);
+        if !(0.0..=1.0).contains(&screen.x) || !(0.0..=1.0).contains(&screen.y) {
+            return None;
+        }
+
+        let left = screen.x * screen_size.width - width / 2.0;
+        let top = screen.y * screen_size.height - height - 2.0 * scaling;
+
+        let inside =
+            position.left >= left && position.left <= left + width && position.top >= top && position.top <= top + height;
+
+        inside.then(|| (entity.get_entity_id().0, shop_name.to_owned()))
+    })
+}
+
 impl Client {
     /// Whether the client window has keyboard focus right now.
     pub(crate) fn window_has_focus(&self) -> bool {
@@ -1768,10 +1813,18 @@ impl Client {
                 self.input_event_buffer.push(InputEvent::CloseContextMenu);
             }
 
+            let sign_hover = vending_sign_at(
+                &self.client_state,
+                current_camera,
+                screen_size,
+                scaling,
+                input_report.mouse_position,
+            );
             let cursor_state = match input_report.mouse_target {
                 _ if is_rotating_camera => MouseCursorState::RotateCamera,
                 _ if is_grabbing => MouseCursorState::GrabResource,
                 _ if skill_target.is_some() => MouseCursorState::Target,
+                _ if sign_hover.is_some() && !is_interface_hovered => MouseCursorState::Dialog,
                 PickerTarget::Entity(entity_id) if !is_interface_hovered => {
                     if self
                         .client_state
@@ -1823,7 +1876,19 @@ impl Client {
                 } else {
                     interface_frame.unfocus();
 
-                    if let Some((_, skill_id, skill_type, level)) = skill_target {
+                    // The shop sign is a UI element in the official client: a
+                    // single click must not walk the character under it, and a
+                    // double click opens the shop.
+                    if sign_hover.is_some() && matches!(mouse_button, MouseButton::Left | MouseButton::DoubleLeft) {
+                        if mouse_button == MouseButton::DoubleLeft
+                            && let Some((owner_account_id, shop_name)) = sign_hover.clone()
+                        {
+                            self.input_event_buffer.push(InputEvent::BrowseVendingShop {
+                                owner_account_id,
+                                shop_name,
+                            });
+                        }
+                    } else if let Some((_, skill_id, skill_type, level)) = skill_target {
                         // A skill target is being selected. Any click ends the
                         // selection, and a left click casts the skill at whatever
                         // is under the cursor. The mode is reset here explicitly
