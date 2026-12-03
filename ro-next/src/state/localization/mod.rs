@@ -248,6 +248,30 @@ pub struct Localization {
     sell_window_title: String,
     #[serde(default = "default_cart_window_title")]
     cart_window_title: String,
+    #[serde(default = "default_vending_window_title")]
+    #[hidden_element]
+    vending_window_title: String,
+    #[serde(default = "default_vending_available_window_title")]
+    #[hidden_element]
+    vending_available_window_title: String,
+    #[serde(default = "default_vending_shop_name_label")]
+    #[hidden_element]
+    vending_shop_name_label: String,
+    #[serde(default = "default_vending_price_label")]
+    #[hidden_element]
+    vending_price_label: String,
+    #[serde(default = "default_vending_shop_name_placeholder")]
+    #[hidden_element]
+    vending_shop_name_placeholder: String,
+    #[serde(default = "default_vending_warning_text")]
+    #[hidden_element]
+    vending_warning_text: String,
+    #[serde(default = "default_vending_error_no_name")]
+    #[hidden_element]
+    vending_error_no_name: String,
+    #[serde(default = "default_vending_error_no_items")]
+    #[hidden_element]
+    vending_error_no_items: String,
     #[serde(default = "default_storage_window_title")]
     storage_window_title: String,
     #[serde(default = "default_equipment_window_title")]
@@ -515,6 +539,55 @@ fn default_sell_window_title() -> String {
 /// field existed.
 fn default_cart_window_title() -> String {
     "Cart".to_owned()
+}
+
+/// Default for language files that were written before the `vending_window_title`
+/// field existed. This is message string 224 of the official client.
+fn default_vending_window_title() -> String {
+    "Vending".to_owned()
+}
+
+/// Default for language files that were written before the
+/// `vending_available_window_title` field existed. This is message string 232
+/// of the official client.
+fn default_vending_available_window_title() -> String {
+    "Available Items for Vending".to_owned()
+}
+
+/// Default for language files that were written before the
+/// `vending_shop_name_label` field existed.
+fn default_vending_shop_name_label() -> String {
+    "Name".to_owned()
+}
+
+/// Default for language files that were written before the
+/// `vending_price_label` field existed.
+fn default_vending_price_label() -> String {
+    "Sell price".to_owned()
+}
+
+/// Default for language files that were written before the
+/// `vending_shop_name_placeholder` field existed.
+fn default_vending_shop_name_placeholder() -> String {
+    "Enter a shop name".to_owned()
+}
+
+/// Default for language files that were written before the
+/// `vending_warning_text` field existed.
+fn default_vending_warning_text() -> String {
+    "Prices include the 5% commission.".to_owned()
+}
+
+/// Default for language files that were written before the
+/// `vending_error_no_name` field existed.
+fn default_vending_error_no_name() -> String {
+    "Enter a shop name first.".to_owned()
+}
+
+/// Default for language files that were written before the
+/// `vending_error_no_items` field existed.
+fn default_vending_error_no_items() -> String {
+    "Set a price for at least one item.".to_owned()
 }
 
 /// Default for language files that were written before the

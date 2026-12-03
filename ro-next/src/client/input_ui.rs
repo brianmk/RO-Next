@@ -47,6 +47,15 @@ impl Client {
             unreachable!("handle_input_close_top_window called with a different event variant");
         };
 
+        // Escape cancels the vending shop editor like the Cancel button: the
+        // server keeps the character in the vending state until it receives
+        // CZ_REQ_OPENSTORE2, so simply closing the window would freeze the
+        // merchant.
+        if self.interface.is_window_with_class_open(WindowClass::Vending) {
+            self.cancel_vending_editor();
+            return;
+        }
+
         let pending_warp_point = self.client_state.follow(client_state().dialog_window()).warp_point_skill();
         let dialog_was_open = self.interface.is_window_with_class_open(WindowClass::Dialog);
         self.interface.close_top_window(&self.client_state);

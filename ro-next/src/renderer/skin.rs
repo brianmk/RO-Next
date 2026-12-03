@@ -75,6 +75,16 @@ pub enum SkinImage {
     InventoryCompareOn,
     /// Inventory footer item-sort icon.
     InventorySort,
+    /// Vending shop editor "OK" button (normal).
+    VendingOk,
+    /// Vending shop editor "OK" button (hovered).
+    VendingOkHovered,
+    /// Vending shop editor "Cancel" button (normal).
+    VendingCancel,
+    /// Vending shop editor "Cancel" button (hovered).
+    VendingCancelHovered,
+    /// Bottom-right resize grip of the vending cart window (`btn_resize.bmp`).
+    VendingResize,
 }
 
 impl SkinImage {
@@ -99,7 +109,12 @@ impl SkinImage {
             | Self::InventoryDropLockOn
             | Self::InventoryCompareOff
             | Self::InventoryCompareOn
-            | Self::InventorySort => None,
+            | Self::InventorySort
+            | Self::VendingOk
+            | Self::VendingOkHovered
+            | Self::VendingCancel
+            | Self::VendingCancelHovered
+            | Self::VendingResize => None,
         }
     }
 }
@@ -132,6 +147,11 @@ struct SkinTexturesInner {
     inventory_compare_off: Option<Arc<Texture>>,
     inventory_compare_on: Option<Arc<Texture>>,
     inventory_sort: Option<Arc<Texture>>,
+    vending_ok: Option<Arc<Texture>>,
+    vending_ok_hovered: Option<Arc<Texture>>,
+    vending_cancel: Option<Arc<Texture>>,
+    vending_cancel_hovered: Option<Arc<Texture>>,
+    vending_resize: Option<Arc<Texture>>,
     equipment_panel: Option<Arc<Texture>>,
     status_panel: Option<Arc<Texture>>,
     chat_panel: Option<Arc<Texture>>,
@@ -207,6 +227,11 @@ impl SkinTexturesInner {
             inventory_compare_off: load(texture_loader, "inventory\\item_compare_off.bmp"),
             inventory_compare_on: load(texture_loader, "inventory\\item_compare_on.bmp"),
             inventory_sort: load(texture_loader, "inventory\\bt_sort.bmp"),
+            vending_ok: load(texture_loader, "btn_ok.bmp"),
+            vending_ok_hovered: load(texture_loader, "btn_ok_a.bmp"),
+            vending_cancel: load(texture_loader, "btn_cancel.bmp"),
+            vending_cancel_hovered: load(texture_loader, "btn_cancel_a.bmp"),
+            vending_resize: load(texture_loader, "btn_resize.bmp"),
             equipment_panel: load(texture_loader, "basic_interface\\equipwin_bg.bmp"),
             status_panel: load(texture_loader, "basic_interface\\statwin_bg.bmp"),
             chat_panel: load(texture_loader, "basic_interface\\chatwin0_bg.bmp"),
@@ -237,6 +262,11 @@ impl SkinTexturesInner {
             SkinImage::InventoryCompareOff => self.inventory_compare_off.clone(),
             SkinImage::InventoryCompareOn => self.inventory_compare_on.clone(),
             SkinImage::InventorySort => self.inventory_sort.clone(),
+            SkinImage::VendingOk => self.vending_ok.clone(),
+            SkinImage::VendingOkHovered => self.vending_ok_hovered.clone(),
+            SkinImage::VendingCancel => self.vending_cancel.clone(),
+            SkinImage::VendingCancelHovered => self.vending_cancel_hovered.clone(),
+            SkinImage::VendingResize => self.vending_resize.clone(),
             SkinImage::EquipmentPanel => self.equipment_panel.clone(),
             SkinImage::StatusPanel => self.status_panel.clone(),
             SkinImage::ChatPanel => self.chat_panel.clone(),

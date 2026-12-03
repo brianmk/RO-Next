@@ -70,6 +70,7 @@ mod theme_inspector;
 mod trade;
 mod vending;
 mod vending_browse;
+mod vending_cart;
 mod whisper;
 
 use serde::{Deserialize, Serialize};
@@ -146,6 +147,7 @@ pub use self::storage::StorageWindow;
 pub use self::theme_inspector::{ThemeInspectorWindow, ThemeInspectorWindowState};
 pub use self::trade::{TradeRequestWindow, TradeWindow};
 pub use self::vending::VendingWindow;
+pub use self::vending_cart::VendingCartWindow;
 pub use self::vending_browse::VendingBrowseWindow;
 pub use self::whisper::WhisperWindow;
 
@@ -182,6 +184,7 @@ pub enum WindowClass {
     TradeRequest,
     Vending,
     VendingBrowse,
+    VendingCart,
     Cart,
     Storage,
     Achievement,

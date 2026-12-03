@@ -53,6 +53,19 @@ impl Client {
         let _ = self.networking_system.request_vending_list(AccountId(owner_account_id));
     }
 
+    /// Close both windows of the vending editor and clear its state.
+    pub(crate) fn close_vending_editor(&mut self) {
+        self.interface.close_window_with_class(WindowClass::VendingCart);
+        self.interface.close_window_with_class(WindowClass::Vending);
+        self.client_state.follow_mut(client_state().vending()).close();
+    }
+
+    /// Cancel the shop creation and leave the server's vending state.
+    pub(crate) fn cancel_vending_editor(&mut self) {
+        let _ = self.networking_system.cancel_open_store();
+        self.close_vending_editor();
+    }
+
     /// `InputEvent::VendingOpen`.
     pub(crate) fn handle_input_vending_open(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
         let InputEvent::VendingOpen = event else {
@@ -60,23 +73,21 @@ impl Client {
         };
 
         let vending = self.client_state.follow(client_state().vending());
-        let shop_name = vending.shop_name().to_owned();
-        let items: Vec<ragnarok_packets::StoreItemEntry> = vending
-            .entries()
-            .iter()
-            .map(|entry| ragnarok_packets::StoreItemEntry {
-                inventory_index: entry.inventory_index,
-                amount: entry.amount,
-                price: entry.price,
+        let Some((shop_name, entries)) = vending.open_request() else {
+            return;
+        };
+
+        let items: Vec<ragnarok_packets::StoreItemEntry> = entries
+            .into_iter()
+            .map(|(inventory_index, amount, price)| ragnarok_packets::StoreItemEntry {
+                inventory_index,
+                amount,
+                price,
             })
             .collect();
-        if !shop_name.is_empty() && !items.is_empty() {
-            let _ = self.networking_system.request_open_store(shop_name, items);
-        } else {
-            let _ = self.networking_system.cancel_open_store();
-        }
-        self.client_state.follow_mut(client_state().vending()).close();
-        self.interface.close_window_with_class(WindowClass::Vending);
+
+        let _ = self.networking_system.request_open_store(shop_name, items);
+        self.close_vending_editor();
     }
 
     /// `InputEvent::VendingCancel`.
@@ -85,9 +96,7 @@ impl Client {
             unreachable!("handle_input_vending_cancel called with a different event variant");
         };
 
-        let _ = self.networking_system.cancel_open_store();
-        self.client_state.follow_mut(client_state().vending()).close();
-        self.interface.close_window_with_class(WindowClass::Vending);
+        self.cancel_vending_editor();
     }
 
     /// `InputEvent::TradeRequest`.

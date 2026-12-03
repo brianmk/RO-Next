@@ -71,6 +71,28 @@ impl WindowCache {
             )
         });
 
+        // The vending editor opens as the official two-window pair: the cart
+        // ("mirror item") window on the left and the shop editor to its right.
+        self.entries.entry(WindowClass::VendingCart).or_insert_with(|| {
+            WindowState::new(
+                Anchor::top_left(ScreenPosition { left: 100.0, top: 100.0 }),
+                ScreenSize {
+                    width: 0.0,
+                    height: f32::MAX,
+                },
+            )
+        });
+
+        self.entries.entry(WindowClass::Vending).or_insert_with(|| {
+            WindowState::new(
+                Anchor::top_left(ScreenPosition { left: 390.0, top: 100.0 }),
+                ScreenSize {
+                    width: 0.0,
+                    height: f32::MAX,
+                },
+            )
+        });
+
         // The minimap belongs in the top right corner, like in the original client.
         self.entries.entry(WindowClass::Minimap).or_insert_with(|| {
             WindowState::new(
