@@ -288,7 +288,7 @@ impl Client {
             } else if self.environment.force_weather(argument) {
                 self.push_chat_information(format!("Local weather set to {}.", argument.to_ascii_lowercase()));
             } else {
-                self.push_chat_information("Usage: /weather [clear|snow|sakura|leaves|clouds|clouds2|fog]".to_owned());
+                self.push_chat_information("Usage: /weather [clear|snow|sakura|leaves|clouds|clouds2|fog|groundfog]".to_owned());
             }
 
             return;

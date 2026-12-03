@@ -19,6 +19,15 @@ static const var CLOUD_MAXIMUM_DISTANCE: float = 900.0;
 static const var CLOUD_COVERAGE_LOW: float = 0.54;
 static const var CLOUD_COVERAGE_HIGH: float = 0.70;
 
+// Ground-hugging fog (weather kind 6). The client's standing head anchor is
+// 21 world units, so half a character is ~10.5 units: the slab covers the
+// legs/ground of a standing character but leaves the torso and head clear.
+static const var GROUND_FOG_BASE_OFFSET: float = 0.4;
+static const var GROUND_FOG_THICKNESS: float = 10.5;
+static const var GROUND_FOG_EXTINCTION: float = 0.20;
+static const var GROUND_FOG_STEP_COUNT: int = 10;
+static const var GROUND_FOG_MAXIMUM_DISTANCE: float = 420.0;
+
 func hash21(value: float2) -> float {
     var p = frac(float3(value.x, value.y, value.x) * float3(0.1031, 0.1030, 0.0973));
     p += dot(p, float3(p.y, p.z, p.x) + 33.33);
@@ -362,6 +371,101 @@ func cloudDensity(position: float3, base: float, top: float, time: float) -> flo
     return profile * coverage * CLOUD_EXTINCTION;
 }
 
+/// Density of the low ground fog at a world position.
+///
+/// Like the cloud deck, but compressed into half a character height and much
+/// denser near the ground: almost all extinction happens below the waist, so
+/// characters stand out of it while the terrain behind them fades.
+func groundFogDensity(position: float3, base: float, top: float, time: float) -> float {
+    let h = (position.y - base) / (top - base);
+    if (h < 0.0 || h > 1.0) {
+        return 0.0;
+    }
+
+    // Dense at the ground, thinning only in the upper quarter of the slab.
+    let profile = smoothstep(0.0, 0.06, h) * (1.0 - smoothstep(0.70, 1.0, h));
+
+    let drift = float3(time * 0.65, time * 0.02, time * 0.30);
+    let q = (position + drift) * 0.16;
+    let warp = noise3(q * 0.60 + float3(4.1, 1.7, 6.3)) - 0.5;
+    let shape = fbm3(q + float3(warp * 0.70, warp * 0.20, warp * 0.50));
+
+    let coverage = smoothstep(0.30, 0.68, shape);
+    return profile * coverage * GROUND_FOG_EXTINCTION;
+}
+
+/// Raymarch the ground-hugging fog slab and return premultiplied colour.
+func volumetricGroundFog(
+    uv: float2,
+    distance_to_scene: float,
+    ground_y: float,
+    time: float,
+    intensity: float,
+    globals: GlobalUniforms
+) -> float4 {
+    let base = ground_y + GROUND_FOG_BASE_OFFSET;
+    let top = base + GROUND_FOG_THICKNESS;
+    let origin = globals.camera_position.xyz;
+    let direction = cameraRay(uv, globals);
+
+    if (abs(direction.y) < 0.0001) {
+        return float4(0.0);
+    }
+
+    var t0 = (base - origin.y) / direction.y;
+    var t1 = (top - origin.y) / direction.y;
+    if (t0 > t1) {
+        let swap = t0;
+        t0 = t1;
+        t1 = swap;
+    }
+
+    t0 = max(t0, 0.0);
+    t1 = min(t1, min(distance_to_scene, GROUND_FOG_MAXIMUM_DISTANCE));
+    if (t1 <= t0) {
+        return float4(0.0);
+    }
+
+    let step_size = (t1 - t0) / float(GROUND_FOG_STEP_COUNT);
+    let screen_size = float2(float(globals.forward_size.x), float(globals.forward_size.y));
+    let jitter = hash21(uv * screen_size + float2(time * 5.0, time * 2.0));
+
+    let ambient = max(globals.ambient_color.rgb, float3(0.04, 0.05, 0.08));
+    let fog_enabled = clamp(globals.fog_color.a, 0.0, 1.0);
+
+    var transmittance = 1.0;
+    var scattered = float3(0.0);
+
+    for (var i = 0; i < GROUND_FOG_STEP_COUNT; i++) {
+        let t = t0 + (float(i) + jitter) * step_size;
+        let position = origin + direction * t;
+        let density = groundFogDensity(position, base, top, time);
+        if (density > 0.0001) {
+            let h = saturate((position.y - base) / GROUND_FOG_THICKNESS);
+            // The fog is lit from above: brighter towards the top of the slab.
+            let shade = lerp(0.58, 0.92, smoothstep(0.0, 1.0, h));
+            let luma = dot(ambient, float3(0.299, 0.587, 0.114));
+            let night = clamp(globals.moon_fill.a / 0.55, 0.0, 1.0);
+            let lit = (0.84 + 0.18 * saturate(luma)) * (1.0 - 0.50 * night);
+            var color = float3(0.80, 0.84, 0.90) * shade * lit;
+
+            // Blend into the map fog so the slab has no hard far edge.
+            let fog_mix = smoothstep(120.0, 380.0, t) * fog_enabled;
+            color = lerp(color, globals.fog_color.rgb, fog_mix);
+
+            let sample_alpha = 1.0 - exp(-density * step_size);
+            scattered += transmittance * sample_alpha * color;
+            transmittance *= 1.0 - sample_alpha;
+            if (transmittance < 0.015) {
+                break;
+            }
+        }
+    }
+
+    let alpha = (1.0 - transmittance) * intensity;
+    return float4(scattered * intensity, alpha);
+}
+
 /// Raymarch the near-surface cloud deck and return premultiplied colour.
 func volumetricClouds(
     uv: float2,
@@ -456,6 +560,15 @@ public func renderWeather(
         let clouds = volumetricClouds(uv, distance_to_scene, ground_y, time, intensity, globals);
         let color = clouds.rgb + (1.0 - clouds.a) * over;
         let alpha = clouds.a + (1.0 - clouds.a) * over_alpha;
+        return float4(color, alpha);
+    }
+
+    if (kind == 6u) {
+        // Dense ground fog: half a character tall, so it hides the ground and
+        // the lower legs but leaves the characters themselves visible.
+        let fog = volumetricGroundFog(uv, distance_to_scene, ground_y, time, intensity, globals);
+        let color = fog.rgb + (1.0 - fog.a) * over;
+        let alpha = fog.a + (1.0 - fog.a) * over_alpha;
         return float4(color, alpha);
     }
 

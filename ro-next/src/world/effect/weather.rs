@@ -32,6 +32,8 @@ pub enum Kind {
     Clouds,
     Fog,
     Clouds2,
+    /// Dense fog that stays within half a character height of the ground.
+    GroundFog,
 }
 
 impl Kind {
@@ -56,6 +58,7 @@ impl Kind {
             "clouds" | "cloud" => Some(Self::Clouds),
             "fog" | "mist" => Some(Self::Fog),
             "clouds2" | "cloud2" => Some(Self::Clouds2),
+            "groundfog" | "ground_fog" | "lowfog" | "low_fog" | "groundmist" => Some(Self::GroundFog),
             _ => None,
         }
     }
@@ -68,6 +71,7 @@ impl Kind {
             Self::Clouds => "clouds",
             Self::Fog => "fog",
             Self::Clouds2 => "clouds2",
+            Self::GroundFog => "groundfog",
         }
     }
 
@@ -80,6 +84,7 @@ impl Kind {
             Self::Clouds => 4,
             Self::Fog => 5,
             Self::Clouds2 => 4,
+            Self::GroundFog => 6,
         }
     }
 }
@@ -152,6 +157,8 @@ mod tests {
         assert_eq!(Kind::from_name("SNOW"), Some(Kind::Snow));
         assert_eq!(Kind::from_name("cherry"), Some(Kind::Sakura));
         assert_eq!(Kind::from_name("maple"), Some(Kind::Leaves));
+        assert_eq!(Kind::from_name("groundfog"), Some(Kind::GroundFog));
+        assert_eq!(Kind::from_name("low_fog"), Some(Kind::GroundFog));
         assert_eq!(Kind::from_name("unknown"), None);
     }
 
