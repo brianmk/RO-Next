@@ -85,8 +85,8 @@ pub(crate) struct MapRenderContext<'a, 'm: 'a> {
 ///
 /// The official `UIStaticText::SetTextFitted` shrinks the 12 px font and only
 /// then truncates, so the whole name usually stays readable.
-fn fitted_shop_sign_text(renderer: &GameInterfaceRenderer, text: &str, max_width: f32) -> (String, f32) {
-    let mut font_size = crate::renderer::vending_sign::TEXT_FONT_SIZE;
+fn fitted_shop_sign_text(renderer: &GameInterfaceRenderer, text: &str, max_width: f32, base_font: f32) -> (String, f32) {
+    let mut font_size = base_font;
 
     while font_size > 8.0 && renderer.measure_text(text, FontSize(font_size)).width > max_width {
         font_size -= 0.5;
@@ -248,9 +248,7 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
         );
 
         #[cfg_attr(feature = "debug", ro_next_debug::debug_condition(self.render_options.show_map))]
-        {
-            self.map.render_ground_lod(self.model_instructions, self.current_camera);
-        }
+        self.map.render_ground_lod(self.model_instructions, self.current_camera);
 
         self.model_batches.push(ModelBatch {
             offset,
@@ -480,16 +478,16 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
                     };
 
                     if let (Some(bubble), Some(icon)) = (self.vending_sign_texture, self.vending_sign_icon_texture) {
-                        let scaling = self.scaling.get_factor();
+                        let sign_scale = crate::renderer::vending_sign::sign_scale(self.screen_size);
                         let size = ScreenSize {
-                            width: crate::renderer::vending_sign::SIGN_WIDTH * scaling,
-                            height: crate::renderer::vending_sign::SIGN_HEIGHT * scaling,
+                            width: crate::renderer::vending_sign::SIGN_WIDTH * sign_scale,
+                            height: crate::renderer::vending_sign::SIGN_HEIGHT * sign_scale,
                         };
                         // Integer positions keep the glyph atlas sampling
                         // crisp (the camera projection is fractional).
                         let position = ScreenPosition {
                             left: (anchor.left - size.width / 2.0).round(),
-                            top: (anchor.top - size.height - 2.0 * scaling).round(),
+                            top: (anchor.top - size.height - 2.0 * sign_scale).round(),
                         };
 
                         self.middle_interface_renderer.render_sprite(
@@ -501,9 +499,9 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
                             false,
                         );
 
-                        let icon_inset = crate::renderer::vending_sign::ICON_X * scaling;
-                        let icon_top = crate::renderer::vending_sign::ICON_Y * scaling;
-                        let icon_size = crate::renderer::vending_sign::ICON_SIZE * scaling;
+                        let icon_inset = crate::renderer::vending_sign::ICON_X * sign_scale;
+                        let icon_top = crate::renderer::vending_sign::ICON_Y * sign_scale;
+                        let icon_size = crate::renderer::vending_sign::ICON_SIZE * sign_scale;
                         self.middle_interface_renderer.render_sprite(
                             Arc::clone(icon),
                             ScreenPosition {
@@ -519,16 +517,23 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
                             false,
                         );
 
-                        let text_area_width = crate::renderer::vending_sign::TEXT_WIDTH * scaling;
-                        let (text, font_size) = fitted_shop_sign_text(self.middle_interface_renderer, shop_name, text_area_width);
+                        let text_area_width = crate::renderer::vending_sign::TEXT_WIDTH * sign_scale;
+                        // `render_text`/`measure_text` apply the interface
+                        // scaling internally; undo it so the glyph size ends up
+                        // proportional to the viewport-scaled sign.
+                        let interface_scale = self.scaling.get_factor();
+                        let font_scale = sign_scale / interface_scale;
+                        let base_font = crate::renderer::vending_sign::TEXT_FONT_SIZE * font_scale;
+                        let (text, font_size) =
+                            fitted_shop_sign_text(self.middle_interface_renderer, shop_name, text_area_width, base_font);
                         // Plain glyphs: an outline at this size turns the
                         // text into a bold blob. Integer positions keep the
                         // glyph atlas sampling crisp.
                         self.middle_interface_renderer.render_text(
                             &text,
                             ScreenPosition {
-                                left: (position.left + crate::renderer::vending_sign::TEXT_X * scaling).round(),
-                                top: (position.top + crate::renderer::vending_sign::TEXT_Y * scaling).round(),
+                                left: (position.left + crate::renderer::vending_sign::TEXT_X * sign_scale).round(),
+                                top: (position.top + crate::renderer::vending_sign::TEXT_Y * sign_scale).round(),
                             },
                             Color::BLACK,
                             FontSize(font_size),

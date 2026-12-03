@@ -15,12 +15,11 @@ fn vending_sign_at(
     state: &State<ClientState>,
     camera: &(dyn crate::world::Camera + Send + Sync),
     screen_size: ScreenSize,
-    scaling: Scaling,
     position: ScreenPosition,
 ) -> Option<(u32, String)> {
-    let scaling = scaling.get_factor();
-    let width = crate::renderer::vending_sign::SIGN_WIDTH * scaling;
-    let height = crate::renderer::vending_sign::SIGN_HEIGHT * scaling;
+    let sign_scale = crate::renderer::vending_sign::sign_scale(screen_size);
+    let width = crate::renderer::vending_sign::SIGN_WIDTH * sign_scale;
+    let height = crate::renderer::vending_sign::SIGN_HEIGHT * sign_scale;
 
     state.follow(client_state().entities()).iter().find_map(|entity| {
         let shop_name = entity.get_vending_shop_name()?;
@@ -41,13 +40,26 @@ fn vending_sign_at(
         }
 
         let left = screen.x * screen_size.width - width / 2.0;
-        let top = screen.y * screen_size.height - height - 2.0 * scaling;
+        let top = screen.y * screen_size.height - height - 2.0 * sign_scale;
 
         let inside =
             position.left >= left && position.left <= left + width && position.top >= top && position.top <= top + height;
 
         inside.then(|| (entity.get_entity_id().0, shop_name.to_owned()))
     })
+}
+
+/// The characters that get a presence light this frame and how strong it is.
+///
+/// Grouped into one struct instead of four parameters because the helper that
+/// registers the lights already takes the camera, the map, the effects and the
+/// lighting mode.
+pub(crate) struct CharacterLights<'a> {
+    pub entities: &'a [Entity],
+    pub own_entity: Option<EntityId>,
+    pub tint: Color,
+    /// Already scaled by how dark the scene is, `0.0` disables the lights.
+    pub strength: f32,
 }
 
 impl Client {
@@ -1274,12 +1286,25 @@ impl Client {
         effect_holder: &EffectHolder,
         current_camera: &dyn Camera,
         lighting_mode: LightingMode,
+        characters: CharacterLights<'_>,
     ) -> PointLightSet<'a> {
         point_light_manager.prepare();
 
         effect_holder.register_point_lights(point_light_manager, current_camera);
 
         map.register_point_lights(point_light_manager, point_light_set_buffer, current_camera);
+
+        // Only the enhanced mode has point lights to begin with, and the
+        // presence light is a point light.
+        if lighting_mode == LightingMode::Enhanced {
+            point_light_manager.register_character_lights(
+                characters.entities,
+                characters.own_entity,
+                current_camera.focus_point(),
+                characters.tint,
+                characters.strength,
+            );
+        }
 
         match lighting_mode {
             LightingMode::Classic => point_light_manager.create_point_light_set(0),
@@ -1690,6 +1715,15 @@ impl Client {
         let directional_light_direction = environment_sample.directional_light_direction;
         let directional_light_color = environment_sample.directional_light_color;
 
+        // What the player set times how dark the scene actually is, so the
+        // presence light never shows up in bright daylight and needs no
+        // separate day/night switch.
+        let character_light_setting = self
+            .client_state
+            .follow(client_state().graphics_settings().character_light_strength());
+        let darkness_factor = environment_sample.character_light_factor();
+        let character_light_strength = character_light_setting.clamp(0.0, 1.0) * darkness_factor;
+
         match use_sdsm {
             true => {
                 self.directional_shadow_camera.update_camera_sdsm(
@@ -1731,6 +1765,9 @@ impl Client {
             _ => false,
         };
 
+        let entities = self.client_state.follow(client_state().entities());
+        let own_entity = self.client_state.try_follow(this_entity()).map(|entity| entity.get_entity_id());
+
         let point_light_set = Self::create_point_light_set(
             &mut self.point_light_manager,
             &mut self.point_light_set_buffer,
@@ -1738,6 +1775,12 @@ impl Client {
             &self.effect_holder,
             current_camera,
             lighting_mode,
+            CharacterLights {
+                entities,
+                own_entity,
+                tint: CHARACTER_LIGHT_TINT,
+                strength: character_light_strength,
+            },
         );
 
         #[cfg(feature = "debug")]
@@ -1817,7 +1860,6 @@ impl Client {
                 &self.client_state,
                 current_camera,
                 screen_size,
-                scaling,
                 input_report.mouse_position,
             );
             let cursor_state = match input_report.mouse_target {
@@ -2201,6 +2243,35 @@ impl Client {
 
         let stylized_lighting = *self.client_state.follow(client_state().game_settings().stylized_lighting());
 
+        // The debug window is the normal way to pick an illumination view. The
+        // environment variable exists because the screenshot comparisons run
+        // release builds, which have no render options at all.
+        #[cfg(feature = "debug")]
+        let lighting_view = lighting_view_from_environment().unwrap_or(render_options.lighting_view);
+        #[cfg(not(feature = "debug"))]
+        let lighting_view = lighting_view_from_environment().unwrap_or(LightingView::Off);
+
+        // How much of the baked GND lightmap survives. The share that hides the
+        // sun is faded out with the sun itself, otherwise the dark patches the
+        // map editor baked for a fixed sun would stay on the ground all night.
+        //
+        // `Classic` keeps the full lightmap and does not fade it, because that
+        // mode promises to reproduce the original client. The one difference
+        // is that the lightmap no longer darkens point lights: the original
+        // multiplied it into the albedo, so a torch in a baked shadow was dim
+        // there and is not here.
+        let baked_light_strength = match lighting_mode {
+            LightingMode::Classic => [1.0, 1.0],
+            LightingMode::Enhanced => {
+                let strength = self
+                    .client_state
+                    .follow(client_state().graphics_settings().baked_shadow_strength())
+                    .clamp(0.0, 1.0);
+
+                [strength, strength * (1.0 - self.environment.night_factor())]
+            }
+        };
+
         let uniforms = Uniforms {
             view_matrix,
             projection_matrix,
@@ -2216,6 +2287,8 @@ impl Client {
             },
             fog_color: scene_fog.map(|fog| Color { alpha: 1.0, ..fog.color }).unwrap_or(Color::TRANSPARENT),
             fog_range: scene_fog.map(|fog| [fog.near, fog.far]).unwrap_or([0.0, 0.0]),
+            lighting_view,
+            baked_light_strength,
             enhanced_lighting: lighting_mode == LightingMode::Enhanced,
             shadow_method,
             shadow_detail,

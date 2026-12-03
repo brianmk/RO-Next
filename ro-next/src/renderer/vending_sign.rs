@@ -32,8 +32,16 @@ pub const TEXT_X: f32 = 38.0;
 pub const TEXT_Y: f32 = 8.0;
 /// Width available for the shop name.
 pub const TEXT_WIDTH: f32 = 176.0;
-/// Shop name font height (larger than the official 12 px so it reads at 4K).
+/// Shop name font height in 1080p interface pixels.
 pub const TEXT_FONT_SIZE: f32 = 16.0;
+/// The sign is a world-space element: scale it with the viewport height, not
+/// with the separate interface scaling setting. 1080p is the reference size.
+pub const SIGN_SCALE_BASELINE_HEIGHT: f32 = 1080.0;
+
+/// Scale factor of the shop sign for a window of the given size.
+pub fn sign_scale(screen_size: crate::graphics::ScreenSize) -> f32 {
+    (screen_size.height / SIGN_SCALE_BASELINE_HEIGHT).max(1.0)
+}
 
 /// The generated bubble texture is twice the logical size so interface
 /// scaling and high quality interfaces do not blur the outline.
