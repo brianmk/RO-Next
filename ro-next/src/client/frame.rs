@@ -1608,6 +1608,22 @@ impl Client {
 
         let use_sdsm = sdsm_enabled & !self.player_camera.is_rotating_or_zooming_fast();
 
+        crate::loaders::set_terrain_detail(
+            self.client_state
+                .follow(client_state().graphics_settings().terrain_detail())
+                .subdivision(),
+        );
+
+        crate::loaders::set_grass_detail(
+            self.client_state
+                .follow(client_state().graphics_settings().grass_detail())
+                .blades_per_tile(),
+        );
+
+        let day_night_cycle = *self.client_state.follow(client_state().game_settings().day_night_cycle())
+            && !crate::world::environment::cycle_disabled_by_cli();
+        self.environment.set_cycle_enabled(day_night_cycle);
+
         self.environment.update(
             delta_time as f32,
             self.current_map_name.as_deref(),

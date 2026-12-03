@@ -58,8 +58,15 @@ impl VolcanoShockwave {
 
     fn lifetime_for(effect: EffectId) -> i32 {
         match effect {
-            EffectId::Ganbantein | EffectId::Volcano | EffectId::Gumgang3 | EffectId::Gumgang4 | EffectId::Gumgang5
-            | EffectId::Gumgang6 | EffectId::Gumgang7 | EffectId::Gumgang8 | EffectId::Gumgang9 => 300,
+            EffectId::Ganbantein
+            | EffectId::Volcano
+            | EffectId::Gumgang3
+            | EffectId::Gumgang4
+            | EffectId::Gumgang5
+            | EffectId::Gumgang6
+            | EffectId::Gumgang7
+            | EffectId::Gumgang8
+            | EffectId::Gumgang9 => 300,
             EffectId::Deluge | EffectId::Violentgale | EffectId::Landprotector => 999,
             _ => 300,
         }

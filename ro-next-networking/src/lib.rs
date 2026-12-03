@@ -1108,6 +1108,17 @@ where
         }
     }
 
+    /// Uploads a new guild emblem (`CZ_REGISTER_GUILD_EMBLEM_IMG`, `0x0153`).
+    ///
+    /// `emblem_data` is the emblem BMP, zlib compressed (see the client's guild
+    /// emblem encoder). Only the guild master may
+    /// change the emblem; the map server validates and rejects it otherwise.
+    pub fn change_guild_emblem(&mut self, guild_id: u32, emblem_data: Vec<u8>) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(GuildEmblemChangePacket::new(guild_id, emblem_data)),
+        }
+    }
+
     /// Requests the guild window tab/master mask
     /// (`CZ_REQ_GUILD_MENUINTERFACE`, `0x014D`).
     pub fn request_guild_menu_interface(&mut self) -> Result<(), NotConnectedError> {

@@ -362,6 +362,8 @@ impl EffectBase for PortedVisual {
         let parent = entity.get_position();
         self.holder.runtime_mut().parent_position = Some([parent.x, parent.y, parent.z]);
 
+        let body_ghost = self.holder.runtime_mut().take_body_ghost();
+
         let runtime = self.holder.runtime();
 
         if let Some(channels) = runtime.parent_color {
@@ -388,6 +390,10 @@ impl EffectBase for PortedVisual {
         }
 
         apply_render_fields(entity, CasterRenderFields::read(runtime));
+
+        if let Some((color, alpha)) = body_ghost {
+            entity.add_body_ghost(color, alpha, client_tick);
+        }
 
         // `render.flags & 8` is the official Assumptio pulse outline
         // (`Player.cpp:1085`). The status reconciliation in
@@ -495,6 +501,9 @@ struct CasterRenderFields {
     outline_alpha: Option<u8>,
     /// `unsigned char render.runStartTick` (`:129`).
     run_start_tick: Option<u8>,
+    /// `unsigned int render.flags` of the current frame (cleared after every
+    /// frame by the official client).
+    flags: u32,
 }
 
 impl CasterRenderFields {
@@ -508,6 +517,7 @@ impl CasterRenderFields {
             shrink_phase: runtime.parent_shrink_phase,
             outline_alpha: runtime.parent_outline_alpha,
             run_start_tick: runtime.parent_run_start_tick,
+            flags: runtime.parent_flags,
         }
     }
 }
@@ -536,6 +546,8 @@ fn apply_render_fields(entity: &mut crate::world::Entity, fields: CasterRenderFi
     if let Some(tick) = fields.run_start_tick {
         entity.set_render_run_start_tick(Some(tick));
     }
+
+    entity.set_render_flags(fields.flags);
 }
 
 /// Clears exactly the registers [`apply_render_fields`] installed.
@@ -559,6 +571,8 @@ fn clear_render_fields(entity: &mut crate::world::Entity, fields: CasterRenderFi
     if fields.run_start_tick.is_some() {
         entity.set_render_run_start_tick(None);
     }
+
+    entity.set_render_flags(0);
 }
 
 #[cfg(test)]
@@ -754,6 +768,7 @@ mod tests {
             shrink_phase: Some(22),
             outline_alpha: Some(200),
             run_start_tick: Some(7),
+            flags: runtime.parent_flags,
         });
     }
 

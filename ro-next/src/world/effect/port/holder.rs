@@ -107,8 +107,7 @@ impl PortedEffectHolder {
     /// Official `.str` files the effect opens at spawn (`CRagEffect::Init`),
     /// if any. Names are relative to `data\texture\effect\`.
     pub fn str_files(&self) -> Option<&'static [&'static str]> {
-        self.str_files
-            .or_else(|| self.str_resource.map(|resource| resource.files))
+        self.str_files.or_else(|| self.str_resource.map(|resource| resource.files))
     }
 
     /// Opens the effect's `.str` resource from already-parsed clips.
@@ -533,6 +532,37 @@ impl PortedEffectHolder {
                         destination,
                     );
                 }
+                // `PP_2DQUAD` -> `Render2DDiamond`
+                // (`EffectPrimitiveRendering.cpp:5720-5800`): the same
+                // `Move2DPrimitive` motion as `PP_2DTEXTURE`, drawn as the
+                // four-corner kite with the `height / 1.2` notch, rotated by
+                // `roll`. `ColdHit` fires nine of them as ice shards.
+                PrimitiveId::Quad2d => {
+                    let Some(path) = state.texture else {
+                        continue;
+                    };
+
+                    let Ok(texture) = textures.get_or_load(path, ImageType::Color) else {
+                        continue;
+                    };
+
+                    let (corners, uvs) = diamond_corners(state, self.runtime.screen);
+                    let (source, destination) = blend_factors(state.render_flag);
+
+                    renderer.render_effect_with_depth(
+                        camera,
+                        anchor,
+                        texture,
+                        corners,
+                        [SCREEN_QUAD_DEPTH; 4],
+                        uvs,
+                        Vector2::new(0.0, 0.0),
+                        Rad(0.0),
+                        primitive_color(state),
+                        source,
+                        destination,
+                    );
+                }
                 PrimitiveId::Texture3d | PrimitiveId::CrossTexture3d => {
                     render3d::render_textured_primitive(renderer, camera, textures, state);
                 }
@@ -661,6 +691,49 @@ pub(crate) fn quad_corners(state: &EffectPrimitiveState, anchor_screen: [f32; 2]
         Vector2::new(0.0, 0.0),
         Vector2::new(0.0, 1.0),
         Vector2::new(1.0, 1.0),
+    ];
+
+    (corners, uvs)
+}
+
+/// `Render2DDiamond` corners and UVs for `PP_2DQUAD`
+/// (`EffectPrimitiveRendering.cpp:5720-5800`).
+///
+/// The official builds two triangles - `(left, top, bottom)` and
+/// `(right, top, bottom)` - from a kite whose left corner sits
+/// `height / 2.4` above the bottom and whose right corner sits as much below
+/// the top. The renderer consumes four corners in its `[BR, TR, TL, BL]`
+/// order, so the kite is emitted as `[bottom, right, top, left]`, which yields
+/// the same two triangles with the official half-texture UVs
+/// (`left/right` at `u = 0/1`, `top/bottom` at `v = 1/0`).
+pub(crate) fn diamond_corners(state: &EffectPrimitiveState, anchor_screen: [f32; 2]) -> ([Vector2<f32>; 4], [Vector2<f32>; 4]) {
+    let angles = Angles::shared();
+    let sin = angles.sine(state.roll as i32);
+    let cos = angles.cosine(state.roll as i32);
+
+    let half_width = state.width_size * 0.5;
+    let half_height = state.height_size * 0.5;
+    let notch = half_height / 1.2;
+
+    let center = Vector2::new(
+        state.position[0] - anchor_screen[0] - 0.5,
+        state.position[1] - anchor_screen[1] - 0.5,
+    );
+
+    let rotate = |x: f32, y: f32| Vector2::new(x * cos - y * sin + center.x, x * sin + y * cos + center.y);
+
+    let corners = [
+        EFFECT_ORIGIN + rotate(0.0, -half_height),
+        EFFECT_ORIGIN + rotate(half_width, half_height - notch),
+        EFFECT_ORIGIN + rotate(0.0, half_height),
+        EFFECT_ORIGIN + rotate(-half_width, notch - half_height),
+    ];
+
+    let uvs = [
+        Vector2::new(0.5, 0.0),
+        Vector2::new(1.0, 0.5),
+        Vector2::new(0.5, 1.0),
+        Vector2::new(0.0, 0.5),
     ];
 
     (corners, uvs)
@@ -1030,6 +1103,39 @@ mod tests {
             Vector2::new(0.0, 1.0),
             Vector2::new(1.0, 1.0),
         ]);
+    }
+
+    #[test]
+    fn diamond_corners_use_the_official_kite_shape_and_uvs() {
+        let state = EffectPrimitiveState {
+            position: [320.0, 240.0, 0.0],
+            width_size: 10.0,
+            height_size: 20.0,
+            roll: 0.0,
+            ..Default::default()
+        };
+
+        let (corners, uvs) = diamond_corners(&state, [300.0, 200.0]);
+
+        // Official `Render2DDiamond`: half-height 10, half-width 5,
+        // notch 10 / 1.2 = 8.333. Corner order is [bottom, right, top, left].
+        let close = |a: Vector2<f32>, b: Vector2<f32>| (a.x - b.x).abs() < 0.01 && (a.y - b.y).abs() < 0.01;
+
+        assert!(close(corners[2] - corners[0], Vector2::new(0.0, 20.0)), "top over bottom");
+        assert!(close(corners[1] - corners[0], Vector2::new(5.0, 11.667)), "right corner");
+        assert!(close(corners[3] - corners[0], Vector2::new(-5.0, 8.333)), "left corner");
+        assert_eq!(uvs, [
+            Vector2::new(0.5, 0.0),
+            Vector2::new(1.0, 0.5),
+            Vector2::new(0.5, 1.0),
+            Vector2::new(0.0, 0.5),
+        ]);
+
+        // The anchor translation is the same convention as `quad_corners`.
+        let (moved, _) = diamond_corners(&state, [320.0, 220.0]);
+        for index in 0..4 {
+            assert!(close(corners[index] - moved[index], Vector2::new(20.0, 20.0)));
+        }
     }
 
     #[test]

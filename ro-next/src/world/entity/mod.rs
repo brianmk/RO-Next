@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use arrayvec::ArrayVec;
-use cgmath::{EuclideanSpace, Point3, Vector2, Vector3, VectorSpace};
+use cgmath::{EuclideanSpace, Point3, Vector2, VectorSpace};
 use ragnarok_packets::{
     AccountId, AttackRange, CharacterId, CharacterInformation, ClientTick, Direction, DisappearanceReason, EntityId, JobId, Sex,
     SpriteChangeType, StatType, TilePosition, WorldPosition,
@@ -291,6 +291,22 @@ impl BodySquash {
         let weight = 1.0 - elapsed as f32 / self.duration_ms as f32;
         1.0 - self.amount * weight
     }
+}
+
+/// One frozen afterimage copy of an actor's body.
+///
+/// `CBlurPC` copies (`CRagEffect::SpawnPaleBlur`, `RagEffect.cpp:13790-13792`)
+/// snapshot the caster's sprite/action state at spawn time and keep drawing it
+/// at the position where it was created while it fades out.
+#[derive(Debug, Clone)]
+pub(crate) struct BodyGhost {
+    pub(crate) color: Color,
+    pub(crate) alpha: f32,
+    pub(crate) direction: Direction,
+    pub(crate) state: AnimationState,
+    pub(crate) position: Point3<f32>,
+    pub(crate) start_tick: ClientTick,
+    pub(crate) duration_ms: u32,
 }
 
 /// Flat silhouette copies of the body (official sprite outline).

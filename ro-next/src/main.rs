@@ -15,6 +15,12 @@ struct Arguments {
     #[arg(long)]
     sync_cache: bool,
 
+    /// Keep the outdoor light at midday by disabling the day/night cycle.
+    /// Overrides the game setting for this launch (useful for captures and
+    /// benchmarks, where a moving sun would skew the comparison).
+    #[arg(long)]
+    no_day_night_cycle: bool,
+
     /// Validate the item stats data and exit.
     ///
     /// Without a path the compiled fallback is validated; with a path that data
@@ -361,6 +367,8 @@ fn main() {
         verbosity,
         arguments.verbose,
     );
+
+    ro_next::set_cycle_disabled_by_cli(arguments.no_day_night_cycle);
 
     if let Some(mut client) = Client::init(arguments.sync_cache) {
         client.run();

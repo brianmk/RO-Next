@@ -53,5 +53,37 @@
         // The empty `Hit` override drops the row, so the impact falls back to
         // the skill's own `EF_TANJI` wave.
         (skill: 267, phase: Hit, layers: []),
+        // HP_ASSUMPTIO (361) and CASH_ASSUMPTIO (691). The visible clip is the
+        // official `EF_ASSUMPTIO2` body (`asum.str`, `RagEffect.cpp:24326-24332`),
+        // which `ProcessEZ2STR(0, -80, 0)` draws 80 screen pixels above the
+        // caster's feet. That offset was authored for the official fixed
+        // projection; at the port's field of view it lands on the torso, so the
+        // descriptor row uses the overhead world anchor instead (the same rule
+        // `ported_head_anchored` applies to ported `.str` bodies). The persistent
+        // white pulse is the ported `EF_ASSUMPTIO` body (`render.flags & 8`).
+        (skill: 361, phase: Success, layers: [
+            (kind: Str, anchor: Auto, attached_entity: true, head: true, file: "asum.str", wav: "effect\\아숨프티오.wav"),
+        ]),
+        // Arrow projectiles: the official `ef_arrow_projectile` sprite
+        // (`data\sprite\npc\skel_archer_arrow`), travelling from the caster to
+        // the target. The four skills below had no Release row at all.
+        (skill: 59, phase: Release, layers: [
+            (kind: Projectile, anchor: Caster, attached_entity: false, file: "이팩트\\창", duration_ms: 140),
+        ]),
+        (skill: 316, phase: Release, layers: [
+            (kind: Projectile, anchor: Caster, attached_entity: false, file: "npc\\skel_archer_arrow", duration_ms: 140),
+        ]),
+        (skill: 324, phase: Release, layers: [
+            (kind: Projectile, anchor: Caster, attached_entity: false, file: "npc\\skel_archer_arrow", duration_ms: 140),
+        ]),
+        (skill: 382, phase: Release, layers: [
+            (kind: Projectile, anchor: Caster, attached_entity: false, file: "npc\\skel_archer_arrow", duration_ms: 140),
+        ]),
+        (skill: 394, phase: Release, layers: [
+            (kind: Projectile, anchor: Caster, attached_entity: false, file: "npc\\skel_archer_arrow", duration_ms: 140),
+        ]),
+        (skill: 691, phase: Success, layers: [
+            (kind: Str, anchor: Auto, attached_entity: true, head: true, file: "asum.str", wav: "effect\\아숨프티오.wav"),
+        ]),
     ],
 )

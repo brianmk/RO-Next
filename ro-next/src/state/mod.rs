@@ -967,6 +967,16 @@ impl Application for ClientState {
         window_class.is_some_and(WindowClass::is_background_overlay)
     }
 
+    fn window_class_key(window_class: Option<WindowClass>) -> Option<&'static str> {
+        Some(match window_class? {
+            WindowClass::Inventory => "inventory",
+            WindowClass::Equipment => "equipment",
+            WindowClass::CharacterInfo => "character_info",
+            WindowClass::Chat => "chat",
+            _ => return None,
+        })
+    }
+
     fn localized_text<'a>(state: &'a rust_state::State<ClientState>, key: &'static str) -> Option<&'a str> {
         let localization: &crate::state::localization::Localization = state.get(&crate::state::localization::LOCALIZATION_PATH);
         localization.dropdown_text(key)

@@ -257,6 +257,18 @@ pub struct InterfaceSettings {
     /// client remembers which tab was open.
     #[serde(default = "default_inventory_tab")]
     pub inventory_tab: ItemCategory,
+    /// Prevent accidental item drops from the inventory context menu
+    /// ("drop lock" toggle of the 2019 client footer).
+    #[serde(default)]
+    pub inventory_drop_lock: bool,
+    /// Show the equipped counterpart item next to the tooltip of an inventory
+    /// item ("compare items" toggle of the 2019 client footer).
+    #[serde(default)]
+    pub inventory_compare: bool,
+    /// Sort the inventory grid by item id instead of inventory position
+    /// ("sort items" toggle of the 2019 client footer).
+    #[serde(default)]
+    pub inventory_sort: bool,
     /// Style of the classic level-99 aura. Defaults to `Auto` (tier based) so
     /// old settings files load unchanged.
     #[serde(default)]
@@ -334,6 +346,9 @@ impl Default for InterfaceSettings {
             character_overview_compact: false,
             double_hotbar: false,
             inventory_tab: ItemCategory::Consumables,
+            inventory_drop_lock: false,
+            inventory_compare: false,
+            inventory_sort: false,
             level_99_aura_style: AuraStyle::Auto,
             show_notification_hud: true,
         }

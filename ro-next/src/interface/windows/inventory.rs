@@ -1,16 +1,23 @@
+use ro_next_interface::components::sidebar::Sidebar;
 use ro_next_interface::element::store::{ElementStore, ElementStoreMut};
-use ro_next_interface::element::{Element, ElementBox};
-use ro_next_interface::layout::{Resolvers, WindowLayout, with_single_resolver};
+use ro_next_interface::element::{BaseLayoutInfo, Element, ElementBox};
+use ro_next_interface::event::{ClickHandler, EventQueue};
+use ro_next_interface::layout::area::Area;
+use ro_next_interface::layout::{MouseButton, Resolvers, WindowLayout, with_single_resolver};
+use ro_next_interface::prelude::{ComputedSelector, HorizontalAlignment, VerticalAlignment};
+use ro_next_interface::skin::Slice;
 use ro_next_interface::window::{CustomWindow, Window};
 use ro_next_networking::InventoryItem;
-use rust_state::{Path, PathExt, State, VecIndexExt};
+use rust_state::{Path, PathExt, Selector, State, VecIndexExt};
 
 use crate::ItemSource;
+use crate::graphics::{Color, CornerDiameter, ShadowPadding};
 use crate::input::InputEvent;
 use crate::interface::components::item_box::{ItemBox, ItemBoxContextMenu};
 use crate::interface::components::zeny::ZenyDisplay;
 use crate::interface::windows::WindowClass;
-use crate::loaders::OverflowBehavior;
+use crate::loaders::{FontSize, OverflowBehavior};
+use crate::renderer::skin::SkinImage;
 use crate::settings::{InterfaceSettings, InterfaceSettingsPathExt};
 use crate::state::inventory::{ItemCategory, item_category};
 use crate::state::localization::LocalizationPathExt;
@@ -50,69 +57,280 @@ where
     fn to_window<'a>(self) -> impl Window<ClientState> + 'a {
         use ro_next_interface::prelude::*;
 
-        fn tab_button<B, T>(settings_path: B, tab: ItemCategory, text: T) -> impl Element<ClientState>
-        where
-            B: Path<ClientState, InterfaceSettings>,
-            T: rust_state::Selector<ClientState, String> + 'static,
-        {
-            use ro_next_interface::prelude::*;
-
-            button! {
-                text,
-                disabled: ComputedSelector::new_default(move |state: &ClientState| *settings_path.inventory_tab().follow_safe(state) == tab),
-                event: move |state: &State<ClientState>, _: &mut EventQueue<ClientState>| {
-                    state.update_value(settings_path.inventory_tab(), tab);
-                },
-            }
-        }
-
+        // Vertical 23 px tab strip on the left, official 2019 inventory layout.
+        // TODO(ui): the footer still misses the compare and sort icons of the
+        // official client; add them together with the item comparison and
+        // sorting features, so the buttons are not dead UI.
         window! {
             title: client_state().localization().inventory_window_title(),
             class: Self::window_class(),
             theme: InterfaceThemeType::InGame,
             closable: true,
-            elements: (
-                split! {
-                    gaps: theme().window().gaps(),
-                    children: (
-                        tab_button(
-                            self.settings_path,
-                            ItemCategory::Consumables,
-                            client_state().localization().inventory_consumables_tab_text(),
-                        ),
-                        tab_button(
-                            self.settings_path,
-                            ItemCategory::Equipments,
-                            client_state().localization().inventory_equipments_tab_text(),
-                        ),
-                        tab_button(
-                            self.settings_path,
-                            ItemCategory::Misc,
-                            client_state().localization().inventory_misc_tab_text(),
-                        ),
-                    ),
-                },
-                InventoryGrid::new(self.items_path, self.settings_path),
-                split! {
-                    gaps: theme().window().gaps(),
-                    children: (
-                        text! {
-                            text: client_state().localization().zeny_text(),
-                            height: 18.0,
-                            overflow_behavior: OverflowBehavior::Shrink,
-                        },
-                        ZenyDisplay::new(client_state().zeny()),
-                        button! {
-                            text: client_state().localization().cart_window_title(),
-                            height: 18.0,
-                            event: |_: &State<ClientState>, queue: &mut EventQueue<ClientState>| {
-                                queue.queue(InputEvent::OpenCartWindow);
+            // Official inventory: ten 32 pixel cells per row plus the border.
+            minimum_width: 351.0,
+            maximum_width: 351.0,
+            minimum_height: 174.0,
+            elements: Sidebar::new(
+                // Vertical tab strip of the official 2019 inventory.
+                23.0,
+                (
+                    InventoryTab::new(self.settings_path, ItemCategory::Consumables, "U\ns\ne"),
+                    InventoryTab::new(self.settings_path, ItemCategory::Equipments, "E\nq\np"),
+                    InventoryTab::new(self.settings_path, ItemCategory::Misc, "E\nt\nc"),
+                ),
+                (
+                    InventoryGrid::new(self.items_path, self.settings_path),
+                    split! {
+                        gaps: theme().window().gaps(),
+                        children: (
+                            text! {
+                                text: item_count_text(self.items_path, self.settings_path),
+                                height: 17.0,
+                                overflow_behavior: OverflowBehavior::Shrink,
                             },
-                        },
-                    ),
-                },
+                            text! {
+                                text: client_state().localization().zeny_text(),
+                                height: 17.0,
+                                overflow_behavior: OverflowBehavior::Shrink,
+                            },
+                            ZenyDisplay::new(client_state().zeny()),
+                            FooterIconButton::new(self.settings_path, FooterToggle::Compare),
+                            FooterIconButton::new(self.settings_path, FooterToggle::DropLock),
+                            FooterIconButton::new(self.settings_path, FooterToggle::Sort),
+                            button! {
+                                text: client_state().localization().cart_window_title(),
+                                height: 17.0,
+                                event: |_: &State<ClientState>, queue: &mut EventQueue<ClientState>| {
+                                    queue.queue(InputEvent::OpenCartWindow);
+                                },
+                            },
+                        ),
+                    },
+                ),
             ),
         }
+    }
+}
+
+/// Footer item counter ("shown/max" of the selected tab).
+fn item_count_text<A, B>(items_path: A, settings_path: B) -> impl Selector<ClientState, String>
+where
+    A: Path<ClientState, Vec<InventoryItem<ResourceMetadata>>> + Copy,
+    B: Path<ClientState, InterfaceSettings> + Copy,
+{
+    ComputedSelector::new_default(move |state: &ClientState| {
+        let tab = *settings_path.inventory_tab().follow_safe(state);
+        let items = items_path.follow_safe(state);
+        let count = items
+            .iter()
+            .filter(|item| item_category(item) == tab && !item.is_equipped())
+            .count()
+            .min(SLOTS_PER_TAB);
+
+        format!("{count}/{SLOTS_PER_TAB}")
+    })
+}
+
+/// Tool toggle of the inventory footer.
+#[derive(Clone, Copy)]
+enum FooterToggle {
+    Compare,
+    DropLock,
+    Sort,
+}
+
+impl FooterToggle {
+    fn image(self, enabled: bool) -> (SkinImage, f32, f32) {
+        match (self, enabled) {
+            (FooterToggle::Compare, true) => (SkinImage::InventoryCompareOn, 12.0, 12.0),
+            (FooterToggle::Compare, false) => (SkinImage::InventoryCompareOff, 12.0, 12.0),
+            (FooterToggle::DropLock, true) => (SkinImage::InventoryDropLockOn, 14.0, 11.0),
+            (FooterToggle::DropLock, false) => (SkinImage::InventoryDropLockOff, 14.0, 11.0),
+            (FooterToggle::Sort, _) => (SkinImage::InventorySort, 25.0, 17.0),
+        }
+    }
+}
+
+/// One icon toggle of the official 2019 inventory footer.
+struct FooterIconButton<B> {
+    settings_path: B,
+    toggle: FooterToggle,
+}
+
+impl<B> FooterIconButton<B>
+where
+    B: Path<ClientState, InterfaceSettings> + Copy,
+{
+    fn new(settings_path: B, toggle: FooterToggle) -> Self {
+        Self { settings_path, toggle }
+    }
+
+    fn is_enabled(&self, state: &State<ClientState>) -> bool {
+        match self.toggle {
+            FooterToggle::Compare => *state.get(&self.settings_path.inventory_compare()),
+            FooterToggle::DropLock => *state.get(&self.settings_path.inventory_drop_lock()),
+            FooterToggle::Sort => *state.get(&self.settings_path.inventory_sort()),
+        }
+    }
+}
+
+impl<B> ClickHandler<ClientState> for FooterIconButton<B>
+where
+    B: Path<ClientState, InterfaceSettings> + Copy,
+{
+    fn handle_click(&self, state: &State<ClientState>, _: &mut EventQueue<ClientState>) {
+        let enabled = self.is_enabled(state);
+
+        match self.toggle {
+            FooterToggle::Compare => state.update_value(self.settings_path.inventory_compare(), !enabled),
+            FooterToggle::DropLock => state.update_value(self.settings_path.inventory_drop_lock(), !enabled),
+            FooterToggle::Sort => state.update_value(self.settings_path.inventory_sort(), !enabled),
+        }
+    }
+}
+
+impl<B> Element<ClientState> for FooterIconButton<B>
+where
+    B: Path<ClientState, InterfaceSettings> + Copy,
+{
+    type LayoutInfo = BaseLayoutInfo;
+
+    fn create_layout_info(
+        &mut self,
+        _: &State<ClientState>,
+        _: ElementStoreMut,
+        resolvers: &mut dyn Resolvers<ClientState>,
+    ) -> Self::LayoutInfo {
+        with_single_resolver(resolvers, |resolver| BaseLayoutInfo {
+            area: resolver.with_height(17.0),
+        })
+    }
+
+    fn lay_out<'a>(
+        &'a self,
+        state: &'a State<ClientState>,
+        _: ElementStore<'a>,
+        layout_info: &'a Self::LayoutInfo,
+        layout: &mut WindowLayout<'a, ClientState>,
+    ) {
+        let enabled = self.is_enabled(state);
+        let (image, icon_width, icon_height) = self.toggle.image(enabled);
+
+        let area = layout_info.area;
+        let icon_area = Area {
+            left: area.left + (area.width - icon_width) * 0.5,
+            top: area.top + (area.height - icon_height) * 0.5,
+            width: icon_width,
+            height: icon_height,
+        };
+
+        if area.check().run(layout) {
+            layout.set_hovered();
+        }
+
+        layout.add_image(icon_area, image, Color::rgb_u8(255, 255, 255), Slice::NONE, false);
+        layout.register_click_handler(MouseButton::Left, self);
+    }
+}
+
+/// One tab of the official vertical inventory tab strip./// One tab of the
+/// official vertical inventory tab strip.
+///
+/// The 2019 client draws the tabs as white 20 px buttons with a one pixel
+/// `#ccc` border, rounded on the left side only, and stacks the label
+/// top-to-bottom. The selected tab is highlighted.
+struct InventoryTab<B> {
+    settings_path: B,
+    tab: ItemCategory,
+    label: &'static str,
+}
+
+impl<B> InventoryTab<B>
+where
+    B: Path<ClientState, InterfaceSettings> + Copy,
+{
+    fn new(settings_path: B, tab: ItemCategory, label: &'static str) -> Self {
+        Self { settings_path, tab, label }
+    }
+}
+
+impl<B> ClickHandler<ClientState> for InventoryTab<B>
+where
+    B: Path<ClientState, InterfaceSettings> + Copy,
+{
+    fn handle_click(&self, state: &State<ClientState>, _: &mut EventQueue<ClientState>) {
+        state.update_value(self.settings_path.inventory_tab(), self.tab);
+    }
+}
+
+impl<B> Element<ClientState> for InventoryTab<B>
+where
+    B: Path<ClientState, InterfaceSettings> + Copy,
+{
+    type LayoutInfo = BaseLayoutInfo;
+
+    fn create_layout_info(
+        &mut self,
+        _: &State<ClientState>,
+        _: ElementStoreMut,
+        resolvers: &mut dyn Resolvers<ClientState>,
+    ) -> Self::LayoutInfo {
+        with_single_resolver(resolvers, |resolver| BaseLayoutInfo {
+            area: resolver.with_height(46.0),
+        })
+    }
+
+    fn lay_out<'a>(
+        &'a self,
+        state: &'a State<ClientState>,
+        _: ElementStore<'a>,
+        layout_info: &'a Self::LayoutInfo,
+        layout: &mut WindowLayout<'a, ClientState>,
+    ) {
+        let selected = *state.get(&self.settings_path.inventory_tab()) == self.tab;
+        let hovered = layout_info.area.check().run(layout);
+
+        if hovered {
+            layout.set_hovered();
+        }
+
+        let background = match (selected, hovered) {
+            (true, _) => Color::rgb_u8(206, 222, 255),
+            (false, true) => Color::rgb_u8(235, 241, 255),
+            (false, false) => Color::rgb_u8(252, 252, 252),
+        };
+
+        layout.add_rectangle(
+            layout_info.area,
+            // Rounded on the left side only, like the official tabs.
+            CornerDiameter {
+                top_left: 5.0,
+                top_right: 0.0,
+                bottom_right: 0.0,
+                bottom_left: 5.0,
+            },
+            background,
+            Color::rgb_u8(204, 204, 204),
+            ShadowPadding::uniform(1.0),
+        );
+
+        let text_color = match selected {
+            true => Color::rgb_u8(20, 30, 80),
+            false => Color::rgb_u8(70, 70, 80),
+        };
+
+        layout.add_text(
+            layout_info.area,
+            self.label,
+            FontSize(11.0),
+            text_color,
+            text_color,
+            HorizontalAlignment::Center { offset: 0.0, border: 0.0 },
+            VerticalAlignment::Center { offset: 0.0 },
+            OverflowBehavior::Shrink,
+        );
+
+        layout.register_click_handler(MouseButton::Left, self);
     }
 }
 
@@ -158,10 +376,10 @@ where
         with_single_resolver(resolvers, |resolver| {
             use ro_next_interface::prelude::*;
 
-            let selected_tab = *state.get(&self.settings_path.inventory_tab());
-            let items = state.get(&self.items_path);
+            let selected_tab = *state.follow(self.settings_path.inventory_tab());
+            let items = state.follow(self.items_path);
 
-            let positions: Vec<usize> = items
+            let mut positions: Vec<usize> = items
                 .iter()
                 .enumerate()
                 .filter(|(_, item)| item_category(item) == selected_tab)
@@ -172,6 +390,12 @@ where
                 .take(SLOTS_PER_TAB)
                 .collect();
 
+            // Display-only sorting: the entries still point at the real
+            // inventory positions, so use/equip/move keep working.
+            if *state.follow(self.settings_path.inventory_sort()) {
+                positions.sort_by_key(|position| (items[*position].item_id.0, *position));
+            }
+
             if self.shown_positions.as_deref() != Some(&positions) {
                 let shown_positions = positions;
                 self.rows.clear();
@@ -181,12 +405,13 @@ where
                     let shown_positions = shown_positions.clone();
 
                     self.rows.push(ErasedElement::new(split! {
-                        gaps: theme().window().gaps(),
+                        gaps: 0.0,
                         children: std::array::from_fn::<_, INVENTORY_COLUMNS, _>(|column| {
                             let slot = row * INVENTORY_COLUMNS + column;
                             // Items beyond the last one of the tab render as empty boxes.
                             let position = shown_positions.get(slot).copied().unwrap_or(usize::MAX);
-                            ItemBox::component_new(items_path.index(position), ItemSource::Inventory, crate::interface::components::item_box::DEFAULT_ITEM_BOX_SIZE)
+                            ItemBox::component_new(items_path.index(position), ItemSource::Inventory, 32.0)
+                                    .with_plain_style()
                                     .with_context_menu(ItemBoxContextMenu::Inventory)
                         }),
                     }));

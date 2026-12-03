@@ -53,6 +53,7 @@ mod pincode;
 mod renderer;
 mod settings;
 mod system;
+pub mod tools;
 mod world;
 
 pub(crate) use std::collections::HashSet;
@@ -139,6 +140,10 @@ pub(crate) use winit::window::{Fullscreen, Icon, Window, WindowId};
 /// manager uses the id to decide which light renders with a shadow, so it has
 /// to be unique.
 pub use self::client::Client;
+
+/// Launch-time day/night override (`--no-day-night-cycle`), the binary sets it
+/// before the client starts and the frame loop reads it.
+pub use self::world::environment::{cycle_disabled_by_cli, set_cycle_disabled_by_cli};
 pub(crate) use self::client::*;
 pub use self::client::{SHUTDOWN_SIGNAL, init_tls_rand, log_presentation_fallback_startup_line};
 pub(crate) use crate::graphics::*;

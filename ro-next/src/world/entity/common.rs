@@ -1,6 +1,8 @@
 //! The shared per-entity state (`Common`): appearance, stats, movement
 //! bookkeeping and the part-file lookups.
 
+use cgmath::{Matrix4, Rad, Vector3};
+
 use super::*;
 use crate::world::PickScreenBounds;
 
@@ -118,6 +120,12 @@ pub struct Common {
     pub(crate) body_wave: Option<BodyWave>,
     #[hidden_element]
     pub(crate) body_outline: Option<BodyOutline>,
+    /// Frozen copies of the actor's body (`CBlurPC` afterimages from
+    /// `EF_BUNSINJYUTSU`, `RagEffect.cpp:13779-13793`). Each ghost keeps the
+    /// animation state it was captured with, so it does not follow the actor's
+    /// later frames.
+    #[hidden_element]
+    pub(crate) body_ghosts: Vec<BodyGhost>,
     #[hidden_element]
     pub(crate) body_squash: Option<BodySquash>,
     /// Draw the body layers with an additive blend (official
@@ -152,6 +160,17 @@ pub struct Common {
     /// **record-only** rather than guessing a transform from the phase value.
     #[hidden_element]
     pub(crate) render_effect_phase: Option<i16>,
+    /// Per-frame `render.flags` word requested by a ported effect body
+    /// (recorded by `EffectRuntime::parent_flags`; the official client clears
+    /// it after every frame and bodies re-set the bits they need).
+    ///
+    /// Consumers implemented here: `0x40` body swing
+    /// (`ActorGeometry.cpp:205-218`, `RenderObject.cpp:806-819`) and `0x800`
+    /// pulse outline (`Player.cpp:1085`, driven through
+    /// [`Self::set_status_pulse_outline`] instead). The rest of the official
+    /// bits are recorded only.
+    #[hidden_element]
+    pub(crate) render_flags: u32,
     /// `render.tintPhase` (`RenderObjectState.h:128`, `unsigned char`) written
     /// by a ported effect body.
     ///
@@ -518,12 +537,14 @@ impl Common {
             status_weapon_blink: false,
             body_wave: None,
             body_outline: None,
+            body_ghosts: Vec::new(),
             body_squash: None,
             status_body_additive: false,
             status_weapon_additive: false,
             status_alpha: None,
             status_pulse_outline: false,
             render_effect_phase: None,
+            render_flags: 0,
             render_tint_phase: None,
             render_shrink_phase: None,
             render_outline_alpha: None,
@@ -834,6 +855,12 @@ impl Common {
         self.render_effect_phase = phase;
     }
 
+    /// Sets the per-frame `render.flags` word requested by the ported effect
+    /// bodies (`EffectRuntime::parent_flags`).
+    pub fn set_render_flags(&mut self, flags: u32) {
+        self.render_flags = flags;
+    }
+
     /// Records `render.tintPhase` from a ported effect body. Drives the
     /// `DrawTintedQuad` alpha ramp in [`Self::render`]; see
     /// [`Self::render_tint_phase`].
@@ -1137,6 +1164,10 @@ impl Common {
     pub fn update(&mut self, audio_engine: &AudioEngine<GameFileLoader>, map: &Map, camera: &dyn Camera, client_tick: ClientTick) {
         self.update_movement(map, client_tick);
         self.animation_state.update(client_tick);
+
+        let now = client_tick.0;
+        self.body_ghosts
+            .retain(|ghost| now.wrapping_sub(ghost.start_tick.0) < ghost.duration_ms);
 
         if self.fade_state.is_fading() && self.fade_state.is_done_fading_in(client_tick) {
             self.fade_state = FadeState::Opaque;
@@ -1635,7 +1666,26 @@ impl Common {
         crate::world::projected_pick_bounds(camera, screen_size, world_matrix, frame.size)
     }
 
+    /// Snapshots the body into a fading afterimage copy (`CBlurPC`,
+    /// `CRagEffect::SpawnPaleBlur`, `RagEffect.cpp:13790-13792`).
+    pub(crate) fn add_body_ghost(&mut self, color: Color, alpha: f32, client_tick: ClientTick) {
+        self.body_ghosts.push(BodyGhost {
+            color,
+            alpha: alpha.clamp(0.0, 1.0),
+            direction: self.direction,
+            state: self.animation_state.clone(),
+            position: self.world_position,
+            start_tick: client_tick,
+            duration_ms: 350,
+        });
+
+        if self.body_ghosts.len() > 32 {
+            self.body_ghosts.remove(0);
+        }
+    }
+
     pub fn render(&self, instructions: &mut Vec<EntityInstruction>, camera: &dyn Camera, add_to_picker: bool, client_tick: ClientTick) {
+        let first_instruction = instructions.len();
         let alpha = self.fade_state.calculate_alpha(client_tick) * self.status_alpha.unwrap_or(1.0);
         let tint = self.sprite_tint(client_tick);
         // Official `CRenderObject::ScaleByPulse` behind `render.flags` bit 0x10
@@ -1760,23 +1810,29 @@ impl Common {
         }
 
         // Assumptio: official `render.flags & 8` pulse outline
-        // (`Player.cpp:1085-1124`). `ApplyLayerEffects` expands every body layer
-        // by `400 / desiredDistance * (sin(wavePhase) + 3)` and redraws it with
-        // the additive `0x78FFFFFF` colour. The port approximates the
-        // screen-space spread as a scale factor on the world-space sprite; the
-        // colour, additive blend and pulse ramp are exact.
+        // (`Player.cpp:1085-1124`). `ApplyLayerEffects` redraws every body
+        // layer expanded by `400 / desiredDistance * (sin(wavePhase) + 3)` with
+        // the additive `0x64FFFFFF` colour, then again with `2 * sin + 5` and
+        // `0x78FFFFFF`, for layers 0..=4 only.
+        //
+        // The official spread is in screen pixels at a 640x480-ish projection.
+        // The port expresses it as a small sprite-scale expansion instead (the
+        // same trick the level-99/`EF_ASURABODY` outlines use), because a fixed
+        // pixel spread at 1080p/1440p shrinks to a 3-pixel rim that is invisible
+        // in practice. The copies are drawn behind the body (`flat`, negative
+        // depth boost) so only the rim and the gaps between body parts glow.
         if self.status_pulse_outline
             && let Some(animation_data) = self.animation_data.as_ref()
         {
-            // Official `Player.cpp:1085-1124`: two additive sprite copies.
-            // The first uses `alpha 0x64` and a spread of `sin + 3`; the
-            // second uses `alpha 0x78` and `2*sin + 5`. The port approximates
-            // the screen-space spread as a small scale on the world sprite.
             let phase = ((client_tick.0 / 16).wrapping_mul(4) % 181) as f32;
             let wave = phase.to_radians().sin();
 
-            for (spread_pixels, color_alpha) in [(wave + 3.0, 0x64u8), (2.0 * wave + 5.0, 0x78u8)] {
-                animation_data.render_with_screen_expansion(
+            // `(sin + 3)` and `(2 * sin + 5)` pixels, converted to a sprite
+            // scale of roughly 2.5-5 % and 5-10 %.
+            for (spread, color_alpha) in [(wave + 3.0, 0x64u8), (2.0 * wave + 5.0, 0x78u8)] {
+                let scale = self.scale * (1.0 + spread * 0.010);
+
+                animation_data.render(
                     instructions,
                     camera,
                     add_to_picker,
@@ -1786,16 +1842,12 @@ impl Common {
                     self.direction,
                     alpha * (color_alpha as f32 / 255.0),
                     Color::rgb_u8(255, 255, 255),
-                    self.scale,
+                    scale,
                     self.imf.as_deref(),
                     true,
-                    false,
-                    // Pull the additive pulse towards the camera; the old
-                    // negative boost put it behind the body and the depth test
-                    // rejected the entire Assumptio outline.
-                    0.02,
+                    true,
+                    -0.02 - spread * 0.001,
                     1.0,
-                    spread_pixels,
                 );
             }
         }
@@ -1999,6 +2051,55 @@ impl Common {
                 1.0,
             );
         }
+
+        // Official `render.flags & 0x40` body swing (`ActorGeometry.cpp:205-218`,
+        // `RenderObject.cpp:806-819`): every sprite quad of the actor is rotated
+        // around its own centre by `180 - sin(90 + phase * 5) * 180` degrees.
+        if self.render_flags & 0x40 != 0
+            && let Some(phase) = self.render_effect_phase
+            && phase <= 36
+        {
+            apply_body_swing(&mut instructions[first_instruction..], phase);
+        }
+
+        // `CBlurPC` afterimages: each ghost redraws the frozen body snapshot at
+        // the position it was captured at, fading out over its lifetime.
+        if let Some(animation_data) = self.animation_data.as_ref() {
+            let now = client_tick.0;
+
+            for ghost in &self.body_ghosts {
+                let elapsed = now.wrapping_sub(ghost.start_tick.0);
+
+                if elapsed >= ghost.duration_ms {
+                    continue;
+                }
+
+                let fade = 1.0 - elapsed as f32 / ghost.duration_ms as f32;
+                let ghost_alpha = ghost.alpha * alpha * fade;
+
+                if ghost_alpha <= 0.0 {
+                    continue;
+                }
+
+                animation_data.render(
+                    instructions,
+                    camera,
+                    false,
+                    self.entity_id,
+                    ghost.position,
+                    &ghost.state,
+                    ghost.direction,
+                    ghost_alpha,
+                    ghost.color,
+                    render_scale,
+                    self.imf.as_deref(),
+                    false,
+                    false,
+                    0.0,
+                    1.0,
+                );
+            }
+        }
     }
 
     #[cfg(feature = "debug")]
@@ -2113,5 +2214,44 @@ mod tests {
         state.attack(EntityType::Monster, 100, AnimationActionType::Attack1, ClientTick(0));
         apply_stand_after(&mut state, EntityType::Monster, true, 0, ClientTick(120));
         assert_eq!(state.action_index(), 0, "CGameActor::SetState keeps WeaponActionBase(ST_STAND)");
+    }
+}
+
+/// Rotates every entity quad around its own centre by the official flag-`0x40`
+/// swing angle (`180 - sin(90 + phase * 5) * 180` degrees;
+/// `ActorGeometry.cpp:205-218`).
+fn apply_body_swing(instructions: &mut [EntityInstruction], phase: i16) {
+    let rotation = Matrix4::from_angle_z(Rad(body_swing_angle(phase)));
+
+    for instruction in instructions {
+        // The sprite quad spans local x -1..=1 and y 0..=2, so its centre is
+        // (0, 1) in the frame-part space, not the origin.
+        let centre = instruction.frame_part_transform * cgmath::Vector4::new(0.0, 1.0, 0.0, 1.0);
+        let translate = Matrix4::from_translation(Vector3::new(centre[0], centre[1], centre[2]));
+        let untranslate = Matrix4::from_translation(Vector3::new(-centre[0], -centre[1], -centre[2]));
+
+        instruction.frame_part_transform = translate * rotation * untranslate * instruction.frame_part_transform;
+    }
+}
+
+/// Swing angle in radians: `180 - sin(90 + phase * 5) * 180` degrees
+/// (`ActorGeometry.cpp:207`).
+fn body_swing_angle(phase: i16) -> f32 {
+    let sine = ((90.0 + f32::from(phase) * 5.0) * std::f32::consts::PI / 180.0).sin();
+    (180.0 - sine * 180.0) * std::f32::consts::PI / 180.0
+}
+
+#[cfg(test)]
+mod body_swing_tests {
+    use super::body_swing_angle;
+
+    #[test]
+    fn swing_follows_the_official_phase_ramp() {
+        // phase 0: sin(90) = 1 -> 0 degrees.
+        assert!(body_swing_angle(0).abs() < 1.0e-4);
+        // phase 18: sin(180) = 0 -> 180 degrees.
+        assert!((body_swing_angle(18) - std::f32::consts::PI).abs() < 1.0e-4);
+        // phase 36: sin(270) = -1 -> 360 degrees (a full turn).
+        assert!((body_swing_angle(36) - std::f32::consts::TAU).abs() < 1.0e-4);
     }
 }

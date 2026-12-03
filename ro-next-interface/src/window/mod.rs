@@ -709,6 +709,63 @@ where
             }
         }
 
+        // Official per-window panel backgrounds (`itemwin_mid`, `equipwin_bg`,
+        // ...) are drawn over the generic frame and under the contents (the
+        // children are laid out on their own layer above this one).
+        if let Some(key) = App::window_class_key(self.get_class()) {
+            for (_, panel) in skin.panels.iter().filter(|(panel_key, _)| panel_key == key) {
+                let content_area = Area {
+                    left: layout_info.area.left,
+                    top: layout_info.title_area.top + layout_info.title_area.height,
+                    width: layout_info.area.width,
+                    height: (layout_info.area.height - layout_info.title_area.height).max(0.0),
+                };
+
+                let content_area = match panel.inset {
+                    Some([left, top, right, bottom]) => Area {
+                        left: content_area.left + left,
+                        top: content_area.top + top,
+                        width: (content_area.width - left - right).max(0.0),
+                        height: (content_area.height - top - bottom).max(0.0),
+                    },
+                    None => content_area,
+                };
+
+                let panel_area = match panel.area {
+                    Some([left, top, width, height]) => Area {
+                        left: content_area.left + content_area.width * left,
+                        top: content_area.top + content_area.height * top,
+                        width: content_area.width * width,
+                        height: content_area.height * height,
+                    },
+                    None => content_area,
+                };
+
+                let panel_area = match panel.size {
+                    Some((width, height)) => Area {
+                        width,
+                        height,
+                        ..panel_area
+                    },
+                    None => panel_area,
+                };
+
+                match panel.tile {
+                    Some((tile_width, tile_height)) => {
+                        layout.add_tiled_image(
+                            panel_area,
+                            panel.image.image,
+                            panel.image.color,
+                            tile_width,
+                            tile_height,
+                            panel.image.smooth,
+                        );
+                    }
+                    None => panel.image.add_to_layout(layout, panel_area),
+                }
+            }
+        }
+
         if let Some(title_bar) = skin.window.title_bar.as_ref().filter(|_| skinned) {
             layout.add_image(
                 layout_info.title_area,
@@ -716,6 +773,29 @@ where
                 title_bar.color,
                 title_bar.slices,
                 title_bar.smooth,
+            );
+        }
+
+        // Official 2019 window titles have a one pixel white text shadow.
+        // The shadow colour reuses the (white) skinned panel background so the
+        // default dark theme is unaffected.
+        if skinned {
+            let shadow_area = Area {
+                left: layout_info.title_area.left + 1.0,
+                top: layout_info.title_area.top + 1.0,
+                width: layout_info.title_area.width,
+                height: layout_info.title_area.height,
+            };
+
+            layout.add_text(
+                shadow_area,
+                state.get(&self.title).as_ref(),
+                *state.get(&self.font_size),
+                *state.get(&self.background_color),
+                *state.get(&self.highlight_color),
+                *state.get(&theme().window().horizontal_alignment()),
+                *state.get(&theme().window().vertical_alignment()),
+                *state.get(&theme().window().overflow_behavior()),
             );
         }
 

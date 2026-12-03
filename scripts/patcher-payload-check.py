@@ -23,7 +23,12 @@ Usage:
 
     # against a manifest file (offline / CI)
     scripts/patcher-payload-check.py --manifest /tmp/ro_next-manifest.json \
-        --exe target/x86_64-pc-windows-msvc/release/ro-next.exe --expect-version 0.2.30
+        --exe target/x86_64-pc-windows-msvc/release/ro-next.exe \
+        --linux target/release/ro-next --expect-version 0.2.30
+
+The manifest version must equal the `ro-next/Cargo.toml` package version, so a
+build that was never published (or a payload published from a stale tree) fails
+the check instead of silently serving old code.
 
 Exit codes: 0 = payload is complete, 1 = missing/stale files or wrong version,
 2 = the manifest could not be read.
@@ -80,6 +85,22 @@ def load_manifest(arguments: argparse.Namespace) -> dict:
         raise SystemExit(2)
 
 
+def read_cargo_version(repo_root: Path) -> str | None:
+    """Package version of the client crate, the value releases must carry."""
+    cargo_toml = repo_root / "ro-next" / "Cargo.toml"
+    try:
+        lines = cargo_toml.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("version = "):
+            return stripped.split('"', 2)[1]
+
+    return None
+
+
 def expected_files(repo_root: Path) -> dict[str, Path]:
     files: dict[str, Path] = {}
 
@@ -101,6 +122,8 @@ def main() -> int:
     parser.add_argument("--manifest", help="read a manifest JSON file instead of the live API")
     parser.add_argument("--repo-root", default=str(Path(__file__).resolve().parents[1]))
     parser.add_argument("--exe", help="Windows client binary to compare against RO-Next.exe")
+    parser.add_argument("--linux", help="Linux client binary to compare against the payload `ro-next`")
+    parser.add_argument("--no-cargo-version", action="store_true", help="skip the ro-next/Cargo.toml version check")
     parser.add_argument("--expect-version", help="fail unless the manifest version equals this")
     parser.add_argument("--quiet-extra", action="store_true", help="do not list payload-only files")
     arguments = parser.parse_args()
@@ -113,6 +136,16 @@ def main() -> int:
     version = manifest.get("version")
     if arguments.expect_version and str(version) != str(arguments.expect_version):
         problems.append(f"version: manifest says {version!r}, expected {arguments.expect_version!r}")
+
+    if not arguments.no_cargo_version:
+        cargo_version = read_cargo_version(Path(arguments.repo_root))
+        if cargo_version is None:
+            problems.append("version: could not read the package version from ro-next/Cargo.toml")
+        elif str(version) != cargo_version:
+            problems.append(
+                f"version: manifest says {version!r}, ro-next/Cargo.toml says {cargo_version!r} "
+                "(the published patch does not match this build)"
+            )
 
     repo_root = Path(arguments.repo_root)
     local = expected_files(repo_root)
@@ -147,7 +180,23 @@ def main() -> int:
                 f"(local {digest[:12]}, payload {str(entry.get('hash'))[:19]})"
             )
 
-    extra = sorted(set(published) - set(local) - set(PRESENCE_ONLY) - ({EXE_PAYLOAD_PATH} if arguments.exe else set()))
+    if arguments.linux:
+        linux = Path(arguments.linux)
+        if not linux.is_file():
+            print(f"error: Linux executable not found: {linux}", file=sys.stderr)
+            return 2
+        entry = published.get("ro-next")
+        if entry is None:
+            problems.append("missing from payload: ro-next (Linux client)")
+        elif entry.get("hash") != f"sha256:{sha256(linux)}":
+            problems.append(f"stale in payload: ro-next (Linux client, local {sha256(linux)[:12]})")
+
+    extra = sorted(
+        set(published)
+        - set(local)
+        - set(PRESENCE_ONLY)
+        - ({EXE_PAYLOAD_PATH, "ro-next"} if arguments.exe or arguments.linux else set())
+    )
     if extra and not arguments.quiet_extra:
         print(f"payload-only files (not shipped from this repo, informational): {len(extra)}")
         for path in extra:

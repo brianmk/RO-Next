@@ -174,6 +174,114 @@ impl GuildWindow {
     fn notice_disabled() -> impl Selector<ClientState, bool> {
         ComputedSelector::new_default(|state: &ClientState| !client_state().guild().follow_safe(state).can_edit_notice())
     }
+
+    fn emblem_upload_disabled() -> impl Selector<ClientState, bool> {
+        ComputedSelector::new_default(|state: &ClientState| {
+            let guild = client_state().guild().follow_safe(state);
+            !guild.is_in_guild() || !guild.is_master()
+        })
+    }
+
+    fn emblem_hint_text() -> impl Selector<ClientState, String> {
+        ComputedSelector::new_default(|state: &ClientState| {
+            let guild = client_state().guild().follow_safe(state);
+
+            match guild.is_in_guild() {
+                true => format!(
+                    "Emblem (24x24, current version {}): the guild master can upload a BMP/PNG. Transparent areas become magenta.",
+                    guild.emblem_id
+                ),
+                false => "Emblem: join a guild to see its emblem.".to_owned(),
+            }
+        })
+    }
+}
+
+/// Opens the platform file picker for a guild emblem.
+///
+/// This blocks the interface while the native dialog is open, which is the
+/// same behaviour as the official client's modal emblem picker.
+fn pick_emblem_file() -> Result<Option<std::path::PathBuf>, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let output = std::process::Command::new("zenity")
+            .args([
+                "--file-selection",
+                "--title=Select a guild emblem (24x24)",
+                "--file-filter=Images | *.bmp *.png *.jpg *.jpeg *.webp *.gif",
+            ])
+            .output();
+
+        match output {
+            Ok(output) if output.status.success() => {
+                let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+
+                if path.is_empty() {
+                    Ok(None)
+                } else {
+                    Ok(Some(std::path::PathBuf::from(path)))
+                }
+            }
+            Ok(_) => Ok(None),
+            Err(_) => {
+                // KDE environments may not ship zenity.
+                let output = std::process::Command::new("kdialog")
+                    .args(["--getopenfilename", ".", "Images (*.bmp *.png *.jpg *.jpeg *.webp *.gif)"])
+                    .output()
+                    .map_err(|error| format!("no file dialog available ({error})"))?;
+
+                if !output.status.success() {
+                    return Ok(None);
+                }
+
+                let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+
+                match path.is_empty() {
+                    true => Ok(None),
+                    false => Ok(Some(std::path::PathBuf::from(path))),
+                }
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let output = std::process::Command::new("osascript")
+            .args(["-e", "POSIX path of (choose file with prompt \"Select a guild emblem\")"])
+            .output()
+            .map_err(|error| format!("could not open the file dialog: {error}"))?;
+
+        if !output.status.success() {
+            return Ok(None);
+        }
+
+        let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+
+        match path.is_empty() {
+            true => Ok(None),
+            false => Ok(Some(std::path::PathBuf::from(path))),
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let script = "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = \"Images|*.bmp;*.png;*.jpg;*.jpeg;*.webp;*.gif\"; if ($d.ShowDialog() -eq 'OK') { $d.FileName }";
+        let output = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", script])
+            .output()
+            .map_err(|error| format!("could not open the file dialog: {error}"))?;
+
+        if !output.status.success() {
+            return Ok(None);
+        }
+
+        let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+
+        match path.is_empty() {
+            true => Ok(None),
+            false => Ok(Some(std::path::PathBuf::from(path))),
+        }
+    }
 }
 
 impl CustomWindow<ClientState> for GuildWindow {
@@ -234,6 +342,21 @@ impl CustomWindow<ClientState> for GuildWindow {
             queue.queue(InputEvent::LeaveGuild);
         };
 
+        let change_emblem_action = move |state: &State<ClientState>, queue: &mut EventQueue<ClientState>| {
+            if !state.get(&client_state().guild()).is_master() {
+                return;
+            }
+
+            match pick_emblem_file().and_then(|path| match path {
+                Some(path) => crate::world::guild_emblem::encode_emblem_file(&path).map(Some),
+                None => Ok(None),
+            }) {
+                Ok(Some(emblem_data)) => queue.queue(InputEvent::ChangeGuildEmblem { emblem_data }),
+                Ok(None) => {}
+                Err(error) => crate::logging::log_warn!("guild emblem upload: {error}"),
+            }
+        };
+
         let save_notice_action = move |state: &State<ClientState>, queue: &mut EventQueue<ClientState>| {
             let subject = state.get(&notice_subject_save_path).trim().to_owned();
             let notice = state.get(&notice_save_path).trim().to_owned();
@@ -269,6 +392,21 @@ impl CustomWindow<ClientState> for GuildWindow {
                 text! {
                     text: Self::master_text(),
                     overflow_behavior: OverflowBehavior::LineBreak,
+                },
+                split! {
+                    gaps: theme().window().gaps(),
+                    children: (
+                        text! {
+                            text: Self::emblem_hint_text(),
+                            overflow_behavior: OverflowBehavior::LineBreak,
+                        },
+                        button! {
+                            text: "Change emblem...",
+                            disabled: Self::emblem_upload_disabled(),
+                            disabled_tooltip: "Only the guild master can change the guild emblem.",
+                            event: change_emblem_action,
+                        },
+                    ),
                 },
                 text! {
                     text: Self::notice_text(),

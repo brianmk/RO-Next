@@ -79,14 +79,11 @@ fn ported_head_anchored(skill_id: SkillId, phase: SkillPhase) -> bool {
 /// (the phase's `wav`). See [`Client::spawn_skill_effect_phase`] for the
 /// duplicated-sound caveat.
 fn descriptor_layers_suppressed(skill_id: SkillId, phase: SkillPhase, ported_enabled: bool) -> bool {
-    // Assumptio's visible body is the `asum.str` descriptor layer. The
-    // ported `EF_ASSUMPTIO2` body opens the same clip through the effect-data
-    // path, but the descriptor STR layer is the known-working renderer in this
-    // client. Keep it while the primary EF_ASSUMPTIO body supplies the pulse.
-    if matches!(skill_id.0, 361 | 691) {
-        return false;
-    }
-
+    // Assumptio used to keep its `asum.str` descriptor layer because the
+    // mapped body was `EF_ASSUMPTIO` (the render-flag body). The skill now
+    // maps to the official `EF_ASSUMPTIO2` clip (`Assumptio2`), so the layer
+    // is suppressed like any other mapped pair; the descriptor row itself is
+    // still read by `ported_head_anchored` to lift the clip over the head.
     ported_enabled && crate::world::port::skill_map::ported_effect_for(skill_id, phase).is_some()
 }
 
@@ -997,6 +994,48 @@ impl Client {
                     self.effect_holder.add_effect(Box::new(sprite_effect));
                 }
             }
+            LayerKind::Projectile => {
+                // Official `ef_arrow_projectile` family: a `.spr`/`.act` sprite
+                // travelling from the caster to the target over `duration_ms`.
+                let Some(stem) = layer.file else {
+                    return;
+                };
+                let Some(start) = source_position.or_else(|| self.entity_position(source_entity_id)) else {
+                    return;
+                };
+                let Some(end) = target_position.or_else(|| target_entity_id.and_then(|entity_id| self.entity_position(entity_id))) else {
+                    return;
+                };
+
+                let files = [stem];
+                let mut params = SpriteEffectParams::from_layer(layer);
+                params.files = &files;
+                params.offset += Vector3::new(0.0, vertical, 0.0);
+                let travel_ms = match layer.duration_ms {
+                    0 => 300.0,
+                    duration => duration as f32,
+                };
+                params.projectile = Some((start, end, travel_ms));
+
+                let Some(effect) = SpriteEffect::spawn(&self.sprite_loader, &self.action_loader, center.clone(), &params) else {
+                    crate::logging::log_debug!(
+                        "skill effect: no projectile sprite '{}' for skill {} ({:?})",
+                        stem,
+                        skill_id.0,
+                        phase
+                    );
+                    return;
+                };
+
+                crate::logging::log_debug!(
+                    "skill effect: spawned projectile '{}' for skill {} ({:?})",
+                    stem,
+                    skill_id.0,
+                    phase
+                );
+
+                self.add_skill_effect(Box::new(effect), owner);
+            }
             LayerKind::Primitive => {
                 let Some(params) = PrimitiveParams::from_layer(layer) else {
                     return;
@@ -1263,6 +1302,7 @@ impl Client {
             duration_ms: 600,
             color: Color::WHITE,
             additive: true,
+            projectile: None,
         };
 
         if let Some(sprite) = SpriteEffect::spawn(&self.sprite_loader, &self.action_loader, center, &sprite_params) {

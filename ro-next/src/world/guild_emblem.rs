@@ -6,12 +6,14 @@
 //! the classic magenta `#FF00FF` transparency marker) and caches the resulting
 //! texture per guild id.
 
-use std::io::Read;
+use std::io::{Cursor, Read, Write};
 use std::sync::Arc;
 
+use flate2::Compression;
 use flate2::read::ZlibDecoder;
+use flate2::write::ZlibEncoder;
 use hashbrown::{HashMap, HashSet};
-use image::{Rgba, RgbaImage};
+use image::{ImageFormat, Rgba, RgbaImage};
 
 use crate::graphics::Texture;
 
@@ -63,6 +65,49 @@ impl GuildEmblemCache {
     }
 }
 
+/// Encodes an emblem image for upload (`CZ_REGISTER_GUILD_EMBLEM_IMG`).
+///
+/// The official protocol sends a **24x24 24-bit BMP**, zlib compressed. The
+/// image is resized to 24x24 if necessary and pixels with alpha below 128 are
+/// written as the classic magenta `#FF00FF` transparency marker.
+pub fn encode_emblem(image: RgbaImage) -> Result<Vec<u8>, String> {
+    let image = if image.dimensions() == (24, 24) {
+        image
+    } else {
+        let resized = image::imageops::resize(&image, 24, 24, image::imageops::FilterType::Lanczos3);
+        resized
+    };
+
+    let mut rgb = image::RgbImage::new(24, 24);
+
+    for (x, y, pixel) in image.enumerate_pixels() {
+        let [red, green, blue, alpha] = pixel.0;
+        let color = match alpha < 128 {
+            true => TRANSPARENT_COLOR,
+            false => [red, green, blue],
+        };
+
+        rgb.put_pixel(x, y, image::Rgb(color));
+    }
+
+    let mut bmp = Vec::new();
+    image::DynamicImage::ImageRgb8(rgb)
+        .write_to(&mut Cursor::new(&mut bmp), ImageFormat::Bmp)
+        .map_err(|error| format!("could not encode the emblem BMP: {error}"))?;
+
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(&bmp).map_err(|error| format!("could not compress the emblem BMP: {error}"))?;
+
+    encoder.finish().map_err(|error| format!("could not compress the emblem BMP: {error}"))
+}
+
+/// Loads an emblem image from disk and encodes it for upload.
+pub fn encode_emblem_file(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    let image = image::open(path).map_err(|error| format!("could not decode {}: {error}", path.display()))?;
+
+    encode_emblem(image.to_rgba8())
+}
+
 /// Decodes a guild emblem image (classic 24x24 BMP, 8-bit palette or 24-bit).
 ///
 /// Some servers/proxies send the BMP zlib-compressed, so that is tried as a
@@ -106,11 +151,37 @@ fn make_transparency_transparent(mut image: RgbaImage) -> RgbaImage {
 mod tests {
     use image::{Rgba, RgbaImage};
 
-    use super::{GuildEmblemCache, decode_emblem, make_transparency_transparent};
+    use super::{GuildEmblemCache, decode_emblem, encode_emblem, make_transparency_transparent};
 
     /// The red "Domination" guild emblem committed server-side
     /// (`sql-files/population_engine/llm_guild_emblem_red.sql`).
     const RED_EMBLEM_BMP: &[u8] = include_bytes!("test_data/guild_emblem_red.bmp");
+
+    #[test]
+    fn encoded_emblem_round_trips_through_the_decoder() {
+        use std::io::Read;
+
+        use flate2::read::ZlibDecoder;
+
+        // A 48x48 source image with a transparent quadrant has to come out as a
+        // 24x24, zlib compressed BMP that the server-side validator accepts.
+        let image = RgbaImage::from_fn(48, 48, |x, y| match x < 24 && y < 24 {
+            true => Rgba([255, 0, 255, 0]),
+            false => Rgba([200, 30, 40, 255]),
+        });
+
+        let data = encode_emblem(image).expect("encode_emblem failed");
+
+        let mut bmp = Vec::new();
+        ZlibDecoder::new(data.as_slice())
+            .read_to_end(&mut bmp)
+            .expect("upload payload must be zlib compressed");
+        assert!(bmp.len() <= 1800, "the server validator buffer is 1800 bytes, got {}", bmp.len());
+
+        let decoded = decode_emblem(&data).expect("the encoded emblem must decode again");
+        assert_eq!(decoded.dimensions(), (24, 24));
+        assert!(decoded.pixels().any(|pixel| pixel[3] == 0), "transparent areas must be magenta");
+    }
 
     #[test]
     fn decodes_red_guild_emblem_bmp() {

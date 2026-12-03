@@ -146,6 +146,42 @@ impl Client {
         }
     }
 
+    /// `InputEvent::ChangeGuildEmblem`.
+    pub(crate) fn handle_input_change_guild_emblem(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
+        let InputEvent::ChangeGuildEmblem { emblem_data } = event else {
+            unreachable!("handle_input_change_guild_emblem called with a different event variant");
+        };
+
+        let request = {
+            let guild = self.client_state.follow(client_state().guild());
+
+            if !guild.is_in_guild() {
+                Err("You are not in a guild.".to_owned())
+            } else if !guild.is_master() {
+                Err("Only the guild master can change the emblem.".to_owned())
+            } else if emblem_data.is_empty() {
+                Err("The emblem image is empty.".to_owned())
+            } else {
+                Ok(guild.guild_id)
+            }
+        };
+
+        match request {
+            Ok(guild_id) => match self.networking_system.change_guild_emblem(guild_id, emblem_data) {
+                Ok(()) => {
+                    self.client_state.follow_mut(client_state().guild()).status_message =
+                        "Emblem uploaded. Waiting for the server.".to_owned();
+                }
+                Err(_) => {
+                    self.client_state.follow_mut(client_state().guild()).status_message = "Not connected to the map server.".to_owned();
+                }
+            },
+            Err(message) => {
+                self.client_state.follow_mut(client_state().guild()).status_message = message;
+            }
+        }
+    }
+
     /// `InputEvent::CreateGuild`.
     pub(crate) fn handle_input_create_guild(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
         let InputEvent::CreateGuild { name } = event else {

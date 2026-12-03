@@ -41,7 +41,7 @@ pub use self::status_aura::StatusAura;
 pub use self::status_visual::{StatusGroundRing, StatusLoopingEffect};
 pub use self::storm_cloud::StormCloud;
 pub use self::teleport_vanish::TeleportVanish;
-pub use self::warp::{WarpPortal, WarpPortalUnit};
+pub use self::warp::WarpPortal;
 pub use self::weather::{Kind as WeatherKind, Weather};
 
 /// Identity of a visual that lives exactly as long as one active status of one
@@ -784,6 +784,7 @@ impl EffectHolder {
     pub fn dropped_effects(&self) -> u64 {
         self.dropped_effects
     }
+
     /// Drain the `MM_QUAKE` requests recorded by the effects this frame.
     pub fn take_shakes(&mut self) -> u32 {
         std::mem::take(&mut self.pending_shakes)

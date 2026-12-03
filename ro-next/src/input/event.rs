@@ -599,6 +599,14 @@ pub enum InputEvent {
     CreateGuild {
         name: String,
     },
+    /// Upload a new guild emblem (`CZ_REGISTER_GUILD_EMBLEM_IMG`, 0x0153).
+    ///
+    /// `emblem_data` is the emblem BMP, already validated/resized to 24x24 and
+    /// zlib compressed by
+    /// [`crate::world::guild_emblem::encode_emblem`].
+    ChangeGuildEmblem {
+        emblem_data: Vec<u8>,
+    },
     /// Accept or decline a guild invitation (`CZ_JOIN_GUILD`, 0x016B).
     ReplyGuildInvite {
         accept: bool,

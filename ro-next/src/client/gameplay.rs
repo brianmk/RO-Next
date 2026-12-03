@@ -491,19 +491,8 @@ impl Client {
                     && !entity.is_fading();
                 entity.set_status_pulse_outline(active);
 
-                let soul_linked = soul_link_entity_ids.contains(&entity.get_entity_id().0)
-                    && !entity.is_dead()
-                    && !entity.is_fading();
-                let assumptio = pulse_entity_ids.contains(&entity.get_entity_id().0)
-                    && !entity.is_dead()
-                    && !entity.is_fading();
-                entity.set_extra_light(match (soul_linked, assumptio) {
-                    (true, _) => Some(Color::rgba(0.42, 0.55, 1.0, 0.95)),
-                    // Assumptio's white pulse is subtle; a faint character fill
-                    // makes the aura visible even when the outline is thin.
-                    (false, true) => Some(Color::rgba(0.85, 0.90, 1.0, 0.12)),
-                    (false, false) => None,
-                });
+                let soul_linked = soul_link_entity_ids.contains(&entity.get_entity_id().0) && !entity.is_dead() && !entity.is_fading();
+                entity.set_extra_light(soul_linked.then_some(Color::rgba(0.42, 0.55, 1.0, 0.95)));
             }
         }
 

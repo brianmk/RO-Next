@@ -11,7 +11,7 @@ use ro_next_interface::components::text_box::TextBoxTheme;
 use ro_next_interface::element::StateElement;
 use ro_next_interface::layout::tooltip::TooltipTheme;
 use ro_next_interface::prelude::{HorizontalAlignment, VerticalAlignment};
-use ro_next_interface::skin::{ButtonSkin, DropDownSkin, ImageSlice, SkinTheme, Slice, StateButtonSkin, WindowSkin};
+use ro_next_interface::skin::{ButtonSkin, DropDownSkin, ImageSlice, SkinTheme, Slice, StateButtonSkin, WindowPanel, WindowSkin};
 use ro_next_interface::window::{StateWindow, WindowTheme};
 use rust_state::RustState;
 use serde::{Deserialize, Serialize};
@@ -880,25 +880,26 @@ impl InterfaceTheme {
         theme.window = WindowTheme {
             title_color: Color::rgb_u8(0, 0, 0),
             hovered_title_color: Color::rgb_u8(0, 0, 128),
-            background_color: Color::rgb_u8(244, 244, 244),
+            background_color: Color::rgb_u8(255, 255, 255),
             highlight_color: Color::rgb_u8(0, 0, 160),
             shadow_color: Color::TRANSPARENT,
             shadow_padding: ShadowPadding::uniform(0.0),
-            gaps: 10.0,
-            // The window frame has a 14 pixel border, the extra four pixels are
-            // used as padding between the frame and the contents.
-            border: 18.0,
+            gaps: 4.0,
+            // The 2019 windows are a one pixel `#ccc` border around a white
+            // panel (see `build_panel`), not the old 14 pixel `sysbox` frame.
+            border: 4.0,
             corner_diameter: CornerDiameter::uniform(0.0),
-            close_button_size: ScreenSize { width: 42.0, height: 20.0 },
+            close_button_size: ScreenSize { width: 11.0, height: 11.0 },
             close_button_corner_diameter: CornerDiameter::uniform(0.0),
             minimum_width: 300.0,
             maximum_width: 600.0,
             minimum_height: 60.0,
             maximum_height: 700.0,
-            title_height: 22.0,
-            title_gap: 2.0,
-            font_size: FontSize(14.0),
-            horizontal_alignment: HorizontalAlignment::Left { offset: 22.0, border: 4.0 },
+            // `basic_interface/titlebar_*.bmp` is 12x17 pixels per piece.
+            title_height: 17.0,
+            title_gap: 0.0,
+            font_size: FontSize(11.0),
+            horizontal_alignment: HorizontalAlignment::Left { offset: 16.0, border: 3.0 },
             vertical_alignment: VerticalAlignment::Center { offset: 1.0 },
             overflow_behavior: OverflowBehavior::Shrink,
             anchor_color: Color::rgb_u8(140, 105, 130),
@@ -1099,7 +1100,9 @@ impl InterfaceTheme {
 
         theme.skin = SkinTheme {
             window: WindowSkin {
-                frame: Some(image(SkinImage::WindowFrame, Slice::uniform(14.0))),
+                // 2019 chrome: white panel with a one pixel border instead of
+                // the old nine tile `sysbox` frame.
+                frame: Some(image(SkinImage::Panel, Slice::uniform(3.0))),
                 title_bar: Some(image(SkinImage::WindowTitleBar, Slice::horizontal(12.0, 12.0))),
                 close_button: Some(image(SkinImage::WindowCloseButton, Slice::NONE)),
                 hovered_close_button: Some(image(SkinImage::WindowCloseButtonHovered, Slice::NONE)),
@@ -1116,6 +1119,38 @@ impl InterfaceTheme {
             text_box: Some(image(SkinImage::TextBox, Slice::uniform(2.0))),
             field: Some(image(SkinImage::TextBox, Slice::uniform(2.0))),
             tooltip: None,
+            // Official per-window panels from `basic_interface/`.
+            panels: vec![
+                // `itemwin_mid` is one 32x32 inventory cell; repeat it over the
+                // grid instead of stretching the slot pattern.
+                (
+                    "inventory".to_owned(),
+                    WindowPanel::new(image(SkinImage::InventoryPanel, Slice::NONE))
+                        .tiled(32.0, 32.0)
+                        // The tab row above the grid and the footer below are
+                        // not part of the official slot background.
+                        // The grid starts right of the 24 px tab strip and
+                        // below no tab row anymore.
+                        .inset([27.0, 4.0, 4.0, 26.0]),
+                ),
+                (
+                    "inventory".to_owned(),
+                    WindowPanel::new(image(SkinImage::TabBar, Slice::horizontal(12.0, 12.0))).in_area([0.0, 0.90, 1.0, 0.10]),
+                ),
+                // `equipwin_bg` is only the paper doll backdrop: the official
+                // equipment window draws it on the left, the stats use the
+                // plain panel on the right.
+                (
+                    "equipment".to_owned(),
+                    WindowPanel::new(image(SkinImage::EquipmentPanel, Slice::NONE))
+                        .in_area([0.0, 0.0, 0.5, 1.0])
+                        .sized(280.0, 130.0),
+                ),
+                (
+                    "character_info".to_owned(),
+                    WindowPanel::new(image(SkinImage::StatusPanel, Slice::NONE)).sized(280.0, 103.0),
+                ),
+            ],
         };
 
         theme

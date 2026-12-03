@@ -55,6 +55,12 @@ impl Entity {
         self.get_common_mut().set_status_tint(tint);
     }
 
+    /// Snapshots the body into a fading afterimage copy (`CBlurPC`, see
+    /// [`crate::world::entity::BodyGhost`]).
+    pub fn add_body_ghost(&mut self, color: Color, alpha: f32, client_tick: ClientTick) {
+        self.get_common_mut().add_body_ghost(color, alpha, client_tick);
+    }
+
     pub fn set_status_pulse_outline(&mut self, active: bool) {
         self.get_common_mut().set_status_pulse_outline(active);
     }
@@ -105,6 +111,11 @@ impl Entity {
     /// kept for a future per-frame flag register.
     pub fn set_render_effect_phase(&mut self, phase: Option<i16>) {
         self.get_common_mut().set_render_effect_phase(phase);
+    }
+
+    /// Records the per-frame `render.flags` word of a ported effect body.
+    pub fn set_render_flags(&mut self, flags: u32) {
+        self.get_common_mut().set_render_flags(flags);
     }
 
     /// Records the `render.tintPhase` write of a ported effect body. Feeds

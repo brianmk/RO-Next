@@ -53,11 +53,15 @@ pub(crate) struct SpriteEffectParams<'a> {
     pub color: Color,
     /// Additive blending.
     pub additive: bool,
+    /// Travel motion of a projectile layer: `(start, end)` world positions and
+    /// the travel time in milliseconds. `None` keeps the sprite at its anchor.
+    pub projectile: Option<(Point3<f32>, Point3<f32>, f32)>,
 }
 
 impl<'a> SpriteEffectParams<'a> {
     /// Builds the sprite parameters of a `Spr` layer.
     pub(crate) fn from_layer(layer: &'a SkillEffectLayer) -> Self {
+        let projectile = None;
         Self {
             files: layer.files,
             offset: layer.offset,
@@ -65,6 +69,7 @@ impl<'a> SpriteEffectParams<'a> {
             duration_ms: layer.duration_ms,
             color: layer.tint,
             additive: layer.additive,
+            projectile,
         }
     }
 }
@@ -140,6 +145,23 @@ pub(crate) struct SpriteEffect {
     /// Total playback duration in milliseconds.
     duration: f32,
     elapsed: f32,
+    /// Travel motion of a projectile layer (start, end, travel duration ms).
+    projectile: Option<ProjectileTravel>,
+}
+
+/// A sprite that flies from `start` to `end` over `duration_ms`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ProjectileTravel {
+    pub start: Point3<f32>,
+    pub end: Point3<f32>,
+    pub duration_ms: f32,
+}
+
+impl ProjectileTravel {
+    fn position_at(&self, elapsed_ms: f32) -> Point3<f32> {
+        let t = (elapsed_ms / self.duration_ms.max(1.0)).clamp(0.0, 1.0);
+        self.start + (self.end - self.start) * t
+    }
 }
 
 impl SpriteEffect {
@@ -205,11 +227,23 @@ impl SpriteEffect {
             frame_count,
             duration,
             elapsed: 0.0,
+            projectile: spec
+                .projectile
+                .map(|(start, end, duration_ms)| ProjectileTravel { start, end, duration_ms }),
         })
     }
 
     fn current_frame(&self) -> usize {
         ((self.elapsed / self.frame_time) as usize).min(self.frame_count.saturating_sub(1))
+    }
+
+    /// Current anchor: the projectile's interpolated position, or the anchor
+    /// entity's.
+    fn current_position(&self) -> Point3<f32> {
+        match self.projectile {
+            Some(travel) => travel.position_at(self.elapsed),
+            None => self.center.to_position(),
+        }
     }
 
     fn blend_factors(&self) -> (BlendFactor, BlendFactor) {
@@ -226,11 +260,12 @@ impl SpriteEffect {
 
 impl EffectBase for SpriteEffect {
     fn culling_position(&self) -> Option<Point3<f32>> {
-        Some(self.center.to_position() + self.offset)
+        Some(self.current_position() + self.offset)
     }
 
     fn update(&mut self, entities: &[crate::world::Entity], delta_time: f32) -> bool {
-        if let EffectCenter::Entity(entity_id, position) = &mut self.center
+        if self.projectile.is_none()
+            && let EffectCenter::Entity(entity_id, position) = &mut self.center
             && let Some(entity) = entities.iter().find(|entity| entity.get_entity_id() == *entity_id)
         {
             *position = entity.get_position();
@@ -238,7 +273,10 @@ impl EffectBase for SpriteEffect {
 
         self.elapsed += (delta_time * 1000.0).max(0.0);
 
-        self.elapsed < self.duration
+        match self.projectile {
+            Some(travel) => self.elapsed < travel.duration_ms,
+            None => self.elapsed < self.duration,
+        }
     }
 
     fn mark_for_deletion(&mut self) {
@@ -248,7 +286,7 @@ impl EffectBase for SpriteEffect {
     fn register_point_lights(&self, _point_light_manager: &mut crate::world::PointLightManager, _camera: &dyn Camera) {}
 
     fn render(&self, renderer: &mut EffectRenderer, camera: &dyn Camera) {
-        let anchor = self.center.to_position() + self.offset;
+        let anchor = self.current_position() + self.offset;
 
         // Pull the anchor slightly towards the camera so the effect is not
         // occluded by the actor it is attached to (see

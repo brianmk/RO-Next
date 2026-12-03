@@ -61,6 +61,11 @@ where
                     state: self.game_settings_path.show_damage_numbers(),
                     event: Toggle(self.game_settings_path.show_damage_numbers()),
                 },
+                state_button! {
+                    text: client_state().localization().qol().day_night_cycle_button_text(),
+                    state: self.game_settings_path.day_night_cycle(),
+                    event: Toggle(self.game_settings_path.day_night_cycle()),
+                },
             ),
         }
     }

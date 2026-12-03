@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::graphics::{
     DEFAULT_BACKGROUND_MAX_FPS, DEFAULT_MAX_FPS, FRAMERATE_PRESETS, FramesPerSecond, Msaa, PresentModeInfo, ScreenSpaceAntiAliasing,
-    ShadowDetail, ShadowMethod, ShadowResolution, Ssaa, TextureSamplerType, WindowResolution,
+    GrassDetail, ShadowDetail, ShadowMethod, ShadowResolution, Ssaa, TerrainDetail, TextureSamplerType, WindowResolution,
 };
 use crate::state::localization::dropdown_keys;
 
@@ -82,6 +82,12 @@ pub struct GraphicsSettings {
     pub shadow_method: ShadowMethod,
     pub shadow_resolution: ShadowResolution,
     pub shadow_detail: ShadowDetail,
+    /// Ground displacement detail (the terrain prototype).
+    #[serde(default)]
+    pub terrain_detail: TerrainDetail,
+    /// Procedural grass density on grassy ground tiles.
+    #[serde(default)]
+    pub grass_detail: GrassDetail,
     pub sdsm: bool,
     pub high_quality_interface: bool,
     /// The resolution of the game window. This is applied while the client is
@@ -113,6 +119,8 @@ impl Default for GraphicsSettings {
             shadow_method: ShadowMethod::SoftPCSS,
             shadow_resolution: ShadowResolution::Normal,
             shadow_detail: ShadowDetail::Medium,
+            terrain_detail: TerrainDetail::Off,
+            grass_detail: GrassDetail::Off,
             sdsm: true,
             high_quality_interface: true,
             window_resolution: default_window_resolution(),
@@ -318,6 +326,8 @@ pub struct GraphicsSettingsCapabilities {
     shadow_method_options: Vec<ShadowMethod>,
     shadow_resolution_options: Vec<ShadowResolution>,
     shadow_detail_options: Vec<ShadowDetail>,
+    terrain_detail_options: Vec<TerrainDetail>,
+    grass_detail_options: Vec<GrassDetail>,
     window_resolution_options: Vec<WindowResolution>,
     vsync_setting_disabled: bool,
 }
@@ -348,6 +358,18 @@ impl Default for GraphicsSettingsCapabilities {
             shadow_method_options: vec![ShadowMethod::Hard, ShadowMethod::SoftPCF, ShadowMethod::SoftPCSS],
             shadow_resolution_options: vec![ShadowResolution::Normal, ShadowResolution::Ultra, ShadowResolution::Insane],
             shadow_detail_options: vec![ShadowDetail::Low, ShadowDetail::Medium, ShadowDetail::High, ShadowDetail::Ultra],
+            terrain_detail_options: vec![
+                TerrainDetail::Off,
+                TerrainDetail::Low,
+                TerrainDetail::High,
+                TerrainDetail::Ultra,
+            ],
+            grass_detail_options: vec![
+                GrassDetail::Off,
+                GrassDetail::Low,
+                GrassDetail::Medium,
+                GrassDetail::High,
+            ],
             window_resolution_options: WindowResolution::OPTIONS.to_vec(),
             vsync_setting_disabled: true,
         }

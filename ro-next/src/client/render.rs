@@ -227,7 +227,9 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
         );
 
         #[cfg_attr(feature = "debug", ro_next_debug::debug_condition(self.render_options.show_map))]
-        self.map.render_ground(self.model_instructions);
+        {
+            self.map.render_ground_lod(self.model_instructions, self.current_camera);
+        }
 
         self.model_batches.push(ModelBatch {
             offset,

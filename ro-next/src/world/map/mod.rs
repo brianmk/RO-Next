@@ -35,7 +35,8 @@ use crate::graphics::{
     DebugAabbInstruction, DebugCircleInstruction, DebugRectangleInstruction, ModelBatch, RenderOptions, ScreenPosition, ScreenSize,
 };
 use crate::graphics::{EntityInstruction, IndicatorInstruction, ModelInstruction, Texture, TextureSet, WaterInstruction, WaterVertex};
-use crate::loaders::GAT_TILE_SIZE;
+use crate::loaders::{GAT_TILE_SIZE, GROUND_TILE_SIZE};
+use crate::loaders::{CHUNK_TILES, GroundChunk, LOD_DISTANCE};
 #[cfg(feature = "debug")]
 use crate::renderer::MarkerRenderer;
 use crate::world::pathing::Traversable;
@@ -113,6 +114,9 @@ pub struct MinimapData {
     pub cells_height: u16,
 }
 
+/// Padding added to the chunk bounds so displaced ground is never culled early.
+const LOD_BOUNDS_PADDING: f32 = 2.0;
+
 pub struct Map {
     width: u16,
     height: u16,
@@ -122,6 +126,8 @@ pub struct Map {
     water_plane: Option<WaterPlane>,
     tiles: Vec<Tile>,
     sub_meshes: Vec<SubMesh>,
+    /// Per-chunk near/far ranges for distance LOD (empty when terrain is off).
+    ground_chunks: Vec<GroundChunk>,
     vertex_buffer: Arc<Buffer<ModelVertex>>,
     index_buffer: Arc<Buffer<u32>>,
     texture_set: Arc<TextureSet>,
@@ -158,6 +164,7 @@ impl Map {
         water_plane: Option<WaterPlane>,
         tiles: Vec<Tile>,
         sub_meshes: Vec<SubMesh>,
+        ground_chunks: Vec<GroundChunk>,
         vertex_buffer: Arc<Buffer<ModelVertex>>,
         index_buffer: Arc<Buffer<u32>>,
         texture_set: Arc<TextureSet>,
@@ -185,6 +192,7 @@ impl Map {
             water_plane,
             tiles,
             sub_meshes,
+            ground_chunks,
             vertex_buffer,
             index_buffer,
             texture_set,
@@ -375,7 +383,25 @@ impl Map {
     }
 
     #[cfg_attr(feature = "debug", ro_next_debug::profile)]
+    /// Ground as the shadow passes see it: always the near detail level, so the
+    /// casters do not depend on the camera that renders the visible frame.
     pub fn render_ground(&self, instructions: &mut Vec<ModelInstruction>) {
+        if !self.ground_chunks.is_empty() {
+            for chunk in &self.ground_chunks {
+                instructions.push(ModelInstruction {
+                    model_matrix: Matrix4::identity(),
+                    index_offset: chunk.near.index_offset,
+                    index_count: chunk.near.index_count,
+                    base_vertex: chunk.near.base_vertex as i32,
+                    texture_index: 0,
+                    distance: f32::MAX,
+                    transparent: false,
+                });
+            }
+
+            return;
+        }
+
         self.sub_meshes.iter().for_each(|mesh| {
             instructions.push(ModelInstruction {
                 model_matrix: Matrix4::identity(),
@@ -387,6 +413,54 @@ impl Map {
                 transparent: mesh.transparent,
             });
         });
+    }
+
+    /// Ground for the visible frame: chunks outside the camera frustum are not
+    /// submitted at all, chunks inside it draw the near level and everything
+    /// beyond [`LOD_DISTANCE`] draws the 2x2 level. The ground used to be a
+    /// single unconditional draw, so both of these are pure savings.
+    pub fn render_ground_lod(&self, instructions: &mut Vec<ModelInstruction>, camera: &dyn Camera) {
+        if self.ground_chunks.is_empty() {
+            self.render_ground(instructions);
+            return;
+        }
+
+        let frustum = Frustum::new(camera.view_projection_matrix(), true);
+        let camera_position = camera.camera_position();
+        let camera_position = Vector3::new(camera_position.x, camera_position.y, camera_position.z);
+        let half = CHUNK_TILES as f32 * GROUND_TILE_SIZE * 0.5;
+
+        // The displacement can push past the level bound, so pad the box.
+        let min_y = self.level_bound.min().y - LOD_BOUNDS_PADDING;
+        let max_y = self.level_bound.max().y + LOD_BOUNDS_PADDING;
+
+        for chunk in &self.ground_chunks {
+            let bounds = AABB::new(
+                Point3::new(chunk.centre.x - half, min_y, chunk.centre.z - half),
+                Point3::new(chunk.centre.x + half, max_y, chunk.centre.z + half),
+            );
+
+            if !frustum.intersects_aabb(&bounds) {
+                continue;
+            }
+
+            let delta = chunk.centre - camera_position;
+            let distance = (delta.x * delta.x + delta.z * delta.z).sqrt();
+            let range = match distance < LOD_DISTANCE {
+                true => &chunk.near,
+                false => &chunk.far,
+            };
+
+            instructions.push(ModelInstruction {
+                model_matrix: Matrix4::identity(),
+                index_offset: range.index_offset,
+                index_count: range.index_count,
+                base_vertex: range.base_vertex as i32,
+                texture_index: 0,
+                distance,
+                transparent: false,
+            });
+        }
     }
 
     #[cfg_attr(feature = "debug", ro_next_debug::profile)]
@@ -448,7 +522,7 @@ impl Map {
                 .total_cmp(&screen_y(left))
                 .then_with(|| view_depth(right).total_cmp(&view_depth(left)))
         });
-        for (index, entity) in order {
+        for (_, entity) in order {
             let start = instructions.len();
             // Include the local player in the picker: support skills must be
             // able to explicitly target self, while an empty-ground click is

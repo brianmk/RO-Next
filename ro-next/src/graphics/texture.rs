@@ -226,23 +226,46 @@ pub struct TextureSet {
 }
 
 impl TextureSet {
-    pub fn new(device: &Device, bindless_support: BindlessSupport, texture_set_size: u32, name: &str, textures: Vec<Arc<Texture>>) -> Self {
+    pub fn new(
+        device: &Device,
+        bindless_support: BindlessSupport,
+        texture_set_size: u32,
+        name: &str,
+        textures: Vec<Arc<Texture>>,
+        normal_textures: Vec<Arc<Texture>>,
+    ) -> Self {
+        // Two texture arrays (albedo + normal) share the per-stage
+        // `max_binding_array_elements` budget, so each gets half of it.
+        let array_elements = (texture_set_size / 2).max(1);
+
         let bind_group = match bindless_support {
             BindlessSupport::Full | BindlessSupport::Limited => {
                 let mut views = Vec::from_iter(textures.iter().map(|texture| texture.get_texture_view()));
+                let mut normal_views = Vec::from_iter(normal_textures.iter().map(|texture| texture.get_texture_view()));
 
                 if bindless_support == BindlessSupport::Limited && !textures.is_empty() {
                     let default_view = textures[0].get_texture_view();
-                    views.resize_with(texture_set_size as usize, || default_view);
+                    views.resize_with(array_elements as usize, || default_view);
+                }
+
+                if bindless_support == BindlessSupport::Limited && !normal_views.is_empty() {
+                    let default_view = normal_views[0];
+                    normal_views.resize_with(array_elements as usize, || default_view);
                 }
 
                 let bind_group = device.create_bind_group(&BindGroupDescriptor {
                     label: Some(name),
-                    layout: Self::bind_group_layout(device, texture_set_size),
-                    entries: &[BindGroupEntry {
-                        binding: 0,
-                        resource: BindingResource::TextureViewArray(&views),
-                    }],
+                    layout: Self::bind_group_layout(device, array_elements),
+                    entries: &[
+                        BindGroupEntry {
+                            binding: 0,
+                            resource: BindingResource::TextureViewArray(&views),
+                        },
+                        BindGroupEntry {
+                            binding: 1,
+                            resource: BindingResource::TextureViewArray(&normal_views),
+                        },
+                    ],
                 });
 
                 Some(bind_group)
@@ -266,16 +289,28 @@ impl TextureSet {
         LAYOUT.get_or_init(|| {
             device.create_bind_group_layout(&BindGroupLayoutDescriptor {
                 label: None,
-                entries: &[BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: ShaderStages::FRAGMENT,
-                    ty: BindingType::Texture {
-                        sample_type: TextureSampleType::Float { filterable: true },
-                        view_dimension: TextureViewDimension::D2,
-                        multisampled: false,
+                entries: &[
+                    BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: ShaderStages::FRAGMENT,
+                        ty: BindingType::Texture {
+                            sample_type: TextureSampleType::Float { filterable: true },
+                            view_dimension: TextureViewDimension::D2,
+                            multisampled: false,
+                        },
+                        count: NonZeroU32::new(texture_set_size),
                     },
-                    count: NonZeroU32::new(texture_set_size),
-                }],
+                    BindGroupLayoutEntry {
+                        binding: 1,
+                        visibility: ShaderStages::FRAGMENT,
+                        ty: BindingType::Texture {
+                            sample_type: TextureSampleType::Float { filterable: true },
+                            view_dimension: TextureViewDimension::D2,
+                            multisampled: false,
+                        },
+                        count: NonZeroU32::new(texture_set_size),
+                    },
+                ],
             })
         })
     }

@@ -33,6 +33,13 @@ pub struct GameSettings {
     /// Use cel/banded lighting instead of smooth Lambert lighting.
     #[serde(default = "default_stylized_lighting")]
     pub stylized_lighting: bool,
+
+    /// Keep the outdoor light at midday instead of running the day/night
+    /// cycle. Indoors is unaffected (indoor maps keep their authored light
+    /// either way). Disable this when comparing screenshots: two runs minutes
+    /// apart otherwise sit at different times of day.
+    #[serde(default = "default_day_night_cycle")]
+    pub day_night_cycle: bool,
 }
 
 fn default_show_cooldown_numbers() -> bool {
@@ -44,6 +51,10 @@ fn default_easy_monster_picking() -> bool {
 }
 
 fn default_show_damage_numbers() -> bool {
+    true
+}
+
+fn default_day_night_cycle() -> bool {
     true
 }
 
@@ -60,6 +71,7 @@ impl Default for GameSettings {
             easy_monster_picking: true,
             show_damage_numbers: true,
             stylized_lighting: false,
+            day_night_cycle: true,
         }
     }
 }

@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""Build the current RO-Next tree and publish it as an immutable patcher release.
+
+The patcher serves releases from ``/home/phantom/ragnarok-web`` on the rAthena
+host. This script is the single entry point for shipping a new build, so the
+payload (Windows exe + Linux binary + archive data), the version recorded in
+``patcher-server.json`` and the live manifest cannot drift apart:
+
+1. refuses to run on a dirty git tree (a release must be a commit),
+2. builds the Linux and Windows clients from that tree,
+3. stages ``RO-Next.exe``, ``ro-next``, ``ro-next.version`` and ``archive/``
+   into the patcher work directory (``rsync --delete``, so removed data files
+   disappear from the payload too),
+4. records the version in ``patcher-server.json`` (``version`` and
+   ``clientVersion``) and publishes an immutable content release,
+5. verifies the live manifest: version, ``RO-Next.exe`` hash and every
+   ``archive/`` hash must match the local build before the script exits 0.
+
+Usage:
+    scripts/publish-ro-next.py --reason "inventory V3 + guild emblem"
+    scripts/publish-ro-next.py --dry-run
+    scripts/publish-ro-next.py --skip-build --reason "payload only"
+
+Exit codes: 0 = published and verified, 1 = check/build/publish/verify failed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import shlex
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+PACKAGE_DIR = REPO_ROOT / "ro-next"
+ARCHIVE_DIR = PACKAGE_DIR / "archive"
+API_BASE = "https://rathena.uspectr.com/patcher-server/api"
+WINDOWS_TARGET = "x86_64-pc-windows-msvc"
+EXE_PAYLOAD_PATH = "RO-Next.exe"
+LINUX_PAYLOAD_PATH = "ro-next"
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def run(command: list[str], *, capture: bool = False) -> str:
+    print("+", " ".join(shlex.quote(part) for part in command), flush=True)
+    result = subprocess.run(command, check=not capture, text=True, capture_output=capture)
+
+    if capture:
+        return result.stdout
+
+    return ""
+
+
+def ssh(remote: str, command: str, *, capture: bool = False) -> str:
+    return run(["ssh", remote, command], capture=capture)
+
+
+def git_is_clean() -> bool:
+    status = run(["git", "-C", str(REPO_ROOT), "status", "--porcelain"], capture=True)
+    return not status.strip()
+
+
+def version_from_cargo() -> str:
+    # The package version lives in `ro-next/Cargo.toml`; it is the value that
+    # must also appear in `patcher-server.json` and in the live manifest.
+    for line in (PACKAGE_DIR / "Cargo.toml").read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("version = "):
+            return stripped.split('"', 2)[1]
+
+    raise SystemExit("error: could not read the package version from ro-next/Cargo.toml")
+
+
+def fetch_manifest() -> dict:
+    # urllib is blocked by the host's Cloudflare rule; the release scripts use
+    # curl -k for the same reason (the API is HTTPS with a host-only cert).
+    output = run(["curl", "-sk", f"{API_BASE}/manifest?client=ro_next"], capture=True)
+    return json.loads(output)
+
+
+def build(version: str) -> tuple[Path, Path]:
+    run(["cargo", "build", "--release", "-p", "ro-next"])
+    run(["cargo", "xwin", "build", "--release", "--target", WINDOWS_TARGET, "-p", "ro-next"])
+
+    exe = REPO_ROOT / "target" / WINDOWS_TARGET / "release" / "ro-next.exe"
+    linux = REPO_ROOT / "target" / "release" / "ro-next"
+
+    for path in (exe, linux):
+        if not path.is_file():
+            raise SystemExit(f"error: expected build artifact missing: {path}")
+
+    print(f"build {version}: {exe} ({sha256(exe)[:12]}), {linux} ({sha256(linux)[:12]})")
+    return exe, linux
+
+
+def stage(remote: str, web_root: str, exe: Path, linux: Path, version: str) -> None:
+    payload = f"{web_root}/patcher-server/ro-next-files"
+
+    ssh(remote, f"install -d {shlex.quote(payload)}")
+
+    for local, name in ((exe, EXE_PAYLOAD_PATH), (linux, LINUX_PAYLOAD_PATH)):
+        run([
+            "rsync",
+            "-a",
+            "-e",
+            "ssh",
+            str(local),
+            f"{remote}:{payload}/{name}",
+        ])
+
+    with tempfile.NamedTemporaryFile("w", delete=False, prefix="ro-next.version.") as handle:
+        handle.write(version)
+        version_file = Path(handle.name)
+
+    try:
+        run(["rsync", "-a", "-e", "ssh", str(version_file), f"{remote}:{payload}/ro-next.version"])
+    finally:
+        version_file.unlink()
+
+    # --delete keeps the payload identical to the repo: files removed from
+    # `ro-next/archive` must disappear from the release as well.
+    run([
+        "rsync",
+        "-a",
+        "--delete",
+        "-e",
+        "ssh",
+        f"{ARCHIVE_DIR}/",
+        f"{remote}:{payload}/archive/",
+    ])
+
+    print(f"staged payload in {remote}:{payload}")
+
+
+def set_config_version(remote: str, web_root: str, version: str) -> None:
+    script = f"""
+import json
+from pathlib import Path
+path = Path({str(web_root + '/patcher-server/config/patcher-server.json')!r})
+config = json.loads(path.read_text())
+client = config["clients"]["ro_next"]
+client["version"] = {version!r}
+client["clientVersion"] = f"RO-Next {version} (Rust/wgpu)"
+path.write_text(json.dumps(config, indent=4) + "\\n")
+print("config version", client["version"])
+"""
+    ssh(remote, "python3 - " + shlex.quote(script))
+
+
+def publish(remote: str, web_root: str, reason: str) -> None:
+    ssh(
+        remote,
+        "cd {} && scripts/publish-content-release.sh --client ro_next --reason {}".format(
+            shlex.quote(web_root), shlex.quote(reason)
+        ),
+    )
+
+
+def verify(exe: Path, linux: Path, version: str, timeout: float) -> None:
+    exe_hash = sha256(exe)
+    linux_hash = sha256(linux)
+    deadline = time.monotonic() + timeout
+    manifest: dict = {}
+
+    while time.monotonic() < deadline:
+        manifest = fetch_manifest()
+
+        files = {entry["path"]: entry.get("hash", "") for entry in manifest.get("files", [])}
+        if (
+            str(manifest.get("version")) == version
+            and files.get(EXE_PAYLOAD_PATH) == f"sha256:{exe_hash}"
+            and files.get(LINUX_PAYLOAD_PATH) == f"sha256:{linux_hash}"
+        ):
+            break
+
+        time.sleep(2)
+    else:
+        raise SystemExit(
+            "error: live manifest did not match the new build "
+            f"(version {manifest.get('version')!r}, exe hash not confirmed)"
+        )
+
+    with tempfile.NamedTemporaryFile("w", delete=False, suffix=".json") as handle:
+        json.dump(manifest, handle)
+        manifest_path = Path(handle.name)
+
+    try:
+        run([
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "patcher-payload-check.py"),
+            "--manifest",
+            str(manifest_path),
+            "--exe",
+            str(exe),
+            "--linux",
+            str(linux),
+            "--expect-version",
+            version,
+        ])
+    finally:
+        manifest_path.unlink()
+
+    print(f"verified release {version}: live manifest matches the local build")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--reason", default="RO-Next build", help="release reason recorded in release.json")
+    parser.add_argument("--remote", default="rathena", help="ssh host serving the patcher")
+    parser.add_argument("--web-root", default="/home/phantom/ragnarok-web", help="patcher web root on the remote host")
+    parser.add_argument("--skip-build", action="store_true", help="reuse the existing build artifacts")
+    parser.add_argument("--allow-dirty", action="store_true", help="allow uncommitted changes (not for releases)")
+    parser.add_argument("--dry-run", action="store_true", help="print the plan without building or publishing")
+    parser.add_argument("--verify-timeout", type=float, default=120.0, help="seconds to wait for the live manifest")
+    arguments = parser.parse_args()
+
+    version = version_from_cargo()
+    print(f"RO-Next release {version} from {REPO_ROOT}")
+
+    if not arguments.allow_dirty and not arguments.dry_run and not git_is_clean():
+        raise SystemExit("error: the working tree is dirty; commit the release content first (or pass --allow-dirty)")
+
+    try:
+        current = fetch_manifest()
+        current_version = str(current.get("version"))
+    except Exception as error:  # noqa: BLE001 - the operator needs the real reason
+        raise SystemExit(f"error: cannot read the live manifest: {error}")
+
+    if current_version != version:
+        print(f"live version {current_version} -> publishing {version}")
+    else:
+        print(f"live version is already {version}; a new release will still be published")
+
+    if arguments.dry_run:
+        print("dry-run: would build, stage, publish and verify")
+        return 0
+
+    if arguments.skip_build:
+        exe = REPO_ROOT / "target" / WINDOWS_TARGET / "release" / "ro-next.exe"
+        linux = REPO_ROOT / "target" / "release" / "ro-next"
+        for path in (exe, linux):
+            if not path.is_file():
+                raise SystemExit(f"error: --skip-build but artifact is missing: {path}")
+        print(f"reusing {exe} ({sha256(exe)[:12]}) and {linux} ({sha256(linux)[:12]})")
+    else:
+        exe, linux = build(version)
+
+    stage(arguments.remote, arguments.web_root, exe, linux, version)
+    publish(arguments.remote, arguments.web_root, arguments.reason)
+    set_config_version(arguments.remote, arguments.web_root, version)
+    verify(exe, linux, version, arguments.verify_timeout)
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

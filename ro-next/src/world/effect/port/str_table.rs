@@ -75,6 +75,26 @@ static ASPERSIO: StrResource = StrResource {
     loop_limit: 0,
 };
 
+static FIRE_HIT: StrResource = StrResource {
+    files: &["firehit1.str", "firehit2.str", "firehit3.str"],
+    loop_limit: 0,
+};
+
+static WIND_HIT: StrResource = StrResource {
+    files: &["windhit1.str", "windhit2.str", "windhit3.str"],
+    loop_limit: 0,
+};
+
+static EARTH_HIT: StrResource = StrResource {
+    files: &["earthhit.str"],
+    loop_limit: 0,
+};
+
+static HOLY_HIT: StrResource = StrResource {
+    files: &["holyhit.str"],
+    loop_limit: 0,
+};
+
 static POTION_BERSERK: StrResource = StrResource {
     files: &["버서크.str"],
     loop_limit: 0,
@@ -456,6 +476,16 @@ pub fn str_resource(effect: EffectId) -> Option<&'static StrResource> {
         // `case EF_GLASSWALL: case EF_GLASSWALL2:
         //  std::sprintf(name, "SafetyWall.str");` - 234-236.
         EffectId::Glasswall => &GLASS_WALL,
+        // `case EF_FIREHIT: case EF_FIREHIT2:
+        //  std::sprintf(name, "FireHit%d.str", max(rand() % 3, 0) + 1);` -
+        // 402-405. The table lists all three; the first existing one is used.
+        EffectId::Firehit => &FIRE_HIT,
+        // `case EF_WINDHIT: std::sprintf(name, "WindHit%d.str", ...)` - 30-32.
+        EffectId::Windhit => &WIND_HIT,
+        // `case EF_EARTHHIT: std::sprintf(name, "EarthHit.str");` - 198-200.
+        EffectId::Earthhit => &EARTH_HIT,
+        // `case EF_HOLYHIT: std::sprintf(name, "HolyHit.str");` - 213-215.
+        EffectId::Holyhit => &HOLY_HIT,
         // `case EF_ASPERSIO: std::sprintf(name, "Aspersio.str");` - 87-88.
         EffectId::Aspersio => &ASPERSIO,
         // `case EF_POTION_BERSERK: case EF_POTION_BERSERK2:
@@ -637,7 +667,8 @@ static METEOR_FILES: [[&str; 1]; 3] = [["Meteor1.str"], ["Meteor2.str"], ["Meteo
 ///
 /// Most effects have one fixed resource; Meteor Storm is the one effect whose
 /// official `Init` picks `Meteor1..3.str` with `rand() % 3`. The port uses the
-/// effect's deterministic seed so the choice is stable for one cast and testable.
+/// effect's deterministic seed so the choice is stable for one cast and
+/// testable.
 pub fn files_for_seed(effect: EffectId, seed: u64) -> Option<&'static [&'static str]> {
     if matches!(effect, EffectId::Meteorstorm) {
         return Some(&METEOR_FILES[seed as usize % METEOR_FILES.len()]);
@@ -1094,4 +1125,3 @@ mod tests {
         assert_eq!(textures_from_layers(&layers, ""), vec![Vec::<String>::new()]);
     }
 }
-

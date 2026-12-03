@@ -177,6 +177,8 @@
         graphics_resolution_label: "Resolution",
         graphics_borderless_fullscreen_label: "Borderless fullscreen",
         graphics_lighting_mode_label: "Lighting mode",
+        graphics_terrain_detail_label: "Terrain detail",
+        graphics_grass_detail_label: "Grass detail",
         graphics_triple_buffering_label: "Triple buffering",
         graphics_vsync_label: "Enable VSYNC",
         graphics_max_fps_label: "Max FPS",

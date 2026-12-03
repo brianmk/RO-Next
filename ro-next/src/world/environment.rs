@@ -61,9 +61,46 @@ pub struct EnvironmentSample {
     pub scene_fog: Option<SceneFog>,
 }
 
+/// Pins the day/night cycle for reproducible captures (the offscreen test
+/// harness and manual A/B screenshots). Without it two runs minutes apart can
+/// be at different times of day, which invalidates any image comparison.
+pub const ENVIRONMENT_FIXED_VARIABLE: &str = "RO_NEXT_ENVIRONMENT_FIXED";
+
+/// `--no-day-night-cycle`: keeps the outdoor light at midday regardless of the
+/// game setting (a launch-time override, e.g. for capture/benchmark runs).
+static CYCLE_DISABLED_BY_CLI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_cycle_disabled_by_cli(disabled: bool) {
+    CYCLE_DISABLED_BY_CLI.store(disabled, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn cycle_disabled_by_cli() -> bool {
+    CYCLE_DISABLED_BY_CLI.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Cycle fraction for the fixed environment, if the variable asks for one.
+///
+/// The cycle is `DAY_SECONDS` of day followed by `NIGHT_SECONDS` of night with a
+/// one-minute twilight at each boundary, so "day" is the middle of the day and
+/// "night" the middle of the night.
+fn fixed_cycle_fraction() -> Option<f32> {
+    let value = std::env::var(ENVIRONMENT_FIXED_VARIABLE).ok()?;
+
+    match value.to_ascii_lowercase().trim() {
+        "day" | "noon" => Some(0.25),
+        "dusk" | "dawn" => Some(0.5),
+        "night" | "midnight" => Some(0.75),
+        _ => None,
+    }
+}
+
 /// Day/night clock and the current local weather.
 pub struct Environment {
     elapsed: f32,
+    /// Fixed cycle fraction that overrides the clock (see [`ENVIRONMENT_FIXED_VARIABLE`]).
+    fixed: Option<f32>,
+    /// `GameSettings::day_night_cycle`; when false the light is pinned to midday.
+    cycle_enabled: bool,
     weather: Weather,
     sun_texture: Option<std::sync::Arc<crate::graphics::Texture>>,
     server_weather: Option<WeatherKind>,
@@ -80,6 +117,8 @@ impl Environment {
     pub fn new(texture_loader: &TextureLoader) -> Self {
         Self {
             elapsed: 0.0,
+            fixed: fixed_cycle_fraction(),
+            cycle_enabled: true,
             weather: Weather::new(),
             sun_texture: texture_loader
                 .get_or_load("effect\\sun_y_01.bmp", crate::loaders::ImageType::Color)
@@ -107,6 +146,22 @@ impl Environment {
             self.elapsed = (self.elapsed + delta_seconds) % CYCLE_SECONDS;
         }
 
+        // A pinned environment keeps captures comparable: same time of day,
+        // no weather, and it also drops the server's night signal so a setting
+        // cannot flip the light in the middle of an A/B run. Disabling the
+        // cycle in the game settings pins midday the same way.
+        let pinned = self.fixed.or(if self.cycle_enabled { None } else { Some(0.25) });
+        if let Some(fraction) = pinned {
+            self.elapsed = fraction * CYCLE_SECONDS;
+            self.server_night = Some(fraction >= 0.5);
+            self.server_night_factor = if fraction >= 0.5 { 1.0 } else { 0.0 };
+            self.random_weather = None;
+            self.server_weather = None;
+            self.weather.set_kind(None, self.elapsed);
+            self.active_map_is_prontera = map_name.is_some_and(is_prontera);
+            return;
+        }
+
         self.active_map_is_prontera = map_name.is_some_and(is_prontera);
 
         if self.active_map_is_prontera && outdoor && !self.server_weather_seen {
@@ -130,6 +185,11 @@ impl Environment {
 
         let current = self.server_weather.or(self.random_weather);
         self.weather.set_kind(current, self.elapsed);
+    }
+
+    /// `GameSettings::day_night_cycle`: false keeps the light at midday.
+    pub fn set_cycle_enabled(&mut self, enabled: bool) {
+        self.cycle_enabled = enabled;
     }
 
     /// rAthena sends `EFST_SKE` (status 160) as the night signal. Only the
@@ -457,5 +517,20 @@ mod tests {
             assert!(current >= previous);
             previous = current;
         }
+    }
+}
+
+#[cfg(test)]
+mod environment_tests {
+    use super::*;
+
+    #[test]
+    fn fixed_environments_land_in_the_right_halves_of_the_cycle() {
+        // Middle of the day and middle of the night, away from the twilight.
+        let day = 0.25 * CYCLE_SECONDS;
+        let night = 0.75 * CYCLE_SECONDS;
+        assert!(day < DUSK_START, "the fixed day must not sit in twilight");
+        assert!(night > DAY_SECONDS + TWILIGHT_SECONDS, "the fixed night must start after dusk ends");
+        assert!(night < CYCLE_SECONDS - TWILIGHT_SECONDS, "the fixed night must end before dawn starts");
     }
 }

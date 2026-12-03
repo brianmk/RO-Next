@@ -394,6 +394,13 @@ pub struct EffectRuntime {
     /// dummy-effect selection (`RagEffect.cpp:17127`), neither of which the
     /// client models; applied-but-record-only.
     pub parent_run_start_tick: Option<u8>,
+    /// One-shot afterimage request of the current frame: `(colour, alpha)`.
+    ///
+    /// `CRagEffect::SpawnPaleBlur` (`RagEffect.cpp:13779-13793`) creates a
+    /// `CBlurPC` copy of the actor every 20 frames. The port records the
+    /// request so the client bridge can snapshot the caster's body into a
+    /// world-space ghost ([`crate::world::Entity::add_body_ghost`]).
+    pub parent_ghost_request: Option<(crate::graphics::Color, f32)>,
     /// `CRagEffect::NotifyGameMode(char value)` - `RagEffect.cpp:8672-8676`:
     /// on frame 0 it sends `MM_SONG_TALK` with `value` to the current mode.
     ///
@@ -486,6 +493,7 @@ impl EffectRuntime {
             parent_tint_phase: None,
             parent_shrink_phase: None,
             parent_run_start_tick: None,
+            parent_ghost_request: None,
             game_mode_notify: None,
             parent_frame_sequence: None,
             parent_frame_sequence_frame: -1,
@@ -820,6 +828,17 @@ impl EffectRuntime {
     ///
     /// Stored verbatim; see [`Self::game_mode_notify`] for why the client does
     /// not dispatch the `MM_SONG_TALK` message yet.
+    /// Requests one body afterimage copy at the current parent position
+    /// (`CBlurPC` in `CRagEffect::SpawnPaleBlur`).
+    pub fn request_body_ghost(&mut self, color: crate::graphics::Color, alpha: f32) {
+        self.parent_ghost_request = Some((color, alpha));
+    }
+
+    /// Takes (and clears) the frame's afterimage request.
+    pub fn take_body_ghost(&mut self) -> Option<(crate::graphics::Color, f32)> {
+        self.parent_ghost_request.take()
+    }
+
     pub fn notify_game_mode(&mut self, value: i8) {
         self.game_mode_notify = Some(value);
     }

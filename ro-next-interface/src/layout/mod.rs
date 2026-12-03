@@ -105,10 +105,15 @@ struct ImageInstruction<App: Application> {
     smooth: bool,
 }
 
-struct TextInstruction<'a, App: Application> {
+/// A text draw command. The text is **owned** on purpose: elements used to hand
+/// the layout borrowed strings, and a reference into a replaced selector value
+/// or a dropped temporary turned into a use-after-free in the text renderer
+/// (`FontCoverage::sanitize` reading freed memory). Copying the string removes
+/// that whole class of crash for a negligible per-frame allocation.
+struct TextInstruction<App: Application> {
     clip_id: ClipId,
     area: Area,
-    text: &'a str,
+    text: String,
     font_size: App::FontSize,
     color: App::Color,
     highlight_color: App::Color,
@@ -120,7 +125,7 @@ struct TextInstruction<'a, App: Application> {
 struct LayoutLayer<'a, App: Application> {
     rectangle_instructions: Vec<RectangleInstruction<App>>,
     image_instructions: Vec<ImageInstruction<App>>,
-    text_instructions: Vec<TextInstruction<'a, App>>,
+    text_instructions: Vec<TextInstruction<App>>,
     icon_instructions: Vec<IconInstruction<App>>,
     custom_instructions: Vec<<App::Renderer as RenderLayer<App>>::CustomInstruction<'a>>,
     click_handlers: Vec<(MouseButton, &'a dyn ClickHandler<App>)>,
@@ -475,7 +480,7 @@ impl<'a, App: Application> WindowLayout<'a, App> {
     pub fn add_text(
         &mut self,
         area: Area,
-        text: &'a str,
+        text: &str,
         font_size: App::FontSize,
         color: App::Color,
         highlight_color: App::Color,
@@ -492,7 +497,7 @@ impl<'a, App: Application> WindowLayout<'a, App> {
         self.layers[self.current_layer].text_instructions.push(TextInstruction {
             clip_id,
             area,
-            text,
+            text: text.to_owned(),
             font_size,
             color,
             highlight_color,
@@ -532,6 +537,30 @@ impl<'a, App: Application> WindowLayout<'a, App> {
             slices,
             smooth,
         });
+    }
+
+    /// Draws `image` repeated at its native `tile_width` x `tile_height` size
+    /// from the top left of `area`, instead of stretching it.
+    pub fn add_tiled_image(&mut self, area: Area, image: App::Image, color: App::Color, tile_width: f32, tile_height: f32, smooth: bool) {
+        if !(tile_width > 0.0) || !(tile_height > 0.0) || !(area.width > 0.0) || !(area.height > 0.0) {
+            return;
+        }
+
+        let columns = (area.width / tile_width).ceil() as i32;
+        let rows = (area.height / tile_height).ceil() as i32;
+
+        for row in 0..rows {
+            for column in 0..columns {
+                let tile = Area {
+                    left: area.left + column as f32 * tile_width,
+                    top: area.top + row as f32 * tile_height,
+                    width: tile_width,
+                    height: tile_height,
+                };
+
+                self.add_image(tile, image, color, Slice::NONE, smooth);
+            }
+        }
     }
 
     pub fn add_custom_instruction(&mut self, instruction: <App::Renderer as RenderLayer<App>>::CustomInstruction<'a>) {
@@ -682,7 +711,7 @@ impl<'a, App: Application> WindowLayout<'a, App> {
                      horizontal_alignment,
                      vertical_alignment,
                      overflow_behavior,
-                 }: TextInstruction<'_, App>| {
+                 }: TextInstruction<App>| {
                     #[cfg(feature = "debug")]
                     ro_next_debug::profile_block!("text instruction");
 
@@ -695,7 +724,7 @@ impl<'a, App: Application> WindowLayout<'a, App> {
                     };
 
                     let (text_size, font_size) =
-                        text_layouter.get_text_dimensions(text, color, highlight_color, font_size, available_width, overflow_behavior);
+                        text_layouter.get_text_dimensions(&text, color, highlight_color, font_size, available_width, overflow_behavior);
 
                     let top_offset = match vertical_alignment {
                         VerticalAlignment::Top { offset } => offset,
@@ -722,7 +751,7 @@ impl<'a, App: Application> WindowLayout<'a, App> {
                     };
 
                     renderer.render_text(
-                        text,
+                        &text,
                         App::Position::new(area.left + left_offset, area.top + top_offset),
                         available_width,
                         clip,

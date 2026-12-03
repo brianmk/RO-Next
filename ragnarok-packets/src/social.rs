@@ -30,6 +30,22 @@ pub struct GuildEmblemImagePacket {
     pub emblem_data: Vec<u8>,
 }
 
+/// Uploads a new guild emblem (CZ_REGISTER_GUILD_EMBLEM_IMG, `0x0153`).
+///
+/// The payload is the guild id followed by the emblem **BMP** file, zlib
+/// compressed; the map server inflates it, validates the BMP header and the
+/// transparency limit, stores it and broadcasts the new image to the guild
+/// members (`ZC_GUILD_EMBLEM_IMG`, `0x0152`).
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0153)]
+#[variable_length]
+pub struct GuildEmblemChangePacket {
+    pub guild_id: u32,
+    #[length_remaining]
+    pub emblem_data: Vec<u8>,
+}
+
 /// Whisper a message to another character (CZ_WHISPER).
 #[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
 #[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
@@ -1305,6 +1321,21 @@ mod guild_packet_tests {
             position_id: 2,
             last_login: 1_700_000_000,
         }
+    }
+
+    #[test]
+    fn guild_emblem_change_packet_writes_guild_id_and_payload() {
+        // rAthena `CZ_REGISTER_GUILD_EMBLEM_IMG` (clif.cpp, packet 0x0153):
+        // <len>.W <guild id>.L <zlib compressed BMP>.?B
+        let packet = GuildEmblemChangePacket::new(7, vec![0x42, 0x4d, 0x00]);
+        let mut writer = ByteWriter::new();
+        packet.packet_to_bytes(&mut writer).unwrap();
+        let bytes = writer.as_slice();
+
+        assert_eq!(u16::from_le_bytes([bytes[0], bytes[1]]), 0x0153);
+        assert_eq!(u16::from_le_bytes([bytes[2], bytes[3]]) as usize, bytes.len());
+        assert_eq!(u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]), 7);
+        assert_eq!(&bytes[8..], &[0x42, 0x4d, 0x00]);
     }
 
     #[test]

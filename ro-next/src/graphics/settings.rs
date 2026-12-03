@@ -696,3 +696,136 @@ impl RenderOptions {
             || self.show_sdsm_partitions
     }
 }
+
+/// How finely the ground is subdivided and displaced.
+///
+/// The terrain prototype subdivides every ground tile at map load and offsets
+/// the vertices with the height maps of `tools/terrain_maps.py`. `Off` keeps
+/// the original two triangles per surface.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
+pub enum TerrainDetail {
+    #[default]
+    Off,
+    Low,
+    High,
+    Ultra,
+}
+
+impl DropDownItem<TerrainDetail> for TerrainDetail {
+    fn text(&self) -> &str {
+        match self {
+            TerrainDetail::Off => "Off",
+            TerrainDetail::Low => "Low",
+            TerrainDetail::High => "High",
+            TerrainDetail::Ultra => "Ultra",
+        }
+    }
+
+    fn text_key(&self) -> Option<&'static str> {
+        None
+    }
+
+    fn value(&self) -> TerrainDetail {
+        *self
+    }
+}
+
+impl Display for TerrainDetail {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TerrainDetail::Off => "Off".fmt(f),
+            TerrainDetail::Low => "Low".fmt(f),
+            TerrainDetail::High => "High".fmt(f),
+            TerrainDetail::Ultra => "Ultra".fmt(f),
+        }
+    }
+}
+
+impl From<u32> for TerrainDetail {
+    fn from(value: u32) -> Self {
+        match value {
+            2 => TerrainDetail::Low,
+            4 => TerrainDetail::High,
+            8 => TerrainDetail::Ultra,
+            _ => TerrainDetail::Off,
+        }
+    }
+}
+
+impl TerrainDetail {
+    /// Grid resolution per ground tile (0 = untouched).
+    pub fn subdivision(self) -> u32 {
+        match self {
+            TerrainDetail::Off => 0,
+            TerrainDetail::Low => 2,
+            TerrainDetail::High => 4,
+            TerrainDetail::Ultra => 8,
+        }
+    }
+}
+
+/// Density of the procedural grass blades on grassy ground tiles.
+///
+/// `Off` leaves the maps untouched. The blade count is per ground tile, which is
+/// ten world units square.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
+pub enum GrassDetail {
+    #[default]
+    Off,
+    Low,
+    Medium,
+    High,
+}
+
+impl DropDownItem<GrassDetail> for GrassDetail {
+    fn text(&self) -> &str {
+        match self {
+            GrassDetail::Off => "Off",
+            GrassDetail::Low => "Low",
+            GrassDetail::Medium => "Medium",
+            GrassDetail::High => "High",
+        }
+    }
+
+    fn text_key(&self) -> Option<&'static str> {
+        None
+    }
+
+    fn value(&self) -> GrassDetail {
+        *self
+    }
+}
+
+impl Display for GrassDetail {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            GrassDetail::Off => "Off".fmt(f),
+            GrassDetail::Low => "Low".fmt(f),
+            GrassDetail::Medium => "Medium".fmt(f),
+            GrassDetail::High => "High".fmt(f),
+        }
+    }
+}
+
+impl From<u32> for GrassDetail {
+    fn from(value: u32) -> Self {
+        match value {
+            2 => GrassDetail::Low,
+            4 => GrassDetail::Medium,
+            8 => GrassDetail::High,
+            _ => GrassDetail::Off,
+        }
+    }
+}
+
+impl GrassDetail {
+    /// Blades per ground tile (0 = no grass).
+    pub fn blades_per_tile(self) -> u32 {
+        match self {
+            GrassDetail::Off => 0,
+            GrassDetail::Low => 2,
+            GrassDetail::Medium => 4,
+            GrassDetail::High => 8,
+        }
+    }
+}

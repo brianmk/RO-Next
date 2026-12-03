@@ -102,6 +102,67 @@ impl<App: Application> ImageSlice<App> {
     }
 }
 
+/// Background panel of one window (official per-window art such as
+/// `itemwin_mid` or `equipwin_bg`).
+#[derive(RustState)]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
+#[cfg_attr(
+    feature = "serde",
+    serde(bound(
+        serialize = "ImageSlice<App>: serde::Serialize",
+        deserialize = "ImageSlice<App>: serde::Deserialize<'de>"
+    ))
+)]
+pub struct WindowPanel<App>
+where
+    App: Application,
+{
+    /// The image itself.
+    pub image: ImageSlice<App>,
+    /// Repeat the image at this native size instead of stretching it.
+    pub tile: Option<(f32, f32)>,
+    /// Sub-rectangle of the window content area as `(left, top, width,
+    /// height)` fractions in `0..=1`. `None` fills the whole content area.
+    pub area: Option<[f32; 4]>,
+    /// Inset of the panel inside the content area in interface units
+    /// `(left, top, right, bottom)`.
+    pub inset: Option<[f32; 4]>,
+    /// Draw the image at its native pixel size instead of filling the area.
+    pub size: Option<(f32, f32)>,
+}
+
+impl<App: Application> WindowPanel<App> {
+    pub fn new(image: ImageSlice<App>) -> Self {
+        Self {
+            image,
+            tile: None,
+            area: None,
+            inset: None,
+            size: None,
+        }
+    }
+
+    pub fn tiled(mut self, width: f32, height: f32) -> Self {
+        self.tile = Some((width, height));
+        self
+    }
+
+    pub fn in_area(mut self, area: [f32; 4]) -> Self {
+        self.area = Some(area);
+        self
+    }
+
+    pub fn inset(mut self, inset: [f32; 4]) -> Self {
+        self.inset = Some(inset);
+        self
+    }
+
+    pub fn sized(mut self, width: f32, height: f32) -> Self {
+        self.size = Some((width, height));
+        self
+    }
+}
+
 /// Skin of a window.
 #[derive(RustState)]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
@@ -258,6 +319,12 @@ where
     pub text_box: Option<ImageSlice<App>>,
     pub field: Option<ImageSlice<App>>,
     pub tooltip: Option<ImageSlice<App>>,
+    /// Per-window content backgrounds, keyed by
+    /// [`Application::window_class_key`]. These are the official per-window
+    /// panels (`itemwin_mid`, `equipwin_bg`, ...) drawn behind the window
+    /// contents.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub panels: Vec<(String, WindowPanel<App>)>,
 }
 
 impl<App: Application> Default for SkinTheme<App> {
@@ -270,6 +337,7 @@ impl<App: Application> Default for SkinTheme<App> {
             text_box: None,
             field: None,
             tooltip: None,
+            panels: Vec::new(),
         }
     }
 }

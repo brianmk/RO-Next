@@ -148,6 +148,14 @@ pub trait Application: Sized + 'static {
     /// class is currently open, and closing windows with a given class.
     type WindowClass: PartialEq + Copy;
 
+    /// Stable key of a window class, used to look up per-window theme data
+    /// such as the official interface panel backgrounds
+    /// ([`crate::skin::SkinTheme::panels`]). Windows without a key keep the
+    /// generic window background.
+    fn window_class_key(_window_class: Option<Self::WindowClass>) -> Option<&'static str> {
+        None
+    }
+
     /// Custom application event.
     ///
     /// When processing interface events (see

@@ -62,6 +62,11 @@ impl Client {
             let input_system = InputSystem::new(picker_value.clone());
             let mut graphics_settings = GraphicsSettings::new();
 
+            // The initial/default map is loaded before the first frame, so the
+            // terrain setting has to reach the loader here already.
+            crate::loaders::set_terrain_detail(graphics_settings.terrain_detail.subdivision());
+            crate::loaders::set_grass_detail(graphics_settings.grass_detail.blades_per_tile());
+
             if graphics_settings.apply_environment_overrides() {
                 println!(
                     "[framerate] environment overrides applied: max_fps={} background_max_fps={}",
@@ -230,6 +235,12 @@ impl Client {
             std::fs::create_dir_all(MENU_THEMES_PATH).unwrap();
             std::fs::create_dir_all(IN_GAME_THEMES_PATH).unwrap();
             std::fs::create_dir_all(WORLD_THEMES_PATH).unwrap();
+
+            crate::logging::log_info!(
+                "graphics: bindless support {:?}, max texture array elements {}",
+                capabilities.bindless_support(),
+                capabilities.get_max_texture_binding_array_count()
+            );
 
             let model_loader = Arc::new(ModelLoader::new(game_file_loader.clone(), capabilities.bindless_support()));
             let texture_loader = Arc::new(TextureLoader::new(
