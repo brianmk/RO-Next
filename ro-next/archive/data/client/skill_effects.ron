@@ -534,15 +534,15 @@
             skill: 70,
             phase: Ground,
             layers: [
-                (kind: Cylinder, anchor: Ground, attached_entity: true, file: "effect\\magic_green.tga", duration_ms: 30000, height: 4.0, bottom_radius: 1.4, top_radius: 1.4, alpha: 0.3, tint: (0.5, 0.9, 0.5), blend: Additive),
-                (kind: Cylinder, anchor: Ground, attached_entity: true, file: "effect\\magic_green.tga", duration_ms: 2000, height: 4.0, bottom_radius: 1.4, top_radius: 1.4, grow: Height, alpha: 0.1, tint: (0.5, 0.9, 0.5), blend: Additive),
+                (kind: Cylinder, anchor: Ground, attached_entity: true, file: "effect\\magic_green.tga", offset: (0.0, 2.0, 0.0), duration_ms: 30000, height: 4.0, bottom_radius: 1.4, top_radius: 1.4, alpha: 0.3, tint: (0.5, 0.9, 0.5), blend: Additive),
+                (kind: Cylinder, anchor: Ground, attached_entity: true, file: "effect\\magic_green.tga", offset: (0.0, 2.0, 0.0), duration_ms: 2000, height: 4.0, bottom_radius: 1.4, top_radius: 1.4, grow: Height, alpha: 0.1, tint: (0.5, 0.9, 0.5), blend: Additive),
             ],
         ),
         (
             skill: 70,
             phase: Success,
             layers: [
-                (kind: Str, anchor: Auto, attached_entity: true, file: "sanctuary.str", wav: "effect\\priest_sanctuary.wav"),
+                (kind: Str, anchor: Auto, attached_entity: true, file: "sanctuary.str", offset: (0.0, 2.0, 0.0), wav: "effect\\priest_sanctuary.wav"),
             ],
         ),
         (
@@ -817,7 +817,7 @@
             phase: Success,
             action: Attack,
             layers: [
-                (kind: Str, anchor: Auto, attached_entity: false, file: "crashearth.str", wav: "effect\\black_hammerfall.wav"),
+                (kind: Str, anchor: Auto, attached_entity: false, file: "crashearth.str", offset: (0.0, 2.0, 0.0), wav: "effect\\black_hammerfall.wav"),
             ],
         ),
         (

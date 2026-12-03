@@ -12,6 +12,22 @@
 (
     provenance: "hand-written replacements for official-table rows superseded by decompiled client code (rodecomp)",
     effects: [
+
+        // PR_SANCTUARY (70) and BS_HAMMERFALL (110): both effects sit on the
+        // ground plane of the target cell, but the port's world position is
+        // the averaged tile height. On the game's visible mesh the `.str` and
+        // the green ring were half buried, so lift the whole effect by two
+        // world units (small, visible only as the ground plane correction).
+        (skill: 70, phase: Ground, layers: [
+            (kind: Cylinder, anchor: Ground, attached_entity: true, file: "effect\\magic_green.tga", offset: (0.0, 2.0, 0.0), duration_ms: 30000, height: 4.0, bottom_radius: 1.4, top_radius: 1.4, alpha: 0.3, tint: (0.5, 0.9, 0.5), blend: Additive),
+            (kind: Cylinder, anchor: Ground, attached_entity: true, file: "effect\\magic_green.tga", offset: (0.0, 2.0, 0.0), duration_ms: 2000, height: 4.0, bottom_radius: 1.4, top_radius: 1.4, grow: Height, alpha: 0.1, tint: (0.5, 0.9, 0.5), blend: Additive),
+        ]),
+        (skill: 70, phase: Success, layers: [
+            (kind: Str, anchor: Auto, attached_entity: true, file: "sanctuary.str", wav: "effect\\priest_sanctuary.wav", offset: (0.0, 2.0, 0.0)),
+        ]),
+        (skill: 110, phase: Success, action: Attack, layers: [
+            (kind: Str, anchor: Auto, attached_entity: false, file: "crashearth.str", wav: "effect\\black_hammerfall.wav", offset: (0.0, 2.0, 0.0)),
+        ]),
         // AL_RUWACH (24). The 2019 effect table only carries `hitEffectId 1`
         // for it (lens1/lens2 + `ef_hit2.wav`), which the current client never
         // draws: the skill-use switch has `case AL_RUWACH: break;`
