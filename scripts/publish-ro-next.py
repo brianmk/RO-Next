@@ -8,9 +8,10 @@ payload (Windows exe + Linux binary + archive data), the version recorded in
 
 1. refuses to run on a dirty git tree (a release must be a commit),
 2. builds the Linux and Windows clients from that tree,
-3. stages ``RO-Next.exe``, ``ro-next``, ``ro-next.version`` and ``archive/``
-   into the patcher work directory (``rsync --delete``, so removed data files
-   disappear from the payload too),
+3. stages ``RO-Next.exe``, ``ro-next``, ``ro-next.version``, ``archive/`` and
+   the ``defaults/`` seed files (including the window layout) into the patcher
+   work directory (``rsync --delete``, so removed data files disappear from the
+   payload too),
 4. records the version in ``patcher-server.json`` (``version`` and
    ``clientVersion``) and publishes an immutable content release,
 5. verifies the live manifest: version, ``RO-Next.exe`` hash and every
@@ -40,6 +41,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_DIR = REPO_ROOT / "ro-next"
 ARCHIVE_DIR = PACKAGE_DIR / "archive"
+DEFAULTS_DIR = REPO_ROOT / "defaults"
 API_BASE = "https://rathena.uspectr.com/patcher-server/api"
 WINDOWS_TARGET = "x86_64-pc-windows-msvc"
 EXE_PAYLOAD_PATH = "RO-Next.exe"
@@ -162,6 +164,22 @@ def stage(remote: str, web_root: str, exe: Path, linux: Path, version: str, hd_d
         f"{ARCHIVE_DIR}/",
         f"{remote}:{payload}/archive/",
     ])
+
+    # Seed defaults are shipped with every release: the patcher copies
+    # `defaults/window_cache.ron` into a fresh `client/window_cache.ron` on
+    # first install, and the same files are the authoritative defaults for
+    # existing players when a layout is missing. `--delete` keeps the payload
+    # from serving a stale default window layout.
+    run([
+        "rsync",
+        "-a",
+        "--delete",
+        "-e",
+        "ssh",
+        f"{DEFAULTS_DIR}/",
+        f"{remote}:{payload}/defaults/",
+    ])
+    print(f"staged defaults from {DEFAULTS_DIR} ({sum(1 for _ in DEFAULTS_DIR.rglob('*') if _.is_file())} files)")
 
     if hd_dir is not None:
         run([

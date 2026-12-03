@@ -14,7 +14,7 @@ It compares the *sources of truth in this repo* against the published manifest:
 
     ro-next/archive/**                      -> archive/**
     ro-next/client/game_archives.ron         -> client/game_archives.ron
-    ro-next/client/interface_settings.ron    -> defaults/interface_settings.ron
+    defaults/**                              -> defaults/**
     <windows exe>                            -> RO-Next.exe
 
 Usage:
@@ -49,10 +49,9 @@ DEFAULT_API = "https://rathena.uspectr.com/patcher-server/api"
 
 #: Payload files that are *deployment-specific*: the released
 #: `client/game_archives.ron` points at `../game/*.grf` (the patcher install
-#: layout, GRFs live next to the client directory) and the seed settings file is
-#: the release default, not the developer's local one. Only their presence is
-#: required; their hashes are expected to differ from the repo copies.
-PRESENCE_ONLY = ("client/game_archives.ron", "defaults/interface_settings.ron")
+#: layout, GRFs live next to the client directory). Only its presence is
+#: required; its hash is expected to differ from the repo copy.
+PRESENCE_ONLY = ("client/game_archives.ron",)
 
 #: payload path of the Windows client (the release is built for Windows)
 EXE_PAYLOAD_PATH = "RO-Next.exe"
@@ -112,6 +111,17 @@ def expected_files(repo_root: Path) -> dict[str, Path]:
     for path in sorted(archive.rglob("*")):
         if path.is_file():
             files["archive/" + path.relative_to(archive).as_posix()] = path
+
+    # Release seed defaults: the patcher copies these into a fresh client
+    # (including `client/window_cache.ron`), so the payload must ship them with
+    # the exact bytes committed in this tree.
+    defaults = repo_root / "defaults"
+    if not defaults.is_dir():
+        print(f"error: defaults directory not found: {defaults}", file=sys.stderr)
+        raise SystemExit(2)
+    for path in sorted(defaults.rglob("*")):
+        if path.is_file():
+            files["defaults/" + path.relative_to(defaults).as_posix()] = path
 
     return files
 
