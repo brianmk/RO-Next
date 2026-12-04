@@ -3385,7 +3385,7 @@ dependencies = [
 
 [[package]]
 name = "ro-next"
-version = "0.2.91"
+version = "0.2.92"
 dependencies = [
  "arrayvec",
  "blake3",
