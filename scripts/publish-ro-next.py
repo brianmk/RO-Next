@@ -8,10 +8,10 @@ payload (Windows exe + Linux binary + archive data), the version recorded in
 
 1. refuses to run on a dirty git tree (a release must be a commit),
 2. builds the Linux and Windows clients from that tree,
-3. stages ``RO-Next.exe``, ``ro-next``, ``ro-next.version``, ``archive/`` and
-   the ``defaults/`` seed files (including the window layout) into the patcher
-   work directory (``rsync --delete``, so removed data files disappear from the
-   payload too),
+3. stages ``RO-Next.exe``, ``ro-next``, ``ro-next.version``, ``archive/``, the
+   ``defaults/`` seed files and the first-run ``lua_files.7z`` seed into the
+   patcher work directory (``rsync --delete``, so removed data files disappear
+   from the payload too),
 4. records the version in ``patcher-server.json`` (``version`` and
    ``clientVersion``) and publishes an immutable content release,
 5. verifies the live manifest: version, ``RO-Next.exe`` hash and every
@@ -42,6 +42,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_DIR = REPO_ROOT / "ro-next"
 ARCHIVE_DIR = PACKAGE_DIR / "archive"
 DEFAULTS_DIR = REPO_ROOT / "defaults"
+LUA_ARCHIVE_PATH = PACKAGE_DIR / "lua_files.7z"
 API_BASE = "https://rathena.uspectr.com/patcher-server/api"
 WINDOWS_TARGET = "x86_64-pc-windows-msvc"
 EXE_PAYLOAD_PATH = "RO-Next.exe"
@@ -180,6 +181,20 @@ def stage(remote: str, web_root: str, exe: Path, linux: Path, version: str, hd_d
         f"{remote}:{payload}/defaults/",
     ])
     print(f"staged defaults from {DEFAULTS_DIR} ({sum(1 for _ in DEFAULTS_DIR.rglob('*') if _.is_file())} files)")
+
+    # The converted Lua archive is a first-run seed, not a patched file: the
+    # patcher copies it into a fresh client when the file is missing, and the
+    # client regenerates it from the GRFs if it is ever deleted or invalid.
+    # Shipping it avoids a first launch that cannot create the archive (for
+    # example a read-only Windows install directory).
+    if not LUA_ARCHIVE_PATH.is_file():
+        raise SystemExit(f"error: expected Lua seed archive missing: {LUA_ARCHIVE_PATH}")
+    # Ship it below `defaults/` (a managed path), never as `lua_files.7z` itself:
+    # the client-generated `lua_files.7z` in the client root is excluded and
+    # protected, and the patcher seeds the root copy from this default only when
+    # it is missing.
+    run(["rsync", "-a", "-e", "ssh", str(LUA_ARCHIVE_PATH), f"{remote}:{payload}/defaults/lua_files.7z"])
+    print(f"staged Lua seed archive {LUA_ARCHIVE_PATH} ({LUA_ARCHIVE_PATH.stat().st_size} bytes)")
 
     if hd_dir is not None:
         run([

@@ -14,6 +14,7 @@ It compares the *sources of truth in this repo* against the published manifest:
 
     ro-next/archive/**                      -> archive/**
     ro-next/client/game_archives.ron         -> client/game_archives.ron
+    ro-next/lua_files.7z                     -> defaults/lua_files.7z
     defaults/**                              -> defaults/**
     <windows exe>                            -> RO-Next.exe
 
@@ -122,6 +123,14 @@ def expected_files(repo_root: Path) -> dict[str, Path]:
     for path in sorted(defaults.rglob("*")):
         if path.is_file():
             files["defaults/" + path.relative_to(defaults).as_posix()] = path
+
+    # First-run Lua seed (generated from the game archives; the patcher only
+    # copies it into a fresh client when `lua_files.7z` is missing).
+    lua_seed = repo_root / "ro-next" / "lua_files.7z"
+    if not lua_seed.is_file():
+        print(f"error: Lua seed archive not found: {lua_seed}", file=sys.stderr)
+        raise SystemExit(2)
+    files["defaults/lua_files.7z"] = lua_seed
 
     return files
 
