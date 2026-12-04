@@ -1296,13 +1296,13 @@ mod tests {
         let (corners, uvs) = quad_corners(glyph, screen);
         let center = Vector2::new(glyph.position[0] - screen[0] - 0.5, glyph.position[1] - screen[1] - 0.5);
 
-        // 40x20 half extents -> an 80x40 quad (the official `widthSize`/
+        // 60x30 half extents -> a 120x60 quad (the official `widthSize`/
         // `heightSize` are half sizes; `agi_up.bmp` is 64x32, same 2:1).
         assert_eq!(corners, [
-            EFFECT_ORIGIN + center + Vector2::new(-40.0, 20.0),
-            EFFECT_ORIGIN + center + Vector2::new(-40.0, -20.0),
-            EFFECT_ORIGIN + center + Vector2::new(40.0, 20.0),
-            EFFECT_ORIGIN + center + Vector2::new(40.0, -20.0),
+            EFFECT_ORIGIN + center + Vector2::new(-60.0, 30.0),
+            EFFECT_ORIGIN + center + Vector2::new(-60.0, -30.0),
+            EFFECT_ORIGIN + center + Vector2::new(60.0, 30.0),
+            EFFECT_ORIGIN + center + Vector2::new(60.0, -30.0),
         ]);
         assert_eq!(uvs, [
             Vector2::new(1.0, 0.0),
