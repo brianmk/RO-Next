@@ -528,6 +528,13 @@ pub enum NetworkEvent {
         online: bool,
         name: String,
     },
+    /// Result of a character-name lookup (`ZC_CHECKNAME`).
+    CheckedName {
+        character_id: u32,
+        class_id: u16,
+        base_level: u16,
+        name: String,
+    },
     /// Legacy `ZC_SKILL_UPDATE`: a learned skill changed level.
     SkillLevelChanged {
         skill_id: ragnarok_packets::SkillId,

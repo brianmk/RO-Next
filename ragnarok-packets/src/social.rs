@@ -1954,3 +1954,27 @@ pub struct GuildSkillInfoPacket {
     #[repeating_remaining]
     pub skills: Vec<GuildSkillEntry>,
 }
+
+/// Ask the map server to validate/look up a character name
+/// (`CZ_CHECKNAME1`, 0x0A13 at PACKETVER 20190605).
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0A13)]
+#[packet_size(26)]
+pub struct CheckNameRequestPacket {
+    #[length(24)]
+    pub name: String,
+}
+
+/// Result of [`CheckNameRequestPacket`] (`ZC_CHECKNAME`, 0x0A51).
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0A51)]
+#[packet_size(34)]
+pub struct CheckedNamePacket {
+    pub character_id: u32,
+    pub class_id: u16,
+    pub base_level: u16,
+    #[length(24)]
+    pub name: String,
+}

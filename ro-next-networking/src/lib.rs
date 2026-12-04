@@ -1131,6 +1131,13 @@ where
     ///
     /// `menu` is the rAthena `clif_parse_GuildRequestInfo` type: 0 = basic
     /// info, 1 = members, 2 = positions, 3 = skills, 4 = expulsion list.
+    /// Looks up a character name (`CZ_CHECKNAME1`, 0x0A13).
+    pub fn check_name(&mut self, name: String) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(CheckNameRequestPacket { name }),
+        }
+    }
+
     pub fn request_guild_info(&mut self, menu: u32) -> Result<(), NotConnectedError> {
         match self.map_server_packet_version()? {
             SupportedPacketVersion::_20220406 => self.send_map_server_packet(GuildMenuRequestPacket { menu }),

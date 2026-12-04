@@ -316,5 +316,12 @@ where
         },
     )?;
 
+    packet_handler.register(|packet: CheckedNamePacket| NetworkEvent::CheckedName {
+        character_id: packet.character_id,
+        class_id: packet.class_id,
+        base_level: packet.base_level,
+        name: packet.name,
+    })?;
+
     Ok(())
 }

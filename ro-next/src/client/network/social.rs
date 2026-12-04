@@ -257,6 +257,24 @@ impl Client {
         self.client_state.follow_mut(client_state().guild()).menu_flags = menu_flags;
     }
 
+    /// `NetworkEvent::CheckedName` — `ZC_CHECKNAME` result for the right-click
+    /// character info action.
+    pub(crate) fn handle_checked_name(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::CheckedName {
+            character_id: _,
+            class_id: _,
+            base_level,
+            name,
+        } = event
+        else {
+            unreachable!("handle_checked_name called with a different event variant");
+        };
+
+        self.interface.close_window_with_class(WindowClass::CharacterInfo);
+        self.interface
+            .open_window(CharacterInfoWindow::new(name, base_level, None));
+    }
+
     /// `NetworkEvent::GuildSkills`.
     pub(crate) fn handle_guild_skills(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
         let NetworkEvent::GuildSkills { skill_points, skills } = event else {
