@@ -1315,10 +1315,17 @@ impl GlobalContext {
         }
     }
 
-    fn update_ssaa(&mut self, device: &Device, ssaa: Ssaa) {
+    fn update_ssaa(&mut self, device: &Device, queue: &Queue, ssaa: Ssaa) {
         self.ssaa = ssaa;
-        self.forward_size = self.ssaa.calculate_size(self.screen_size);
-        self.supersampled_color_texture = Self::create_supersampled_texture(device, self.screen_size, self.ssaa);
+
+        // Changing SSAA changes `forward_size`, so every size-dependent target
+        // must be recreated together: the forward color/depth/accumulation/
+        // revealage textures, the MSAA resolve texture, the picker, the
+        // interface buffer, the light-tile buffers and the bind groups that
+        // reference them. Updating only `forward_size` left the MSAA color
+        // attachment and its resolve texture at different extents and aborted
+        // the next frame with a wgpu validation error (3840x2073 vs 7680x4146).
+        self.update_screen_size_resources(device, queue, self.screen_size);
     }
 
     fn update_screen_space_anti_aliasing(&mut self, device: &Device, queue: &Queue, screen_space_anti_aliasing: ScreenSpaceAntiAliasing) {

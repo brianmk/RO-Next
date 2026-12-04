@@ -748,7 +748,9 @@ impl GraphicsEngine {
 
     pub fn set_ssaa(&mut self, ssaa: Ssaa) {
         if let Some(engine_context) = self.engine_context.as_mut() {
-            engine_context.global_context.update_ssaa(&self.device, ssaa);
+            engine_context
+                .global_context
+                .update_ssaa(&self.device, &self.queue, ssaa);
         }
     }
 
@@ -820,7 +822,7 @@ impl GraphicsEngine {
                 && !self.check_ssaa_requirements(ssaa, screen_size).supersampling_activated()
                 && let Some(engine_context) = self.engine_context.as_mut()
             {
-                engine_context.global_context.update_ssaa(&self.device, Ssaa::Off);
+                engine_context.global_context.update_ssaa(&self.device, &self.queue, Ssaa::Off);
             }
 
             if let Some(engine_context) = self.engine_context.as_mut() {
