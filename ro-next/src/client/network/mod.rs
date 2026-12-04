@@ -91,6 +91,7 @@ impl Client {
                 NetworkEvent::ChatRoomRoleChanged { .. } => self.handle_chat_room_role_changed(event, client_tick),
                 NetworkEvent::UpdateEntityDetails { .. } => self.handle_update_entity_details(event, client_tick),
                 NetworkEvent::GuildEmblemImage { .. } => self.handle_guild_emblem_image(event, client_tick),
+                NetworkEvent::GuildEmblemChanged { .. } => self.handle_guild_emblem_changed(event, client_tick),
                 NetworkEvent::GuildMenuInterface { .. } => self.handle_guild_menu_interface(event, client_tick),
                 NetworkEvent::GuildInfo { .. } => self.handle_guild_info(event, client_tick),
                 NetworkEvent::GuildSkills { .. } => self.handle_guild_skills(event, client_tick),

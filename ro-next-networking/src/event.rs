@@ -528,6 +528,11 @@ pub enum NetworkEvent {
         online: bool,
         name: String,
     },
+    /// Guild id/emblem changed for an area entity (`ZC_CHANGE_GUILD`).
+    GuildEmblemChanged {
+        guild_id: u32,
+        emblem_id: u32,
+    },
     /// Personal EXP/death/drop rates (`ZC_PERSONAL_INFOMATION`).
     PersonalInfo {
         total_experience: u32,

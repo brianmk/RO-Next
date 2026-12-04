@@ -1978,3 +1978,17 @@ pub struct CheckedNamePacket {
     #[length(24)]
     pub name: String,
 }
+
+/// Guild id/emblem change broadcast (`ZC_CHANGE_GUILD`, 0x0B1F).
+///
+/// Sent to nearby players when a guild emblem changes; the client invalidates
+/// the cached emblem and re-requests the image.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0B1F)]
+#[packet_size(14)]
+pub struct ChangeGuildPacket {
+    pub guild_id: u32,
+    pub emblem_id: u32,
+    pub account_id: u32,
+}

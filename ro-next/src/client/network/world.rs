@@ -778,7 +778,7 @@ impl Client {
         }
 
         if let Some(guild_id) = guild_id_to_request
-            && self.guild_emblems.request_if_needed(guild_id)
+            && self.guild_emblems.request_if_needed(guild_id, None)
         {
             let _ = self.networking_system.request_guild_emblem(guild_id);
         }

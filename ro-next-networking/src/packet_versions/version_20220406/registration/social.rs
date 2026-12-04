@@ -323,5 +323,10 @@ where
         name: packet.name,
     })?;
 
+    packet_handler.register(|packet: ChangeGuildPacket| NetworkEvent::GuildEmblemChanged {
+        guild_id: packet.guild_id,
+        emblem_id: packet.emblem_id,
+    })?;
+
     Ok(())
 }

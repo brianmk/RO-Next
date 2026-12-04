@@ -21,21 +21,88 @@
 //! layout is a variable-length array of 40-byte rows and changing it is not
 //! required for a usable guild window.
 
+use std::sync::Arc;
+
 use ro_next_interface::components::text_box::DefaultHandler;
+use ro_next_interface::element::store::{ElementStore, ElementStoreMut};
+use ro_next_interface::element::Element;
+use ro_next_interface::layout::area::Area;
+use ro_next_interface::layout::{Resolvers, WindowLayout, with_single_resolver};
 use ro_next_interface::prelude::ComputedSelector;
 use ro_next_interface::window::{CustomWindow, Window};
 use rust_state::{PathExt, Selector, State};
 
+use crate::graphics::Texture;
+use crate::renderer::LayoutExt;
 use crate::input::InputEvent;
 use crate::interface::windows::WindowClass;
 use crate::loaders::OverflowBehavior;
 use crate::state::guild::GuildPathExt;
-use crate::state::theme::InterfaceThemeType;
-use crate::state::{ClientState, ClientStatePathExt, client_state};
+use crate::state::theme::{DesignTokensPathExt, InterfaceThemePathExt, InterfaceThemeType, TypographyTokensPathExt};
+use crate::state::{ClientState, ClientStatePathExt, client_state, client_theme};
 
-pub struct GuildWindow;
+const GUILD_EMBLEM_SIZE: f32 = 48.0;
+
+/// The 24x24 guild emblem, drawn at 2x in the guild window.
+struct GuildEmblemElement {
+    texture: Option<Arc<Texture>>,
+}
+
+impl Element<ClientState> for GuildEmblemElement {
+    type LayoutInfo = Area;
+
+    fn create_layout_info(
+        &mut self,
+        _: &State<ClientState>,
+        _: ElementStoreMut,
+        resolvers: &mut dyn Resolvers<ClientState>,
+    ) -> Self::LayoutInfo {
+        with_single_resolver(resolvers, |resolver| resolver.with_height(GUILD_EMBLEM_SIZE))
+    }
+
+    fn lay_out<'a>(
+        &'a self,
+        state: &'a State<ClientState>,
+        _: ElementStore<'a>,
+        area: &'a Self::LayoutInfo,
+        layout: &mut WindowLayout<'a, ClientState>,
+    ) {
+        use ro_next_interface::prelude::*;
+
+        match &self.texture {
+            Some(texture) => layout.add_texture(*area, texture.clone(), crate::graphics::Color::WHITE, true),
+            None => {
+                layout.add_rectangle(
+                    *area,
+                    crate::graphics::CornerDiameter::uniform(4.0),
+                    crate::graphics::Color::rgba(0.12, 0.12, 0.12, 0.7),
+                    crate::graphics::Color::rgba(0.5, 0.5, 0.5, 0.8),
+                    crate::graphics::ShadowPadding::uniform(0.0),
+                );
+                layout.add_text(
+                    *area,
+                    "No emblem",
+                    *state.get(&client_theme().tokens().typography().font_sm()),
+                    crate::graphics::Color::WHITE,
+                    crate::graphics::Color::BLACK,
+                    ro_next_interface::layout::alignment::HorizontalAlignment::Center { offset: 0.0, border: 0.0 },
+                    ro_next_interface::layout::alignment::VerticalAlignment::Center { offset: 0.0 },
+                    OverflowBehavior::Shrink,
+                );
+            }
+        }
+    }
+}
+
+pub struct GuildWindow {
+    emblem: Option<Arc<Texture>>,
+}
 
 impl GuildWindow {
+    pub fn new(emblem: Option<Arc<Texture>>) -> Self {
+        Self { emblem }
+    }
+
     fn header_text() -> impl Selector<ClientState, String> {
         ComputedSelector::new_default(|state: &ClientState| {
             let guild = client_state().guild().follow_safe(state);
@@ -393,6 +460,7 @@ impl CustomWindow<ClientState> for GuildWindow {
                 scroll_bar: true,
                 fit_content_height: true,
                 children: (
+                GuildEmblemElement { texture: self.emblem.clone() },
                 text! {
                     text: Self::header_text(),
                     overflow_behavior: OverflowBehavior::LineBreak,

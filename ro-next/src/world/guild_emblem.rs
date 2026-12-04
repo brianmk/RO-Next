@@ -34,7 +34,10 @@ pub struct GuildEmblem {
 #[derive(Default)]
 pub struct GuildEmblemCache {
     emblems: HashMap<u32, GuildEmblem>,
-    requested: HashSet<u32>,
+    /// Emblem version currently cached per guild.
+    versions: HashMap<u32, u32>,
+    /// `(guild id, emblem version)` pairs already requested this session.
+    requested: HashSet<(u32, u32)>,
 }
 
 impl GuildEmblemCache {
@@ -47,20 +50,35 @@ impl GuildEmblemCache {
     /// Each guild is only requested once, even if the request fails or the
     /// guild has no emblem. A new `MapServerConnected`/reconnect clears the
     /// cache and therefore also the rate limit.
-    pub fn request_if_needed(&mut self, guild_id: u32) -> bool {
-        if self.emblems.contains_key(&guild_id) {
+    pub fn request_if_needed(&mut self, guild_id: u32, emblem_version: Option<u32>) -> bool {
+        if emblem_version.is_none() && self.emblems.contains_key(&guild_id) {
             return false;
         }
 
-        self.requested.insert(guild_id)
+        if let Some(version) = emblem_version
+            && self.versions.get(&guild_id) == Some(&version)
+        {
+            return false;
+        }
+
+        let key = (guild_id, emblem_version.unwrap_or(u32::MAX));
+        self.requested.insert(key)
     }
 
-    pub fn insert(&mut self, guild_id: u32, emblem: GuildEmblem) {
+    /// Drops a cached emblem so the next request fetches the new version.
+    pub fn invalidate(&mut self, guild_id: u32) {
+        self.emblems.remove(&guild_id);
+        self.versions.remove(&guild_id);
+    }
+
+    pub fn insert(&mut self, guild_id: u32, emblem_version: u32, emblem: GuildEmblem) {
         self.emblems.insert(guild_id, emblem);
+        self.versions.insert(guild_id, emblem_version);
     }
 
     pub fn clear(&mut self) {
         self.emblems.clear();
+        self.versions.clear();
         self.requested.clear();
     }
 }
@@ -239,11 +257,11 @@ mod tests {
     fn requests_each_guild_emblem_only_once() {
         let mut cache = GuildEmblemCache::default();
 
-        assert!(cache.request_if_needed(1));
-        assert!(!cache.request_if_needed(1), "the same guild must not be requested twice");
-        assert!(cache.request_if_needed(2));
+        assert!(cache.request_if_needed(1, None));
+        assert!(!cache.request_if_needed(1, None), "the same guild must not be requested twice");
+        assert!(cache.request_if_needed(2, None));
 
         cache.clear();
-        assert!(cache.request_if_needed(1), "a new map session may request the emblem again");
+        assert!(cache.request_if_needed(1, None), "a new map session may request the emblem again");
     }
 }

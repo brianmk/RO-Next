@@ -30,7 +30,7 @@ impl Client {
             match self.interface.is_window_with_class_open(WindowClass::Guild) {
                 true => self.interface.close_window_with_class(WindowClass::Guild),
                 false => {
-                    self.interface.open_window(GuildWindow);
+                    self.interface.open_window(GuildWindow::new(self.guild_emblems.emblem(self.client_state.follow(client_state().guild()).guild_id).map(|emblem| emblem.texture.clone())));
 
                     // Opening the window asks the server for the menu
                     // mask and the three tabs: basic info (0), member

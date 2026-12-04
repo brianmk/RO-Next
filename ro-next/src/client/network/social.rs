@@ -239,12 +239,39 @@ impl Client {
             Ok(image) => {
                 let name = format!("guild_emblem_{guild_id}_{emblem_id}");
                 let texture = self.texture_loader.create_color(&name, image, true);
-                self.guild_emblems.insert(guild_id, GuildEmblem { texture });
+                self.guild_emblems.insert(guild_id, emblem_id, GuildEmblem { texture: texture.clone() });
+
+                // Keep an open guild window in sync with a newly downloaded
+                // emblem (first load, upload, or a changed emblem version).
+                let local_guild_id = self.client_state.follow(client_state().guild()).guild_id;
+                if guild_id == local_guild_id && self.interface.is_window_with_class_open(WindowClass::Guild) {
+                    self.interface.close_window_with_class(WindowClass::Guild);
+                    self.interface.open_window(GuildWindow::new(Some(texture)));
+                }
             }
             Err(_error) => {
                 #[cfg(feature = "debug")]
                 print_debug!("Failed to decode guild emblem of guild {guild_id} (emblem id {emblem_id}): {_error}");
             }
+        }
+    }
+
+    /// `NetworkEvent::GuildEmblemChanged` — an emblem version changed in the
+    /// area. Invalidate the cache and fetch the new image.
+    pub(crate) fn handle_guild_emblem_changed(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::GuildEmblemChanged { guild_id, emblem_id } = event else {
+            unreachable!("handle_guild_emblem_changed called with a different event variant");
+        };
+
+        self.guild_emblems.invalidate(guild_id);
+
+        let local_guild_id = self.client_state.follow(client_state().guild()).guild_id;
+        if guild_id == local_guild_id {
+            self.client_state.follow_mut(client_state().guild()).emblem_id = emblem_id;
+        }
+
+        if self.guild_emblems.request_if_needed(guild_id, Some(emblem_id)) {
+            let _ = self.networking_system.request_guild_emblem(guild_id);
         }
     }
 
@@ -314,7 +341,8 @@ impl Client {
 
             // The emblem is downloaded on demand; the guild window is a
             // second place that can learn the guild id first.
-            if self.guild_emblems.request_if_needed(guild_id) {
+            let emblem_version = self.client_state.follow(client_state().guild()).emblem_id;
+            if self.guild_emblems.request_if_needed(guild_id, Some(emblem_version)) {
                 let _ = self.networking_system.request_guild_emblem(guild_id);
             }
         }
@@ -488,7 +516,7 @@ impl Client {
         // normally a refresh of the already open window).
         if result == 0 {
             if !self.interface.is_window_with_class_open(WindowClass::Guild) {
-                self.interface.open_window(GuildWindow);
+                self.interface.open_window(GuildWindow::new(self.guild_emblems.emblem(self.client_state.follow(client_state().guild()).guild_id).map(|emblem| emblem.texture.clone())));
             }
 
             let _ = self.networking_system.request_guild_menu_interface();
