@@ -115,8 +115,6 @@ pub const FRAMING_NOOPS: &[(u16, &str)] = &[
     (0x0A17, "ZC_DYNAMICNPC_CREATE_RESULT: dynamic NPC creation; no dynamic NPC UI"),
     // Remaining common packets that need a dedicated UI/feature; consumed so
     // they cannot desynchronize the stream until that work lands.
-    (0x0162, "ZC_GUILD_SKILLINFO: guild skill list; no guild-skill UI yet"),
-    (0x01AC, "ZC_SKILL_UPDATE: legacy skill level update; superseded by 0x07E1 and not sent by this server"),
     (0x01F2, "ZC_UPDATE_CHARSTAT: legacy character stat update; no matching client panel"),
     (0x0115, "ZC_NOTIFY_SKILL_POSITION: legacy ground-skill position packet; superseded by the 2019 skill-effect packets"),
     (0x097B, "ZC_PERSONAL_INFOMATION: personal information/profile; no profile UI yet"),

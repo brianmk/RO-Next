@@ -230,5 +230,10 @@ where
         active: packet.active != 0,
     })?;
 
+    packet_handler.register(|packet: SkillLevelUpdatePacket| NetworkEvent::SkillLevelChanged {
+        skill_id: packet.skill_id,
+        skill_level: packet.skill_level,
+    })?;
+
     Ok(())
 }

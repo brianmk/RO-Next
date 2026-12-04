@@ -595,6 +595,8 @@ pub enum InputEvent {
     },
     /// Open or close the guild window. Only works while playing.
     ToggleGuildWindow,
+    /// Ask the map server for the guild skill list (`CZ_REQ_GUILD_INFO` type 3).
+    RequestGuildSkills,
     /// Invite a character to the guild (`CZ_REQ_JOIN_GUILD2`, 0x0916).
     InviteToGuild {
         name: String,

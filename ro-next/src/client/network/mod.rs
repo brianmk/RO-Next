@@ -93,6 +93,8 @@ impl Client {
                 NetworkEvent::GuildEmblemImage { .. } => self.handle_guild_emblem_image(event, client_tick),
                 NetworkEvent::GuildMenuInterface { .. } => self.handle_guild_menu_interface(event, client_tick),
                 NetworkEvent::GuildInfo { .. } => self.handle_guild_info(event, client_tick),
+                NetworkEvent::GuildSkills { .. } => self.handle_guild_skills(event, client_tick),
+                NetworkEvent::SkillLevelChanged { .. } => self.handle_skill_level_changed(event, client_tick),
                 NetworkEvent::GuildMembers { .. } => self.handle_guild_members(event, client_tick),
                 NetworkEvent::GuildPositionNames { .. } => self.handle_guild_position_names(event, client_tick),
                 NetworkEvent::GuildPositionRights { .. } => self.handle_guild_position_rights(event, client_tick),

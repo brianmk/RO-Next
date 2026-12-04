@@ -38,11 +38,22 @@ impl Client {
                     // request when the player is not in a guild.
                     let _ = self.networking_system.request_guild_menu_interface();
 
-                    for menu in [0, 1, 2] {
+                    for menu in [0, 1, 2, 3] {
                         let _ = self.networking_system.request_guild_info(menu);
                     }
                 }
             }
+        }
+    }
+
+    /// `InputEvent::RequestGuildSkills`.
+    pub(crate) fn handle_input_request_guild_skills(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
+        let InputEvent::RequestGuildSkills = event else {
+            unreachable!("handle_input_request_guild_skills called with a different event variant");
+        };
+
+        if let Err(error) = self.networking_system.request_guild_info(3) {
+            crate::logging::log_warn!("guild skills: request failed: {error:?}");
         }
     }
 

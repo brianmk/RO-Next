@@ -691,6 +691,24 @@ impl Client {
         self.merge_learned_skills_into_skill_tree(client_tick);
     }
 
+    /// `NetworkEvent::SkillLevelChanged` — legacy `ZC_SKILL_UPDATE` (0x01AC).
+    pub(crate) fn handle_skill_level_changed(&mut self, event: NetworkEvent, client_tick: ClientTick) {
+        let NetworkEvent::SkillLevelChanged { skill_id, skill_level } = event else {
+            unreachable!("handle_skill_level_changed called with a different event variant");
+        };
+
+        let skills = self.client_state.follow_mut(client_state().skill_tree().skills());
+        if let Some(skill) = skills.iter_mut().find(|skill| skill.skill_id == skill_id) {
+            skill.skill_level = skill_level;
+        } else {
+            crate::logging::log_debug!("skills: legacy level update for unknown skill {}", skill_id.0);
+            return;
+        }
+
+        self.merge_learned_skills_into_skill_tree(client_tick);
+        self.interface.invalidate_layouts();
+    }
+
     /// `NetworkEvent::UpdateSkillInfo`.
     pub(crate) fn handle_update_skill_info(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
         let NetworkEvent::UpdateSkillInfo {

@@ -17,7 +17,7 @@
 
 use ragnarok_packets::{
     AccountId, CharacterId, GuildAllianceInfo, GuildInfoPacket, GuildMemberInfo, GuildMemberPositionChangedEntry,
-    GuildPositionChangedEntry, GuildPositionInfoEntry, GuildPositionNameEntry, JobId,
+    GuildPositionChangedEntry, GuildPositionInfoEntry, GuildPositionNameEntry, GuildSkillEntry, JobId,
 };
 use ro_next_interface::element::StateElement;
 use rust_state::RustState;
@@ -137,6 +137,10 @@ pub struct Guild {
     pub members: Vec<GuildMember>,
     pub positions: Vec<GuildPosition>,
     pub alliances: Vec<GuildAlliance>,
+    /// Guild skills from `ZC_GUILD_SKILLINFO` (menu type 3).
+    pub skills: Vec<GuildSkillEntry>,
+    /// Unspent guild skill points from `ZC_GUILD_SKILLINFO`.
+    pub skill_points: u16,
     /// Whether `ZC_GUILD_INFO` was received for this map session.
     pub has_info: bool,
     /// Local account id, set when the character is selected.
@@ -186,6 +190,8 @@ impl Default for Guild {
             members: Vec::new(),
             positions: Vec::new(),
             alliances: Vec::new(),
+            skills: Vec::new(),
+            skill_points: 0,
             has_info: false,
             local_account_id: None,
             local_character_id: None,
@@ -335,6 +341,31 @@ impl Guild {
         self.master_character_id = information.master_character_id;
         self.has_info = true;
         self.refresh_master_name();
+    }
+
+    /// Replaces the guild skill list from `ZC_GUILD_SKILLINFO`.
+    pub fn apply_skills(&mut self, skill_points: u16, skills: &[GuildSkillEntry]) {
+        self.skill_points = skill_points;
+        self.skills = skills.to_vec();
+    }
+
+    /// Text block for the guild window's skill section.
+    pub fn skill_list_text(&self) -> String {
+        if self.skills.is_empty() {
+            return format!("Guild skills: none loaded (skill points: {})", self.skill_points);
+        }
+
+        let mut text = format!("Guild skills (skill points: {})\n", self.skill_points);
+        for skill in &self.skills {
+            text.push_str(&format!(
+                "{}  Lv {}{}  SP {}\n",
+                skill.name.trim(),
+                skill.level,
+                if skill.upgradable != 0 { "..." } else { "" },
+                skill.spell_point_cost
+            ));
+        }
+        text
     }
 
     /// Replaces the member list from `ZC_MEMBERMGR_INFO`, keeping the names

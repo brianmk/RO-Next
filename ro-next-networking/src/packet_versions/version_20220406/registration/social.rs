@@ -160,6 +160,10 @@ where
         menu_flags: packet.menu_flags,
     })?;
 
+    packet_handler.register(|packet: GuildSkillInfoPacket| NetworkEvent::GuildSkills {
+        skill_points: packet.skill_points,
+        skills: packet.skills,
+    })?;
     packet_handler.register(|packet: GuildInfoPacket| NetworkEvent::GuildInfo { information: packet })?;
 
     packet_handler.register(|packet: GuildCreateResultPacket| NetworkEvent::GuildCreateResult { result: packet.result })?;

@@ -528,6 +528,16 @@ pub enum NetworkEvent {
         online: bool,
         name: String,
     },
+    /// Legacy `ZC_SKILL_UPDATE`: a learned skill changed level.
+    SkillLevelChanged {
+        skill_id: ragnarok_packets::SkillId,
+        skill_level: ragnarok_packets::SkillLevel,
+    },
+    /// Guild skill list (`ZC_GUILD_SKILLINFO`).
+    GuildSkills {
+        skill_points: u16,
+        skills: Vec<ragnarok_packets::GuildSkillEntry>,
+    },
     /// A party member picked up an item (`ZC_ITEM_PICKUP_PARTY`).
     ItemPickupParty {
         account_id: AccountId,

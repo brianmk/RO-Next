@@ -110,6 +110,10 @@ impl GuildWindow {
         ComputedSelector::new_default(|state: &ClientState| client_state().guild().follow_safe(state).alliance_list_text())
     }
 
+    fn skill_text() -> impl Selector<ClientState, String> {
+        ComputedSelector::new_default(|state: &ClientState| client_state().guild().follow_safe(state).skill_list_text())
+    }
+
     fn status_text() -> impl Selector<ClientState, String> {
         ComputedSelector::new_default(|state: &ClientState| client_state().guild().follow_safe(state).status_message.clone())
     }
@@ -357,6 +361,10 @@ impl CustomWindow<ClientState> for GuildWindow {
             }
         };
 
+        let refresh_skills_action = move |_: &State<ClientState>, queue: &mut EventQueue<ClientState>| {
+            queue.queue(InputEvent::RequestGuildSkills);
+        };
+
         let save_notice_action = move |state: &State<ClientState>, queue: &mut EventQueue<ClientState>| {
             let subject = state.get(&notice_subject_save_path).trim().to_owned();
             let notice = state.get(&notice_save_path).trim().to_owned();
@@ -423,6 +431,14 @@ impl CustomWindow<ClientState> for GuildWindow {
                 text! {
                     text: Self::alliance_text(),
                     overflow_behavior: OverflowBehavior::LineBreak,
+                },
+                text! {
+                    text: Self::skill_text(),
+                    overflow_behavior: OverflowBehavior::LineBreak,
+                },
+                button! {
+                    text: "Refresh guild skills",
+                    event: refresh_skills_action,
                 },
                 text! {
                     text: Self::status_text(),

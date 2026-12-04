@@ -1931,3 +1931,26 @@ pub struct ChangeChatRoomRequestPacket {
 #[header(0x00E3)]
 #[packet_size(2)]
 pub struct ExitChatRoomPacket {}
+
+#[derive(Debug, Clone, ByteConvertable, FixedByteSize)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+pub struct GuildSkillEntry {
+    pub skill_id: u16,
+    pub skill_type: u32,
+    pub level: u16,
+    pub spell_point_cost: u16,
+    pub attack_range: u16,
+    #[length(24)]
+    pub name: String,
+    pub upgradable: u8,
+}
+
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0162)]
+#[variable_length]
+pub struct GuildSkillInfoPacket {
+    pub skill_points: u16,
+    #[repeating_remaining]
+    pub skills: Vec<GuildSkillEntry>,
+}

@@ -257,6 +257,18 @@ impl Client {
         self.client_state.follow_mut(client_state().guild()).menu_flags = menu_flags;
     }
 
+    /// `NetworkEvent::GuildSkills`.
+    pub(crate) fn handle_guild_skills(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::GuildSkills { skill_points, skills } = event else {
+            unreachable!("handle_guild_skills called with a different event variant");
+        };
+
+        self.client_state
+            .follow_mut(client_state().guild())
+            .apply_skills(skill_points, &skills);
+        self.interface.invalidate_layouts();
+    }
+
     /// `NetworkEvent::GuildInfo`.
     pub(crate) fn handle_guild_info(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
         let NetworkEvent::GuildInfo { information } = event else {
