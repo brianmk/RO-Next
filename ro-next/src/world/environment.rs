@@ -45,10 +45,18 @@ const FIRST_WEATHER_DELAY_SECONDS: f32 = 15.0;
 const NIGHT_AMBIENT_SCALE: f32 = 0.45;
 const NIGHT_SUN_SCALE: f32 = 0.30;
 const NIGHT_TINT: Color = Color::rgb(0.62, 0.72, 1.0);
-/// Darkness below which no character presence light is added at all.
-pub const CHARACTER_LIGHT_DARKNESS_START: f32 = 0.25;
-/// Darkness at which the character presence light reaches full strength.
-pub const CHARACTER_LIGHT_DARKNESS_END: f32 = 0.65;
+/// Darkness below which no character presence light is added at all, and the
+/// darkness at which it reaches full strength.
+///
+/// Calibrated against the shipped map data rather than guessed: every outdoor
+/// map in the archives sits at `0.00..=0.22` (Prontera 0.00, Niflheim 0.22)
+/// and every dungeon at `0.29..=0.44` (Payon Cave 0.30, Orc Dungeon 0.44), so
+/// the ramp has to finish inside the dungeon band or a cave never lights up.
+/// An earlier `0.25..=0.65` ramp put Payon Cave at 4% strength, which is
+/// invisible.
+pub const CHARACTER_LIGHT_DARKNESS_START: f32 = 0.15;
+/// See [`CHARACTER_LIGHT_DARKNESS_START`].
+pub const CHARACTER_LIGHT_DARKNESS_END: f32 = 0.30;
 /// Tint of the character presence light. The moonlit blue of the night fill,
 /// so the pool a character throws on the ground agrees with the light on the
 /// sprite.

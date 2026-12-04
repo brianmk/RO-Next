@@ -117,9 +117,14 @@ const PLAYER_LIGHT_RANGE: f32 = 13.0;
 /// their pool is smaller and dimmer than a player's.
 const NPC_LIGHT_RANGE: f32 = 9.0;
 /// Share of the light sum a player's presence light adds at its brightest.
-const PLAYER_LIGHT_SHARE: f32 = 0.12;
+///
+/// `share * user setting` is what a fragment at the feet receives, so the
+/// default setting of 0.35 gives roughly 12% of the light sum there and fades
+/// to nothing at the edge of the range. Much below that it reads as noise on
+/// a dark map.
+const PLAYER_LIGHT_SHARE: f32 = 0.35;
 /// Share of the light sum an NPC's presence light adds at its brightest.
-const NPC_LIGHT_SHARE: f32 = 0.06;
+const NPC_LIGHT_SHARE: f32 = 0.18;
 /// The forward shader scales every point light colour by this factor before it
 /// adds it to the light sum (`intensity` in `model.slang` and `entity.slang`),
 /// so the shares above are divided by it when the colour is built.
