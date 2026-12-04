@@ -98,6 +98,10 @@ impl Client {
         if let Some((entity_id, position)) = warp_spawn {
             self.spawn_map_warp_effect(entity_id, position, client_tick);
         }
+
+        // The inventory list normally arrives before the player entity, so
+        // apply the exact equipped weapon look once the local player exists.
+        self.refresh_local_weapon_view();
     }
 
     /// `NetworkEvent::RemoveEntity`.

@@ -6,6 +6,48 @@
 use crate::*;
 
 impl Client {
+    /// Uses the local player's equipped weapon item id (or the server-provided
+    /// `w_item_sprite_number`) as the exact weapon look.
+    ///
+    /// Entity-appear packets only carry the rAthena weapon type, so without
+    /// this every 2H staff (Divine Cross, ...) falls back to the generic staff
+    /// variant.
+    pub(crate) fn refresh_local_weapon_view(&mut self) {
+        let equipped_weapon = self
+            .client_state
+            .follow(client_state().inventory().items())
+            .iter()
+            .find_map(|item| {
+                let ro_next_networking::InventoryItemDetails::Equippable {
+                    equip_position,
+                    w_item_sprite_number,
+                    ..
+                } = &item.details
+                else {
+                    return None;
+                };
+
+                if !equip_position.intersects(ragnarok_packets::EquipPosition::RIGHT_HAND) {
+                    return None;
+                }
+
+                Some(match *w_item_sprite_number {
+                    0 => item.item_id.0,
+                    view => u32::from(view),
+                })
+            })
+            .unwrap_or(0);
+
+        if let Some(entity) = self.client_state.try_follow_mut(this_entity()) {
+            crate::logging::log_debug!(
+                "local weapon view: {} (server type {})",
+                equipped_weapon,
+                entity.get_weapon()
+            );
+            entity.set_weapon_view(equipped_weapon);
+        }
+    }
+
     /// `NetworkEvent::AddGroundItem`.
     pub(crate) fn handle_add_ground_item(&mut self, event: NetworkEvent, client_tick: ClientTick) {
         let NetworkEvent::AddGroundItem {
@@ -135,6 +177,8 @@ impl Client {
         self.client_state
             .follow_mut(client_state().inventory())
             .fill(&self.async_loader, items);
+
+        self.refresh_local_weapon_view();
     }
 
     /// `NetworkEvent::WeaponRefineList`.
@@ -675,6 +719,7 @@ impl Client {
         self.client_state
             .follow_mut(client_state().inventory())
             .add_item(&self.async_loader, item);
+        self.refresh_local_weapon_view();
 
         // TODO: Update the selling items. If you pick up an item
         // that you already have the sell window
@@ -710,6 +755,7 @@ impl Client {
         };
 
         self.client_state.follow_mut(client_state().inventory()).remove_item(index, amount);
+        self.refresh_local_weapon_view();
     }
 
     /// `NetworkEvent::ItemUsed`.

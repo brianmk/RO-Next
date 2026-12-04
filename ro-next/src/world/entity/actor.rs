@@ -178,6 +178,12 @@ impl Entity {
         self.get_common_mut().set_weapon_animation(animation_data);
     }
 
+    /// Sets the exact weapon look (item view or item id) used to pick the
+    /// weapon sprite; `0` falls back to the server weapon type.
+    pub fn set_weapon_view(&mut self, value: u32) {
+        self.get_common_mut().set_weapon_view(value);
+    }
+
     pub fn set_shield_animation(&mut self, animation_data: Arc<AnimationData>) {
         self.get_common_mut().set_shield_animation(animation_data);
     }

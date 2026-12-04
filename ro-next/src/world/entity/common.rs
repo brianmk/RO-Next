@@ -69,6 +69,14 @@ pub struct Common {
     /// see `crate::world::weapon`.
     #[hidden_element]
     pub weapon: u32,
+    /// Exact equipped weapon look (item view / item id), `0` when unknown.
+    ///
+    /// The server's entity spawn only carries the weapon type (`W_*`), which is
+    /// enough to pick the weapon family but not the exact sprite. The local
+    /// player's equipment list carries `w_item_sprite_number` / the item id, so
+    /// that value overrides the type for rendering.
+    #[hidden_element]
+    pub weapon_view: u32,
     /// Shield value (`shield` in the entity-appear packets), `0` if none.
     ///
     /// The server sends the shield item id; [`crate::world::shield`] resolves
@@ -520,6 +528,7 @@ impl Common {
             body_state,
             health_state,
             weapon,
+            weapon_view: 0,
             shield,
             robe,
             falcon_animation: None,
@@ -922,7 +931,7 @@ impl Common {
             // Wedding/holiday outfits show no weapon layer.
             return Vec::new();
         }
-        crate::world::weapon::part_candidates(appearance_job, self.sex, self.weapon)
+        crate::world::weapon::part_candidates(appearance_job, self.sex, self.get_weapon())
     }
 
     /// Candidate sprite part files of the equipped shield.
@@ -957,9 +966,22 @@ impl Common {
         crate::world::robe::part_candidates(appearance_job, self.sex, self.robe, None)
     }
 
-    /// Equipped weapon value: a server `W_*` weapon type or an item view id.
+    /// Equipped weapon value: an exact item view when known, otherwise the
+    /// server `W_*` weapon type.
     pub fn get_weapon(&self) -> u32 {
-        self.weapon
+        match self.weapon_view {
+            0 => self.weapon,
+            view => view,
+        }
+    }
+
+    /// Sets the exact equipped weapon look (item view / item id); `0` clears
+    /// it and falls back to the server weapon type.
+    pub fn set_weapon_view(&mut self, value: u32) {
+        if self.weapon_view != value {
+            self.weapon_view = value;
+            self.weapon_animation = None;
+        }
     }
 
     pub fn set_weapon_animation(&mut self, animation_data: Arc<AnimationData>) {
@@ -998,6 +1020,9 @@ impl Common {
             EquipmentLook::Weapon => {
                 if self.weapon != value {
                     self.weapon = value;
+                    // The inventory/equipment refresh supplies the exact item
+                    // view after a weapon change; do not keep the old one.
+                    self.weapon_view = 0;
                     self.weapon_animation = None;
                 }
             }
