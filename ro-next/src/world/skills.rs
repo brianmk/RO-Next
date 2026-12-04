@@ -107,6 +107,9 @@ struct CloudFile {
 struct CastCircleFile {
     ring_texture: String,
     glow_texture: String,
+    band_texture: String,
+    band_radius: f32,
+    band_height: f32,
     radius: f32,
     height: f32,
     ring_rotation_speed: f32,
@@ -188,6 +191,10 @@ pub(crate) struct CloudSpec {
 pub(crate) struct CastCircleSpec {
     pub ring_texture: &'static str,
     pub glow_texture: &'static str,
+    /// Vertical band texture around the caster (`ring_blue.tga`).
+    pub band_texture: &'static str,
+    pub band_radius: f32,
+    pub band_height: f32,
     pub radius: f32,
     pub height: f32,
     pub ring_rotation_speed: f32,
@@ -265,6 +272,9 @@ impl SkillRegistry {
             cast_circle: CastCircleSpec {
                 ring_texture: "",
                 glow_texture: "",
+                band_texture: "",
+                band_radius: 0.0,
+                band_height: 0.0,
                 radius: 0.0,
                 height: 0.0,
                 ring_rotation_speed: 0.0,
@@ -529,6 +539,13 @@ fn build(file: SkillsFile) -> Result<SkillRegistry, String> {
     let circle = file.cast_circle;
     validate_texture(&circle.ring_texture, "cast circle ring texture", &[".tga", ".bmp"])?;
     validate_texture(&circle.glow_texture, "cast circle glow texture", &[".tga", ".bmp"])?;
+    validate_texture(&circle.band_texture, "cast circle band texture", &[".tga", ".bmp"])?;
+    if !circle.band_radius.is_finite() || circle.band_radius <= 0.0 {
+        return Err(format!("invalid cast circle band radius {}", circle.band_radius));
+    }
+    if !circle.band_height.is_finite() || circle.band_height <= 0.0 {
+        return Err(format!("invalid cast circle band height {}", circle.band_height));
+    }
     if !circle.radius.is_finite() || circle.radius <= 0.0 {
         return Err(format!("invalid cast circle radius {}", circle.radius));
     }
@@ -552,6 +569,9 @@ fn build(file: SkillsFile) -> Result<SkillRegistry, String> {
     let cast_circle = CastCircleSpec {
         ring_texture: Box::leak(circle.ring_texture.into_boxed_str()),
         glow_texture: Box::leak(circle.glow_texture.into_boxed_str()),
+        band_texture: Box::leak(circle.band_texture.into_boxed_str()),
+        band_radius: circle.band_radius,
+        band_height: circle.band_height,
         radius: circle.radius,
         height: circle.height,
         ring_rotation_speed: circle.ring_rotation_speed,

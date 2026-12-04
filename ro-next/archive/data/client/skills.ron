@@ -48,6 +48,9 @@
     cast_circle: (
         ring_texture: "effect\\ring_liner.tga",
         glow_texture: "effect\\alpha_down.tga",
+        band_texture: "effect\\ring_yellow.tga",
+        band_radius: 1.4,
+        band_height: 9.0,
         radius: 7.0,
         height: 0.2,
         ring_rotation_speed: 1.6,

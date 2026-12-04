@@ -31,6 +31,7 @@ use crate::world::effect::{EffectBase, EffectCenter, render_world_quad};
 pub struct CastCircle {
     ring_texture: Arc<Texture>,
     glow_texture: Arc<Texture>,
+    band_texture: Option<Arc<Texture>>,
     /// Ring/glow geometry and animation of the data file.
     config: &'static crate::world::skills::CastCircleSpec,
     center: EffectCenter,
@@ -59,10 +60,14 @@ impl CastCircle {
         let glow_texture = texture_loader
             .get_or_load(config.glow_texture, crate::loaders::ImageType::Color)
             .ok()?;
+        let band_texture = texture_loader
+            .get_or_load(config.band_texture, crate::loaders::ImageType::Color)
+            .ok();
 
         Some(Self {
             ring_texture,
             glow_texture,
+            band_texture,
             config,
             center,
             offset: Vector3::new(0.0, config.height, 0.0),
@@ -139,6 +144,55 @@ impl CastCircle {
     }
 }
 
+impl CastCircle {
+    /// Vertical band around the caster, tinted with the skill element color.
+    ///
+    /// The official cast circle also has a rising band of light; `ring_blue.tga`
+    /// is a vertical band texture, so wrap it around a cylinder instead of
+    /// laying it flat on the ground.
+    fn render_band(&self, renderer: &mut EffectRenderer, camera: &dyn Camera, screen_size: ScreenSize, anchor: Point3<f32>, color: Color) {
+        let Some(texture) = self.band_texture.clone() else {
+            return;
+        };
+
+        const SEGMENTS: usize = 32;
+        let radius = self.config.band_radius;
+        let height = self.config.band_height;
+        let rotation = self.time * 0.7;
+        let tint = Color::rgba(color.red * 0.6, color.green * 0.6, color.blue * 0.6, 1.0);
+
+        for segment in 0..SEGMENTS {
+            let start = rotation + std::f32::consts::TAU * segment as f32 / SEGMENTS as f32;
+            let end = rotation + std::f32::consts::TAU * (segment + 1) as f32 / SEGMENTS as f32;
+            let (start_sin, start_cos) = start.sin_cos();
+            let (end_sin, end_cos) = end.sin_cos();
+            let u_start = segment as f32 / SEGMENTS as f32;
+            let u_end = (segment + 1) as f32 / SEGMENTS as f32;
+
+            let base_start = anchor + self.offset + Vector3::new(radius * start_cos, 0.0, radius * start_sin);
+            let base_end = anchor + self.offset + Vector3::new(radius * end_cos, 0.0, radius * end_sin);
+            let top_start = base_start + Vector3::new(0.0, height, 0.0);
+            let top_end = base_end + Vector3::new(0.0, height, 0.0);
+
+            render_world_quad(
+                renderer,
+                camera,
+                anchor,
+                screen_size,
+                texture.clone(),
+                tint,
+                [base_start, top_start, base_end, top_end],
+                [
+                    Vector2::new(u_start, 1.0),
+                    Vector2::new(u_start, 0.0),
+                    Vector2::new(u_end, 1.0),
+                    Vector2::new(u_end, 0.0),
+                ],
+            );
+        }
+    }
+}
+
 impl EffectBase for CastCircle {
     fn culling_position(&self) -> Option<Point3<f32>> {
         Some(self.center.to_position() + self.offset)
@@ -190,6 +244,8 @@ impl EffectBase for CastCircle {
                 Vector2::new(1.0, 0.0),
             ],
         );
+
+        self.render_band(renderer, camera, screen_size, anchor, color);
 
         self.render_ring(
             renderer,
