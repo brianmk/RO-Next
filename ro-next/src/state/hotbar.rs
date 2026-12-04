@@ -223,6 +223,32 @@ impl Hotbar {
         self.apply_skill(self.active_tab, server_slot, Some(skill));
     }
 
+    /// Bind an inventory item to a visible slot and notify the map server.
+    pub fn update_item_slot<Callback>(
+        &mut self,
+        networking_system: &mut NetworkingSystem<Callback>,
+        slot: HotbarSlot,
+        item_id: ItemId,
+        quantity: u16,
+    ) where
+        Callback: PacketCallback + Send,
+    {
+        if slot.0 as usize >= VISIBLE_HOTBAR_SLOTS {
+            return;
+        }
+
+        let hotkey_data = HotkeyData {
+            hotkey_type: HotkeyType::Item,
+            item_or_skill_id: item_id.0,
+            quantity_or_skill_level: quantity,
+        };
+
+        let server_slot = self.key_index(slot.0 as usize);
+        let _ = networking_system.set_hotkey_data(HotbarTab(self.active_tab as u16), HotbarSlot(server_slot as u16), hotkey_data);
+
+        self.apply_item(self.active_tab, server_slot, item_id, quantity);
+    }
+
     /// Swap two slots in the hotbar and notify the map server.
     pub fn swap_slot<Callback>(
         &mut self,

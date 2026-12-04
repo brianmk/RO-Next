@@ -555,6 +555,23 @@ impl Client {
         }
     }
 
+    /// `InputEvent::AssignItemToHotbar`.
+    pub(crate) fn handle_input_assign_item_to_hotbar(
+        &mut self,
+        event: InputEvent,
+        _input_report: &InputReport,
+        _client_tick: ClientTick,
+    ) {
+        let InputEvent::AssignItemToHotbar { slot, item } = event else {
+            unreachable!("handle_input_assign_item_to_hotbar called with a different event variant");
+        };
+
+        let quantity = super::items::item_amount(&item).clamp(1, u16::MAX as u32) as u16;
+        self.client_state
+            .follow_mut(client_state().hotbar())
+            .update_item_slot(&mut self.networking_system, slot, item.item_id, quantity);
+    }
+
     /// `InputEvent::BuyItems`.
     pub(crate) fn handle_input_buy_items(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
         let InputEvent::BuyItems { items } = event else {

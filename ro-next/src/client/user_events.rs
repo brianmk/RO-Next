@@ -302,6 +302,7 @@ impl Client {
                 InputEvent::MoveItem { .. } => self.handle_input_move_item(event, input_report, client_tick),
                 InputEvent::SendEmotion { .. } => self.handle_input_send_emotion(event, input_report, client_tick),
                 InputEvent::MoveSkill { .. } => self.handle_input_move_skill(event, input_report, client_tick),
+                InputEvent::AssignItemToHotbar { .. } => self.handle_input_assign_item_to_hotbar(event, input_report, client_tick),
                 InputEvent::OpenSkillDescription { .. } => self.handle_input_open_skill_description(event, input_report, client_tick),
                 InputEvent::CycleHotbarTab { .. } => self.handle_input_cycle_hotbar_tab(event, input_report, client_tick),
                 InputEvent::ToggleHotbarWindow => self.handle_input_toggle_hotbar_window(event, input_report, client_tick),

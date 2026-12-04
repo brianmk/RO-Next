@@ -19,18 +19,22 @@ use ro_next_components::skill_box;
 use ro_next_interface::application::Application;
 use ro_next_interface::element::Element;
 use ro_next_interface::element::store::{ElementStore, ElementStoreMut};
-use ro_next_interface::event::{ClickHandler, EventQueue};
-use ro_next_interface::layout::area::PartialArea;
+use ro_next_interface::event::{ClickHandler, DropHandler, EventQueue};
+use ro_next_interface::layout::alignment::{HorizontalAlignment, VerticalAlignment};
+use ro_next_interface::layout::area::{Area, PartialArea};
 use ro_next_interface::layout::tooltip::TooltipExt;
-use ro_next_interface::layout::{Resolver, Resolvers, WindowLayout, with_single_resolver};
+use ro_next_interface::layout::{MouseButton, Resolver, Resolvers, WindowLayout, with_single_resolver};
+use ro_next_interface::MouseMode;
 use ro_next_interface::window::{CustomWindow, Window, WindowTheme};
 use rust_state::{ArrayLookupExt, OptionExt, Path, PathExt, Selector, State};
 
 use crate::graphics::{Color, CornerDiameter, ShadowPadding};
-use crate::input::InputEvent;
+use crate::input::{InputEvent, MouseInputMode};
 use crate::interface::resource::SkillSource;
 use crate::interface::windows::WindowClass;
 use crate::loaders::OverflowBehavior;
+use crate::renderer::LayoutExt;
+use crate::state::inventory::InventoryPathExt;
 use crate::settings::{InterfaceSettings, InterfaceSettingsPathExt};
 use crate::state::hotbar::{HOTBAR_SLOTS_PER_ROW, Hotbar, VISIBLE_HOTBAR_SLOTS};
 use crate::state::localization::{LocalizationPathExt, QolTextsPathExt};
@@ -151,32 +155,182 @@ impl<'a, App: Application> Resolvers<'a, App> for HotbarCellResolvers<'a, App> {
     fn give_back(&mut self, _: Resolver<'a, App>) {}
 }
 
-struct HotbarRowsLayoutInfo<Slots, Toggle, Switch> {
+/// Item layer drawn on top of the skill slot of the same cell.
+///
+/// The hotbar state keeps item hotkeys (consumables); the skill box only draws
+/// skills, so this overlay renders the item icon, its stack count and accepts
+/// an item dropped from the inventory.
+struct HotbarItemSlot {
+    slot: HotbarSlot,
+    drop_handler: AssignItemToHotbarDrop,
+    use_handler: UseHotbarItem,
+}
+
+impl HotbarItemSlot {
+    fn new(slot: HotbarSlot) -> Self {
+        Self {
+            slot,
+            drop_handler: AssignItemToHotbarDrop { slot },
+            use_handler: UseHotbarItem { slot },
+        }
+    }
+}
+
+impl Element<ClientState> for HotbarItemSlot {
+    type LayoutInfo = Area;
+
+    fn create_layout_info(
+        &mut self,
+        _: &State<ClientState>,
+        _: ElementStoreMut,
+        resolvers: &mut dyn Resolvers<ClientState>,
+    ) -> Self::LayoutInfo {
+        with_single_resolver(resolvers, |resolver| resolver.with_height(HOTBAR_SLOT_SIZE))
+    }
+
+    fn lay_out<'a>(
+        &'a self,
+        state: &'a State<ClientState>,
+        _: ElementStore<'a>,
+        area: &'a Self::LayoutInfo,
+        layout: &mut WindowLayout<'a, ClientState>,
+    ) {
+        let item = state.follow(client_state().hotbar()).item_in_slot(self.slot);
+        let is_hovered = area.check().any_mouse_mode().run(layout);
+
+        if is_hovered {
+            layout.set_hovered();
+            layout.register_drop_handler(&self.drop_handler);
+        }
+
+        let Some(item) = item else {
+            return;
+        };
+
+        let color_tokens = client_theme().tokens().color();
+        let typography = client_theme().tokens().typography();
+        let font_small = *state.get(&typography.font_sm());
+
+        let inventory_item = state
+            .follow(client_state().inventory().items())
+            .iter()
+            .find(|inventory_item| inventory_item.item_id == item.item_id);
+
+        if is_hovered {
+            layout.add_rectangle(
+                *area,
+                CornerDiameter::uniform(6.0),
+                *state.get(&color_tokens.state_hover()),
+                Color::TRANSPARENT,
+                ShadowPadding::uniform(0.0),
+            );
+
+            if let Some(inventory_item) = inventory_item {
+                layout.add_immediate_tooltip(&inventory_item.metadata.tooltip_text);
+            }
+
+            layout.register_click_handler(MouseButton::Left, &self.use_handler);
+        }
+
+        if let Some(texture) = inventory_item.and_then(|item| item.metadata.texture.as_ref()) {
+            let icon_size = 34.0;
+            layout.add_texture(
+                Area {
+                    left: area.left + (area.width - icon_size) / 2.0,
+                    top: area.top + (area.height - icon_size) / 2.0,
+                    width: icon_size,
+                    height: icon_size,
+                },
+                texture.clone(),
+                Color::WHITE,
+                true,
+            );
+        }
+
+        if item.quantity > 1 {
+            layout.add_text(
+                Area {
+                    left: area.left + area.width - 20.0,
+                    top: area.top + area.height - 16.0,
+                    width: 18.0,
+                    height: 14.0,
+                },
+                &item.quantity.to_string(),
+                font_small,
+                *state.get(&color_tokens.text_primary()),
+                Color::TRANSPARENT,
+                HorizontalAlignment::Right { offset: 0.0, border: 0.0 },
+                VerticalAlignment::Center { offset: 0.0 },
+                OverflowBehavior::Shrink,
+            );
+        }
+    }
+}
+
+/// Dropping an inventory item on a hotbar cell binds it to that slot.
+struct AssignItemToHotbarDrop {
+    slot: HotbarSlot,
+}
+
+impl DropHandler<ClientState> for AssignItemToHotbarDrop {
+    fn handle_drop(&self, _: &State<ClientState>, queue: &mut EventQueue<ClientState>, mouse_mode: &MouseMode<ClientState>) {
+        if let MouseMode::Custom {
+            mode: MouseInputMode::MoveItem { item, .. },
+        } = mouse_mode
+        {
+            queue.queue(InputEvent::AssignItemToHotbar {
+                slot: self.slot,
+                item: item.clone(),
+            });
+        }
+    }
+}
+
+/// Clicking a hotbar item uses it, like pressing its F-key.
+struct UseHotbarItem {
+    slot: HotbarSlot,
+}
+
+impl ClickHandler<ClientState> for UseHotbarItem {
+    fn handle_click(&self, _: &State<ClientState>, queue: &mut EventQueue<ClientState>) {
+        queue.queue(InputEvent::UseSkillInSlot { slot: self.slot });
+    }
+}
+
+struct HotbarRowsLayoutInfo<Slots, Items, Toggle, Switch> {
     slots: Slots,
+    items: Items,
     toggle: Toggle,
     bar_switch: Switch,
 }
 
 /// The two skill rows, the transparency toggle and the bar switch.
-struct HotbarRows<Slots, Toggle, Switch> {
+struct HotbarRows<Slots, Items, Toggle, Switch> {
     slots: Slots,
+    items: Items,
     toggle: Toggle,
     bar_switch: Switch,
 }
 
-impl<Slots, Toggle, Switch> HotbarRows<Slots, Toggle, Switch> {
-    fn new(slots: Slots, toggle: Toggle, bar_switch: Switch) -> Self {
-        Self { slots, toggle, bar_switch }
+impl<Slots, Items, Toggle, Switch> HotbarRows<Slots, Items, Toggle, Switch> {
+    fn new(slots: Slots, items: Items, toggle: Toggle, bar_switch: Switch) -> Self {
+        Self {
+            slots,
+            items,
+            toggle,
+            bar_switch,
+        }
     }
 }
 
-impl<Slots, Toggle, Switch> Element<ClientState> for HotbarRows<Slots, Toggle, Switch>
+impl<Slots, Items, Toggle, Switch> Element<ClientState> for HotbarRows<Slots, Items, Toggle, Switch>
 where
     Slots: Element<ClientState>,
+    Items: Element<ClientState>,
     Toggle: Element<ClientState>,
     Switch: Element<ClientState>,
 {
-    type LayoutInfo = HotbarRowsLayoutInfo<Slots::LayoutInfo, Toggle::LayoutInfo, Switch::LayoutInfo>;
+    type LayoutInfo = HotbarRowsLayoutInfo<Slots::LayoutInfo, Items::LayoutInfo, Toggle::LayoutInfo, Switch::LayoutInfo>;
 
     fn create_layout_info(
         &mut self,
@@ -210,6 +364,9 @@ where
             };
 
             let slots = self.slots.create_layout_info(state, store.child_store(0), &mut cell_resolvers);
+            // Same cell resolvers: every item overlay sits exactly on its skill
+            // slot and is laid out after it, so the item icon wins visually.
+            let items = self.items.create_layout_info(state, store.child_store(1), &mut cell_resolvers);
 
             let toggle_area = PartialArea {
                 left: cell_resolvers.toggle_left,
@@ -218,7 +375,7 @@ where
                 height: Some(HOTBAR_TOGGLE_SIZE),
             };
             let mut toggle_resolver = Resolver::new(toggle_area, 0.0, resolver.get_text_layouter());
-            let toggle = self.toggle.create_layout_info(state, store.child_store(1), &mut toggle_resolver);
+            let toggle = self.toggle.create_layout_info(state, store.child_store(2), &mut toggle_resolver);
 
             let switch_area = PartialArea {
                 left: cell_resolvers.switch_left,
@@ -229,11 +386,16 @@ where
             let mut switch_resolver = Resolver::new(switch_area, 0.0, resolver.get_text_layouter());
             let bar_switch = self
                 .bar_switch
-                .create_layout_info(state, store.child_store(2), &mut switch_resolver);
+                .create_layout_info(state, store.child_store(3), &mut switch_resolver);
 
             resolver.commit_used_height(window_height);
 
-            HotbarRowsLayoutInfo { slots, toggle, bar_switch }
+            HotbarRowsLayoutInfo {
+                slots,
+                items,
+                toggle,
+                bar_switch,
+            }
         })
     }
 
@@ -245,9 +407,10 @@ where
         layout: &mut WindowLayout<'a, ClientState>,
     ) {
         self.slots.lay_out(state, store.child_store(0), &layout_info.slots, layout);
-        self.toggle.lay_out(state, store.child_store(1), &layout_info.toggle, layout);
+        self.items.lay_out(state, store.child_store(1), &layout_info.items, layout);
+        self.toggle.lay_out(state, store.child_store(2), &layout_info.toggle, layout);
         self.bar_switch
-            .lay_out(state, store.child_store(2), &layout_info.bar_switch, layout);
+            .lay_out(state, store.child_store(3), &layout_info.bar_switch, layout);
     }
 }
 
@@ -464,6 +627,10 @@ where
             }
         });
 
+        let item_slots = std::array::from_fn::<_, VISIBLE_HOTBAR_SLOTS, _>(|slot| {
+            HotbarItemSlot::new(HotbarSlot(slot as u16))
+        });
+
         let transparency_toggle = round_toggle! {
             tooltip: client_state().localization().hotbar_transparency_button_tooltip(),
             state: transparent_path,
@@ -504,7 +671,7 @@ where
             minimum_height: minimum_height,
             maximum_height: maximum_height,
             elements: (
-                HotbarRows::new(slots, transparency_toggle, bar_switch),
+                HotbarRows::new(slots, item_slots, transparency_toggle, bar_switch),
             ),
         }
     }

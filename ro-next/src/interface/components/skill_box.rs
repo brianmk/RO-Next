@@ -322,9 +322,15 @@ where
             _ => (false, false),
         };
 
+        // An empty slot must not consume the mouse: the hotbar draws an item
+        // overlay in the same cell and that overlay has to see the hover while
+        // an item is dragged onto it. Empty slots still become drop targets
+        // while a skill is dragged.
+        let has_skill = state.try_get(&self.learnable_skill_path).is_some();
         let is_hovered = match is_drop_target || is_use_target {
             true => layout_info.area.check().any_mouse_mode().run(layout),
-            false => layout_info.area.check().run(layout),
+            false if has_skill => layout_info.area.check().run(layout),
+            false => false,
         };
 
         // The slot is designed for a 40 pixel box; a larger box (hotbar) scales

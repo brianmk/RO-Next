@@ -343,6 +343,13 @@ pub enum InputEvent {
         /// Skill to move.
         skill: LearnableSkill,
     },
+    /// Bind an inventory item (a consumable) to a hotbar slot.
+    AssignItemToHotbar {
+        /// Visible slot to bind.
+        slot: HotbarSlot,
+        /// Item that was dropped onto the slot.
+        item: InventoryItem<ResourceMetadata>,
+    },
     /// Cast a skill at the current mouse target.
     CastSkill {
         /// Id of the skill to cast.
