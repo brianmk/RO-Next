@@ -60,6 +60,12 @@ pub struct PointLight {
     /// presence lights are numerous, short ranged and not worth a cube map, so
     /// they opt out instead of competing for the slots.
     pub casts_shadow: bool,
+    /// Whether this is a character presence light.
+    ///
+    /// Presence lights are an accent and the shader adds them after the
+    /// stylized banding; ordinary map lights are not flagged even when they do
+    /// not cast a shadow.
+    pub accent: bool,
 }
 
 impl PointLight {
@@ -68,6 +74,10 @@ impl PointLight {
             position: self.position,
             color: self.color,
             range: self.range,
+            flags: match self.accent {
+                true => POINT_LIGHT_FLAG_ACCENT,
+                false => 0,
+            },
         });
     }
 
@@ -121,6 +131,10 @@ fn presence_light_color(tint: Color, share: f32, strength: f32) -> Color {
 
     Color::linear(tint[0] * brightness, tint[1] * brightness, tint[2] * brightness)
 }
+
+/// `PointLight::flags` bit the shader reads as "add this after the stylized
+/// banding". Mirrors `POINT_LIGHT_FLAG_ACCENT` in `forward.slang`.
+pub const POINT_LIGHT_FLAG_ACCENT: u32 = 1;
 
 /// Height above an entity's feet at which its presence light is placed, so the
 /// pool it throws lands on the ground instead of inside the sprite's legs.
@@ -191,6 +205,7 @@ impl PointLightManager {
             range,
             final_range: range,
             casts_shadow: true,
+            accent: false,
         });
     }
 
@@ -202,6 +217,7 @@ impl PointLightManager {
             range,
             final_range,
             casts_shadow: true,
+            accent: false,
         });
     }
 
@@ -293,6 +309,7 @@ impl PointLightManager {
                 range,
                 final_range: range,
                 casts_shadow: false,
+                accent: true,
             });
         }
     }
@@ -518,6 +535,37 @@ impl PointLightSet<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Presence lights have to be marked, and ordinary shadowless map lights
+    /// must not be: `casts_shadow` is false for both, so it cannot be used as
+    /// the marker.
+    #[test]
+    fn presence_lights_are_flagged_as_accents() {
+        let mut manager = PointLightManager::new();
+        manager.prepare();
+
+        // A map light through the normal path (no shadow slot requested).
+        manager.register(PointLightId::new(7), Point3::new(0.0, 0.0, 0.0), Color::WHITE, 50.0);
+
+        // A presence light, as `register_character_lights` builds it.
+        manager.point_lights.push(PointLight {
+            id: PointLightId::new(u32::MAX),
+            position: Point3::new(5.0, 4.0, 0.0),
+            color: Color::WHITE,
+            range: 13.0,
+            final_range: 13.0,
+            casts_shadow: false,
+            accent: true,
+        });
+
+        let set = manager.create_point_light_set(0);
+        let mut instructions = Vec::new();
+        set.render_point_lights(&mut instructions);
+
+        assert_eq!(instructions.len(), 2);
+        let flagged = instructions.iter().filter(|i| i.flags & POINT_LIGHT_FLAG_ACCENT != 0).count();
+        assert_eq!(flagged, 1, "exactly the presence light is an accent");
+    }
 
     /// The intensity has to survive the upload path as a linear value: the
     /// renderer runs `components_linear` on the light colour, so an sRGB-scaled

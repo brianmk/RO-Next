@@ -269,6 +269,7 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
         let directional_light_contribution = directional_light.color.rgb * (light_percent + specular) * visibility * baked_sun;
 
         var point_light_contribution = float3(0.0);
+        var accent_contribution = float3(0.0);
         for (var index = 0; index < light_count; index++) {
             let light_index = tile_light_indices[tile_index].indices[index];
             let light = point_lights[light_index];
@@ -301,9 +302,16 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
             let point_half_direction = normalize(light_direction + view_direction);
             let point_specular = pow(saturate(dot(normal, point_half_direction)), shininess) * specular_strength;
             let intensity = 10.0;
-            point_light_contribution +=
-                (light.color.rgb * intensity) * (light_percent + point_specular) * attenuation * visibility;
+            let contribution = (light.color.rgb * intensity) * (light_percent + point_specular) * attenuation * visibility;
+
+            if ((light.flags & POINT_LIGHT_FLAG_ACCENT) != 0) {
+                accent_contribution += contribution;
+            } else {
+                point_light_contribution += contribution;
+            }
         }
+
+        accent_contribution = min(accent_contribution, float3(PRESENCE_LIGHT_LIMIT, PRESENCE_LIGHT_LIMIT, PRESENCE_LIGHT_LIMIT));
 
         let base_color = diffuse_color.rgb * input.color;
 
@@ -323,7 +331,7 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
             return fragment_color;
         }
 
-        let light_contributions = saturate(ambient_light_contribution + directional_light_contribution + point_light_contribution);
+        let light_contributions = saturate(ambient_light_contribution + directional_light_contribution + point_light_contribution + accent_contribution);
         var color = base_color.rgb * light_contributions;
 
         if (global_uniforms.enhanced_lighting == 0) {

@@ -21,7 +21,16 @@ public struct PointLight {
     public var color: float4;
     public var range: float;
     public var texture_index: int;
+    /// Bit 0 marks a presence light: an artistic accent that is added after the
+    /// stylized banding, because the cel ramp quantises a pool that dim away.
+    public var flags: uint;
 }
+
+/// `PointLight::flags` bit set for the character presence lights.
+public static const var POINT_LIGHT_FLAG_ACCENT: uint = 1;
+/// Upper bound of the summed presence lights, so a crowd cannot add up to a
+/// bright patch on the ground.
+public static const var PRESENCE_LIGHT_LIMIT: float = 0.3;
 
 public struct KernelUniforms {
     // Shadow sampling patterns (Poisson disk samples)

@@ -215,6 +215,7 @@ func fragment(input: ModelVertexOutput) -> float4 {
         let directional_light_contribution = directional_light.color.rgb * light_percent * visibility * baked_sun;
 
         var point_light_contribution = float3(0.0);
+        var accent_contribution = float3(0.0);
         for (var index = 0; index < light_count; index++) {
             let light_index = tile_light_indices[tile_index].indices[index];
             let light = point_lights[light_index];
@@ -245,8 +246,18 @@ func fragment(input: ModelVertexOutput) -> float4 {
             }
 
             let intensity = 10.0;
-            point_light_contribution += (light.color.rgb * intensity) * light_percent * attenuation * visibility;
+            let contribution = (light.color.rgb * intensity) * light_percent * attenuation * visibility;
+
+            // Presence lights are added after the stylized banding below, so a
+            // pool that dim cannot be quantised away by the cel ramp.
+            if ((light.flags & POINT_LIGHT_FLAG_ACCENT) != 0) {
+                accent_contribution += contribution;
+            } else {
+                point_light_contribution += contribution;
+            }
         }
+
+        accent_contribution = min(accent_contribution, float3(PRESENCE_LIGHT_LIMIT, PRESENCE_LIGHT_LIMIT, PRESENCE_LIGHT_LIMIT));
 
         let base_color = diffuse_color.rgb * input.color;
 
@@ -282,6 +293,8 @@ func fragment(input: ModelVertexOutput) -> float4 {
             let rim = pow(1.0 - saturate(dot(normal, view_direction)), 4.0) * 0.08;
             light_contributions = saturate(light_contributions + rim);
         }
+
+        light_contributions = saturate(light_contributions + accent_contribution);
 
         var color = base_color.rgb * light_contributions;
 

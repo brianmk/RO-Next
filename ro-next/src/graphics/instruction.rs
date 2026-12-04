@@ -174,6 +174,8 @@ pub struct PointLightInstruction {
     pub position: Point3<f32>,
     pub color: Color,
     pub range: f32,
+    /// `POINT_LIGHT_FLAG_ACCENT` when this is a character presence light.
+    pub flags: u32,
 }
 
 /// Right now point light can't cast shadows of models that are not part of

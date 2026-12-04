@@ -9,6 +9,9 @@ public struct PointLight {
     public var color: float4;
     public var range: float;
     public var texture_index: int;
+    /// Unused here, but kept so that this copy stays byte-identical to the one
+    /// in `forward.slang`; the two read the same buffer.
+    public var flags: uint;
 }
 
 public struct TileLightIndices {

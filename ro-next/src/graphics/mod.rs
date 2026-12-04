@@ -326,7 +326,9 @@ pub(crate) struct PointLightData {
     color: [f32; 4],
     range: f32,
     texture_index: i32,
-    padding: [u32; 2],
+    /// `PointLight::flags`, see `POINT_LIGHT_FLAG_ACCENT`.
+    flags: u32,
+    padding: [u32; 1],
 }
 
 #[repr(C)]
@@ -548,6 +550,8 @@ impl Prepare for GlobalContext {
                 color: instruction.color.components_linear(),
                 range: instruction.range,
                 texture_index: (instance_index + 1) as i32,
+                // Shadow casters are never presence lights.
+                flags: 0,
                 padding: Default::default(),
             });
         }
@@ -558,6 +562,7 @@ impl Prepare for GlobalContext {
                 color: instruction.color.components_linear(),
                 range: instruction.range,
                 texture_index: 0,
+                flags: instruction.flags,
                 padding: Default::default(),
             });
         }
