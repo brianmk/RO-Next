@@ -70,5 +70,6 @@ where
     register_commerce(packet_handler)?;
     register_ui(packet_handler)?;
     register_misc(packet_handler, &buffers)?;
+    crate::packet_versions::noop_policy::register_framing_noops(packet_handler)?;
     Ok(())
 }

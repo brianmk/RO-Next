@@ -534,3 +534,60 @@ mod hotkey_packet_tests {
         assert_eq!(packet.tab, HotbarTab(1));
     }
 }
+
+/// `ZC_NOTIFY_EFFECT3` (0x0284 at PACKETVER 20190605): play an effect on an
+/// actor. Reuses the existing special-effect renderer.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0284)]
+#[packet_size(14)]
+pub struct NotifyEffect3Packet {
+    pub account_id: u32,
+    pub effect_id: u32,
+    pub value: u32,
+}
+
+/// `ZC_ITEM_PICKUP_PARTY` (0x02B8): another party member picked up an item.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x02B8)]
+#[packet_size(32)]
+pub struct ItemPickupPartyPacket {
+    pub account_id: u32,
+    pub item_id: u32,
+    pub identified: u8,
+    pub damaged: u8,
+    pub refine: u8,
+    pub cards: [u32; 4],
+    pub location: u16,
+    pub item_type: u8,
+}
+
+/// `ZC_PLAY_NPC_BGM` (0x07FE): play/change the background music.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x07FE)]
+#[packet_size(26)]
+pub struct PlayNpcBgmPacket {
+    #[length(24)]
+    pub bgm: String,
+}
+
+/// `ZC_CLEAR_DIALOG` (0x08D6): close the NPC dialog because the player is idle.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x08D6)]
+#[packet_size(6)]
+pub struct ClearDialogPacket {
+    pub npc_id: u32,
+}
+
+/// `ZC_MSG_COLOR` (0x09CD): display a `msgstringtable.txt` entry in a color.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x09CD)]
+#[packet_size(8)]
+pub struct MsgColorPacket {
+    pub message_id: u16,
+    pub color: u32,
+}

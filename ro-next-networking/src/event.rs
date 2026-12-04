@@ -528,6 +528,26 @@ pub enum NetworkEvent {
         online: bool,
         name: String,
     },
+    /// A party member picked up an item (`ZC_ITEM_PICKUP_PARTY`).
+    ItemPickupParty {
+        account_id: AccountId,
+        item_id: u32,
+    },
+    /// The server asked the client to change its background music
+    /// (`ZC_PLAY_NPC_BGM`).
+    PlayNpcBgm {
+        name: String,
+    },
+    /// The server closed the active NPC dialog because the player is idle
+    /// (`ZC_CLEAR_DIALOG`).
+    ClearDialog {
+        npc_id: u32,
+    },
+    /// Localized system message with a server-chosen color (`ZC_MSG_COLOR`).
+    MsgColor {
+        message_id: u16,
+        color: u32,
+    },
     SetHotkeyData {
         tab: HotbarTab,
         /// First visible server row of the tab (`ZC_SHORTCUT_KEY_LIST` rotate).
