@@ -84,7 +84,7 @@ pub(crate) trait Prepare {
 }
 
 #[derive(Copy, Clone, Default, Pod, Zeroable)]
-#[repr(C)]
+#[repr(C, align(16))]
 pub(crate) struct GlobalUniforms {
     view_projection: [[f32; 4]; 4],
     view: [[f32; 4]; 4],
@@ -119,12 +119,22 @@ pub(crate) struct GlobalUniforms {
     /// Debug illumination view (`LightingView`), `0` corners the normal
     /// shading.
     lighting_view: u32,
-    /// std140 padding to keep the struct a multiple of 16 bytes.
-    _lighting_view_padding: [u32; 3],
+    /// std140 puts the shader's `uint3` on the next 16-byte boundary and the
+    /// following `float2` on the next 8-byte one, so `baked_light_strength`
+    /// lands on byte 592. Rust packs `[u32; _]` on a four-byte boundary and
+    /// would put it on 576, so the 28 bytes from 564 to 592 are spelled out
+    /// here; `repr(C)` never adds that padding by itself.
+    _lighting_view_padding: [u32; 7],
     /// Baked lightmap strength: x for the ambient term, y for the sun.
     baked_light_strength: [f32; 2],
     _baked_light_padding: [f32; 2],
 }
+
+// The shader's std140 `GlobalUniforms` is 608 bytes and wgpu binds the whole
+// buffer, so a size mismatch here silently shifts every field after
+// `lighting_view` instead of failing loudly. Sizes and offsets were checked
+// against `spirv-dis` output of the compiled forward pass.
+const _: () = assert!(std::mem::size_of::<GlobalUniforms>() == 608);
 
 #[derive(Copy, Clone, Pod, Zeroable)]
 #[repr(C)]
@@ -511,7 +521,7 @@ impl Prepare for GlobalContext {
             moon_fill: instructions.uniforms.moon_fill.components_linear(),
             weather: instructions.uniforms.weather,
             lighting_view: instructions.uniforms.lighting_view.into(),
-            _lighting_view_padding: [0; 3],
+            _lighting_view_padding: [0; 7],
             baked_light_strength: instructions.uniforms.baked_light_strength,
             _baked_light_padding: [0.0; 2],
         };
