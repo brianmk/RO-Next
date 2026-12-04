@@ -342,20 +342,23 @@ impl GameFileLoader {
         let archive = Box::new(SevenZipArchive::from_path(path));
 
         let Some(hash_file) = archive.get_file_by_path(HASH_FILE_PATH) else {
-            #[cfg(feature = "debug")]
-            print_debug!("Can't find game hash file. Using empty cache");
+            crate::logging::log_warn!(
+                "cache: `{CACHE_FILE_NAME}` has no `{HASH_FILE_PATH}`; ignoring it and decoding textures from the source assets"
+            );
             return;
         };
 
-        let Ok(_hash) = Hash::from_hex(hash_file) else {
-            #[cfg(feature = "debug")]
-            print_debug!("Can't read game hash file. Using empty cache");
+        let Ok(cache_hash) = Hash::from_hex(hash_file) else {
+            crate::logging::log_warn!(
+                "cache: `{CACHE_FILE_NAME}` has an unreadable `{HASH_FILE_PATH}`; ignoring it and decoding textures from the source assets"
+            );
             return;
         };
 
-        #[cfg(feature = "debug")]
-        if _hash != game_file_hash {
-            print_debug!("[{}] Cache is out of sync. Please re-sync or delete the cache", "error".red());
+        if cache_hash != game_file_hash {
+            crate::logging::log_warn!(
+                "cache: `{CACHE_FILE_NAME}` is out of sync with the game archives (cache {cache_hash}, archives {game_file_hash}); delete it to rebuild"
+            );
         }
 
         self.add_archive(archive, false);

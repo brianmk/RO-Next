@@ -1943,6 +1943,16 @@ where
         }
     }
 
+    /// Persists which server row of a hotkey tab is shown first.
+    ///
+    /// Sent by `Ctrl+F12` (`CZ_SHORTCUTKEYBAR_ROTATE2`, 0x0B22) so the next
+    /// login restores the same rotated bar.
+    pub fn set_hotkey_row_shift(&mut self, tab: HotbarTab, rowshift: u8) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(RotateHotkeyBarPacket::new(tab, rowshift)),
+        }
+    }
+
     pub fn select_buy_or_sell(&mut self, shop_id: ShopId, buy_or_sell: BuyOrSellOption) -> Result<(), NotConnectedError> {
         match self.map_server_packet_version()? {
             SupportedPacketVersion::_20220406 => self.send_map_server_packet(SelectBuyOrSellPacket::new(shop_id, buy_or_sell)),

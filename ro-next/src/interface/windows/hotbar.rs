@@ -1,11 +1,11 @@
 //! Hotbar window: two slim rows of nine large skill slots with the
 //! transparency toggle and the bar switch on the right.
 //!
-//! The 2019 server keeps a hotbar as four tabs with 38 entries each (four rows
-//! of nine, then two quick slots). The window draws two visible rows of the
+//! The 2019 server keeps two hotbar tabs with 38 entries each (four rows of
+//! nine, then two quick slots). The window draws two visible rows of the
 //! active tab; `Ctrl+F12` rotates the visible rows through the four regular
-//! rows of the bar and the bar switch swaps the two server bars (tabs 0 and
-//! 1). `F12` hides and shows the whole window (handled by the input layer).
+//! rows of the bar and the bar switch swaps the two server tabs. `F12` hides
+//! and shows the whole window (handled by the input layer).
 //!
 //! The window is a fixed-size HUD element: it is opened at the bottom center of
 //! the screen (the client positions it, so it stays centered at every

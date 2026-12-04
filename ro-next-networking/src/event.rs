@@ -530,6 +530,8 @@ pub enum NetworkEvent {
     },
     SetHotkeyData {
         tab: HotbarTab,
+        /// First visible server row of the tab (`ZC_SHORTCUT_KEY_LIST` rotate).
+        rotate: u8,
         hotkeys: Vec<HotkeyState>,
     },
     OpenShop {

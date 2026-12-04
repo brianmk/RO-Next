@@ -143,7 +143,18 @@ impl Client {
             unreachable!("handle_input_rotate_hotbar_rows called with a different event variant");
         };
 
-        self.client_state.follow_mut(client_state().hotbar()).rotate_rows(delta);
+        let tab = self.client_state.follow(client_state().hotbar()).active_tab();
+        let row = self.client_state.follow_mut(client_state().hotbar()).rotate_rows(delta);
+
+        // Persist the rotated row server-side (`CZ_SHORTCUTKEYBAR_ROTATE2`);
+        // the next login's ZC_SHORTCUT_KEY_LIST echo restores it.
+        if self
+            .networking_system
+            .set_hotkey_row_shift(ragnarok_packets::HotbarTab(tab as u16), row as u8)
+            .is_err()
+        {
+            crate::logging::log_debug!("hotbar: could not persist the rotated row (not connected)");
+        }
     }
 
     /// `InputEvent::BeginRebind`.

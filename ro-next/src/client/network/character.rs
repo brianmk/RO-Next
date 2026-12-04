@@ -641,7 +641,7 @@ impl Client {
 
     /// `NetworkEvent::SetHotkeyData`.
     pub(crate) fn handle_set_hotkey_data(&mut self, event: NetworkEvent, client_tick: ClientTick) {
-        let NetworkEvent::SetHotkeyData { tab, hotkeys } = event else {
+        let NetworkEvent::SetHotkeyData { tab, rotate, hotkeys } = event else {
             unreachable!("handle_set_hotkey_data called with a different event variant");
         };
 
@@ -655,7 +655,31 @@ impl Client {
             return;
         }
 
+        // The server also restores which row of the tab is visible first
+        // (`rotate`, saved by Ctrl+F12). It used to be discarded, so a
+        // rotated bar snapped back to row 0 on the next login.
+        self.client_state
+            .follow_mut(client_state().hotbar())
+            .set_rotation(tab_index, rotate);
+
         let job_id = self.client_state.try_follow(this_entity()).map(Entity::get_job_id);
+        if job_id.is_none() {
+            crate::logging::warn_once(
+                module_path!(),
+                "hotkeys-without-player-job",
+                format_args!(
+                    "hotkeys: received tab {} before the player entity/job was known; skill hotkeys cannot be resolved",
+                    tab.0
+                ),
+            );
+        }
+        crate::logging::log_debug!(
+            "hotkeys: tab {} rotate {} entries {} player_job {:?}",
+            tab.0,
+            rotate,
+            hotkeys.len(),
+            job_id.map(|job| job.0)
+        );
 
         for (index, hotkey) in hotkeys.into_iter().take(HOTBAR_ENTRIES_PER_TAB).enumerate() {
             match hotkey {
@@ -670,6 +694,11 @@ impl Client {
                         let mut skill = self.async_loader.request_learnable_skill_load(job_id, skill_id, client_tick);
                         skill.maximum_level.0 = hotkey.quantity_or_skill_level;
 
+                        crate::logging::log_debug!(
+                            "hotkeys: apply skill tab {tab_index} slot {index} id {} lvl {}",
+                            skill_id.0,
+                            skill.maximum_level.0
+                        );
                         self.client_state
                             .follow_mut(client_state().hotbar())
                             .apply_skill(tab_index, index, Some(skill));
@@ -690,6 +719,31 @@ impl Client {
         // Refresh the visible slots when the active tab was updated
         // (also for tabs other than 0).
         self.client_state.follow_mut(client_state().hotbar()).refresh_visible_slots();
+
+        let hotbar = self.client_state.follow(client_state().hotbar());
+        let visible: Vec<Option<u16>> = (0..crate::state::hotbar::VISIBLE_HOTBAR_SLOTS)
+            .map(|slot| {
+                hotbar
+                    .get_skill_in_slot(HotbarSlot(slot as u16))
+                    .as_ref()
+                    .map(|skill| skill.skill_id.0)
+            })
+            .collect();
+        crate::logging::log_debug!("hotkeys: visible skill slots {:?}", visible);
+
+        // The hotbar window is already open during the login burst; its layout
+        // was built while the slots were empty. The state change above does not
+        // invalidate the interface by itself, so without this the icons only
+        // appeared after an unrelated window/resize event.
+        self.interface.invalidate_layouts();
+
+        let learned_skills = self.client_state.follow(client_state().skill_tree().skills()).len();
+        let skill_hotkeys = visible.iter().filter(|skill| skill.is_some()).count();
+        if learned_skills == 0 && skill_hotkeys > 0 {
+            crate::logging::log_warn!(
+                "hotkeys: server sent {skill_hotkeys} skill hotkey(s) but the learned skill list is empty; ZC_SKILLINFO_LIST was lost or not sent"
+            );
+        }
     }
 
     /// `NetworkEvent::StatUpFailed`.

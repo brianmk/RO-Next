@@ -37,13 +37,44 @@ impl SkillIcons {
             .to_string();
 
         let mut table = HashMap::with_capacity(skill_information_table.len());
+        let mut exact_count = 0usize;
+        let mut alias_count = 0usize;
+        let mut generic_count = 0usize;
 
         for (skill_id, skill_information) in skill_information_table {
-            table.insert(
-                *skill_id,
-                resolve(game_file_loader, *skill_id, &skill_information.file_name, &generic),
-            );
+            let resolved = resolve(game_file_loader, *skill_id, &skill_information.file_name, &generic);
+            let exact = resolved == format!("아이템\\{}", skill_information.file_name);
+
+            if resolved == generic {
+                generic_count += 1;
+                crate::logging::log_debug!(
+                    "skill icons: skill {} ({}) has no exact/alias icon; using generic `{}`",
+                    skill_id.0,
+                    skill_information.file_name,
+                    generic
+                );
+            } else if exact {
+                exact_count += 1;
+            } else {
+                alias_count += 1;
+                crate::logging::log_debug!(
+                    "skill icons: skill {} ({}) uses alias `{}` instead of the missing exact icon",
+                    skill_id.0,
+                    skill_information.file_name,
+                    resolved
+                );
+            }
+
+            table.insert(*skill_id, resolved);
         }
+
+        crate::logging::log_info!(
+            "skill icons: {} exact, {} alias, {} generic fallback (of {} skills)",
+            exact_count,
+            alias_count,
+            generic_count,
+            table.len()
+        );
 
         Self { table, generic }
     }

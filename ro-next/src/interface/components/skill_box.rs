@@ -395,6 +395,16 @@ where
                 false => *state.get(&client_theme().skill_tree().unlearned_skill_color()),
             };
 
+            if learnable_skill.actions.is_none() || learnable_skill.sprite.is_none() {
+                crate::logging::log_trace!(
+                    "skill box: skill {} ({}) has no sprite/actions yet (sprite={}, actions={})",
+                    learnable_skill.skill_id.0,
+                    learnable_skill.file_name,
+                    learnable_skill.sprite.is_some(),
+                    learnable_skill.actions.is_some()
+                );
+            }
+
             if let Some(actions) = &learnable_skill.actions
                 && let Some(sprite) = &learnable_skill.sprite
             {
