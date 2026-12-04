@@ -15,6 +15,8 @@
 
 use std::sync::Arc;
 
+use wgpu::BlendFactor;
+
 use cgmath::{Point3, Vector2, Vector3};
 
 use crate::graphics::{Color, ScreenSize, Texture};
@@ -89,6 +91,54 @@ impl CastCircle {
     }
 }
 
+impl CastCircle {
+    /// Draws one of the cast rings as a circular fan.
+    ///
+    /// `ring_liner.tga` is a square radial texture. Drawing it as a ground quad
+    /// exposed the square border while casting, so sample it through the
+    /// inscribed circle instead (same fix as the level aura ring).
+    #[allow(clippy::too_many_arguments)]
+    fn render_ring(
+        &self,
+        renderer: &mut EffectRenderer,
+        camera: &dyn Camera,
+        texture: Arc<Texture>,
+        color: Color,
+        center: Point3<f32>,
+        radius: f32,
+        rotation: f32,
+    ) {
+        const SEGMENTS: usize = 64;
+
+        let center_uv = Vector2::new(0.5, 0.5);
+        let point = |angle: f32| {
+            let x = angle.cos();
+            let z = angle.sin();
+            (
+                center + Vector3::new(radius * x, 0.0, radius * z),
+                Vector2::new(0.5 + 0.5 * x, 0.5 + 0.5 * z),
+            )
+        };
+
+        for segment in 0..SEGMENTS {
+            let start = rotation + std::f32::consts::TAU * segment as f32 / SEGMENTS as f32;
+            let end = rotation + std::f32::consts::TAU * (segment + 1) as f32 / SEGMENTS as f32;
+            let (first, first_uv) = point(start);
+            let (second, second_uv) = point(end);
+
+            renderer.render_triangle(
+                camera,
+                [center, first, second],
+                [center_uv, first_uv, second_uv],
+                color,
+                BlendFactor::One,
+                BlendFactor::One,
+                texture.clone(),
+            );
+        }
+    }
+}
+
 impl EffectBase for CastCircle {
     fn culling_position(&self) -> Option<Point3<f32>> {
         Some(self.center.to_position() + self.offset)
@@ -141,40 +191,24 @@ impl EffectBase for CastCircle {
             ],
         );
 
-        render_world_quad(
+        self.render_ring(
             renderer,
             camera,
-            anchor,
-            screen_size,
             self.ring_texture.clone(),
             Color::rgba(color.red * 0.55, color.green * 0.55, color.blue * 0.55, 1.0),
-            self.corners(anchor, self.radius, self.time * self.config.ring_rotation_speed),
-            [
-                Vector2::new(0.0, 0.0),
-                Vector2::new(1.0, 0.0),
-                Vector2::new(0.0, 1.0),
-                Vector2::new(1.0, 1.0),
-            ],
+            anchor + self.offset,
+            self.radius,
+            self.time * self.config.ring_rotation_speed,
         );
 
-        render_world_quad(
+        self.render_ring(
             renderer,
             camera,
-            anchor,
-            screen_size,
             self.ring_texture.clone(),
             Color::rgba(color.red * 0.4, color.green * 0.4, color.blue * 0.4, 1.0),
-            self.corners(
-                anchor,
-                self.radius * self.config.inner_ring_scale,
-                self.time * self.config.inner_ring_rotation_speed,
-            ),
-            [
-                Vector2::new(0.0, 0.0),
-                Vector2::new(1.0, 0.0),
-                Vector2::new(0.0, 1.0),
-                Vector2::new(1.0, 1.0),
-            ],
+            anchor + self.offset,
+            self.radius * self.config.inner_ring_scale,
+            self.time * self.config.inner_ring_rotation_speed,
         );
     }
 }
