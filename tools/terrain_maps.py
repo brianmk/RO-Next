@@ -25,7 +25,7 @@ never lifts a whole tile off the collision grid:
     displacement_world = (sample - 0.5) * 2 * amplitude
 
     python3 tools/terrain_maps.py --albedo <overlay>/data/texture \\
-        --only 필드바닥 --out terrain --engine deepbump
+        --only 필드바닥 --out terrain --engine deepbump --amplitude-scale 4
 
 Outputs:
     <out>/data/texture/<rel>/<name>_n.png   normal map (RGB8, OpenGL, Y+)
@@ -328,7 +328,7 @@ def process(source: Path, root: Path, out: Path, args, work: Path) -> TextureRes
     relief = float(height01.std())
     # The AI reports flatness honestly (grass), so scale the class amplitude by
     # how much relief the field actually has.
-    amplitude = round(base_amplitude * min(1.0, max(0.05, relief / 0.10)), 3)
+    amplitude = round(base_amplitude * min(1.0, max(0.05, relief / 0.10)) * args.amplitude_scale, 3)
 
     normal = normals_from_height(height01, amplitude, size=columns)
 
@@ -455,6 +455,13 @@ def main() -> int:
     parser.add_argument("--tile-cutoff", type=float, default=3.0, help="low-frequency cycles removed to keep tiling")
     parser.add_argument("--seal-band", type=int, default=8, help="pixels blended across the wrap edge")
     parser.add_argument("--height-smooth", type=int, default=2, help="wrap blur passes on the height before normals")
+    parser.add_argument(
+        "--amplitude-scale",
+        type=float,
+        default=1.0,
+        help="multiplier on the per-material amplitude, applied before the normals are derived. "
+        "The shipped Prontera/Geffen set was generated with 4 (cobbles 0.28 -> 1.12)",
+    )
     args = parser.parse_args()
 
     root = args.albedo.resolve()

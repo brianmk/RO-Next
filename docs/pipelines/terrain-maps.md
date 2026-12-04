@@ -21,12 +21,17 @@ would sink the player's feet by the full amplitude on every tile.
 ```bash
 # DeepBump engine (GPL-3.0, external build step -- never bundled in the client)
 python3 tools/terrain_maps.py --albedo <overlay>/data/texture --only 필드바닥 \
-    --out terrain --engine deepbump
+    --out terrain --engine deepbump --amplitude-scale 4
 
 # model-free fallback (MIT-clean): luminance slopes + Frankot-Chellappa integration
 python3 tools/terrain_maps.py --albedo <overlay>/data/texture --only 필드바닥 \
     --out terrain --engine builtin
 ```
+
+`--amplitude-scale` multiplies the per-material amplitudes before the normals are derived from
+the same height, so relief and shading stay consistent. The shipped Prontera/Geffen set and the
+dungeon set were both generated with `4` (cobbles `0.28 -> 1.12`, default `0.15 -> 0.6`); the
+class table on its own is a quarter of the tuned values.
 
 DeepBump lives outside the repository (`~/tools/deepbump` by default: `cli.py`,
 `deepbump256.onnx`, and a venv with `onnxruntime`). Get it from
