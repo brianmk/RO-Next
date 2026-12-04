@@ -632,6 +632,53 @@ impl Aura {
         }
     }
 
+    /// Draws a textured disc as a triangle fan.
+    ///
+    /// The texture is sampled through the inscribed circle (`uv` is the
+    /// normalized position inside that circle), which hides the square corners
+    /// of radial textures such as `ring_liner.tga`.
+    #[allow(clippy::too_many_arguments)]
+    fn render_ground_disc(
+        renderer: &mut EffectRenderer,
+        camera: &dyn Camera,
+        texture: Arc<Texture>,
+        color: Color,
+        anchor: Point3<f32>,
+        radius: f32,
+        height: f32,
+        rotation: f32,
+    ) {
+        const SEGMENTS: usize = 64;
+
+        let center = anchor + Vector3::new(0.0, height, 0.0);
+        let center_uv = Vector2::new(0.5, 0.5);
+        let point = |angle: f32| {
+            let x = angle.cos();
+            let z = angle.sin();
+            (
+                anchor + Vector3::new(radius * x, height, radius * z),
+                Vector2::new(0.5 + 0.5 * x, 0.5 + 0.5 * z),
+            )
+        };
+
+        for segment in 0..SEGMENTS {
+            let start = rotation + std::f32::consts::TAU * segment as f32 / SEGMENTS as f32;
+            let end = rotation + std::f32::consts::TAU * (segment + 1) as f32 / SEGMENTS as f32;
+            let (first, first_uv) = point(start);
+            let (second, second_uv) = point(end);
+
+            renderer.render_triangle(
+                camera,
+                [center, first, second],
+                [center_uv, first_uv, second_uv],
+                color,
+                BlendFactor::One,
+                BlendFactor::One,
+                texture.clone(),
+            );
+        }
+    }
+
     /// The official `GroundAura`: two flat, pulsing textured quads on the
     /// ground below the character.
     fn render_ground_aura(
@@ -872,12 +919,15 @@ impl EffectBase for Aura {
         self.render_ground_aura(renderer, camera, screen_size, anchor, scale);
 
         // Outer rotating ring.
+        //
+        // `ring_liner.tga` is a square radial texture: drawing it as a quad
+        // leaves the square border visible where the rays reach the texture
+        // edge. A triangle fan samples the same texture through an inscribed
+        // circle, so the ring ends in a clean circle.
         if let Some(texture) = self.ring_liner.clone() {
-            render_world_quad(
+            Self::render_ground_disc(
                 renderer,
                 camera,
-                anchor,
-                screen_size,
                 texture,
                 Color::rgba(
                     color.red * 0.6 * pulse,
@@ -885,8 +935,10 @@ impl EffectBase for Aura {
                     color.blue * 0.6 * pulse,
                     1.0,
                 ),
-                Self::ground_quad(anchor, radius, self.time * RING_ROTATION_SPEED, RING_HEIGHT),
-                texture_coordinates,
+                anchor,
+                radius,
+                RING_HEIGHT,
+                self.time * RING_ROTATION_SPEED,
             );
         }
 
