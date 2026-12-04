@@ -72,7 +72,7 @@ const SITTING_HEIGHT_FACTOR: f32 = 12.0 / 21.0;
 /// noticeable fraction of a world unit instead of a few centimetres because the
 /// depth buffer precision at the default camera distance is coarse enough for a
 /// 0.15 unit lift to z-fight on sloped cobblestone. Shared by every style.
-const GROUND_LIFT: f32 = 1.0;
+const GROUND_LIFT: f32 = 1.5;
 
 /// Multiplier for a pulsing layer at the given time.
 fn pulse(time: f32, spec: &StatusAuraSpec, phase: f32) -> f32 {

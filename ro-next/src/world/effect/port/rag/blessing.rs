@@ -47,6 +47,9 @@ impl PortedEffect for Blessing {
                 state.alpha_speed = state.max_alpha / 30.0;
                 state.fade_out_cnt = state.duration - 30;
                 state.init_segment();
+                // Lift the halo slightly: at exactly ground level it z-fights
+                // with the terrain on sloped maps.
+                state.delta_pos2 = [0.0, 0.75, 0.0];
                 state.texture = Some("effect\\alpha_down.tga");
             }
         }
