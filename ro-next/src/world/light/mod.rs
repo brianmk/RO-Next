@@ -108,6 +108,20 @@ const ENTITY_SHADOW_CENTER_HEIGHT: f32 = 7.0;
 /// Conservative radius of the bounding sphere of an entity used for culling.
 const ENTITY_SHADOW_RADIUS: f32 = 15.0;
 
+/// Builds the colour of a presence light.
+///
+/// The tint is authored in sRGB, so it is converted once and the intensity is
+/// applied in **linear** space: the renderer converts the light colour to
+/// linear on upload, and scaling an sRGB colour by the intensity instead makes
+/// a light this dim about thirteen times darker than intended, which is
+/// exactly the range where it stops being visible at all.
+fn presence_light_color(tint: Color, share: f32, strength: f32) -> Color {
+    let brightness = share * strength / POINT_LIGHT_SHADER_GAIN;
+    let tint = tint.components_linear();
+
+    Color::linear(tint[0] * brightness, tint[1] * brightness, tint[2] * brightness)
+}
+
 /// Height above an entity's feet at which its presence light is placed, so the
 /// pool it throws lands on the ground instead of inside the sprite's legs.
 const CHARACTER_LIGHT_HEIGHT: f32 = 4.0;
@@ -268,13 +282,7 @@ impl PointLightManager {
                 false => (NPC_LIGHT_RANGE, NPC_LIGHT_SHARE),
             };
 
-            let brightness = share * strength / POINT_LIGHT_SHADER_GAIN;
-            let color = Color {
-                red: tint.red * brightness,
-                green: tint.green * brightness,
-                blue: tint.blue * brightness,
-                alpha: 1.0,
-            };
+            let color = presence_light_color(tint, share, strength);
 
             self.point_lights.push(PointLight {
                 // Presence lights never cast a shadow, so they can share the
@@ -504,5 +512,32 @@ impl PointLightSet<'_> {
                 ground_item.render(instructions, &camera, client_tick);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The intensity has to survive the upload path as a linear value: the
+    /// renderer runs `components_linear` on the light colour, so an sRGB-scaled
+    /// intensity comes out roughly thirteen times too dark for these small
+    /// numbers and the presence light disappears.
+    #[test]
+    fn presence_light_keeps_its_linear_intensity() {
+        let tint = Color::rgb(0.62, 0.72, 1.0);
+        let share = PLAYER_LIGHT_SHARE;
+        let strength = 0.35;
+
+        let color = presence_light_color(tint, share, strength);
+        let linear = color.components_linear();
+
+        // The blue channel has the full tint, so it carries the whole intensity.
+        let expected = share * strength / POINT_LIGHT_SHADER_GAIN;
+        assert!((linear[2] - expected).abs() < 1e-4, "linear intensity was {}, expected {expected}", linear[2]);
+
+        // And the shader multiplies by ten again, so the light contributes the
+        // share of the light sum it was designed to.
+        assert!((linear[2] * POINT_LIGHT_SHADER_GAIN - share * strength).abs() < 1e-3);
     }
 }

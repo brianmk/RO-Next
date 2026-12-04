@@ -123,6 +123,32 @@ impl Color {
         Self::rgba(1.0 - self.red, 1.0 - self.blue, 1.0 - self.green, self.alpha)
     }
 
+    /// Builds a color from **linear** RGB components.
+    ///
+    /// [`Self::components_linear`] converts back on the way to the shader, so a
+    /// value that means a physical light intensity has to be authored here
+    /// rather than in [`Self::rgb`]: `rgb` takes sRGB, and passing a small
+    /// intensity to it makes the light roughly thirteen times darker because
+    /// the encode curve is applied on top of it.
+    pub fn linear(red: f32, green: f32, blue: f32) -> Self {
+        fn encode(channel: f32) -> f32 {
+            let channel = channel.clamp(0.0, 1.0);
+
+            if channel <= 0.003_130_8 {
+                channel * 12.92
+            } else {
+                1.055 * channel.powf(1.0 / 2.4) - 0.055
+            }
+        }
+
+        Self {
+            red: encode(red),
+            green: encode(green),
+            blue: encode(blue),
+            alpha: 1.0,
+        }
+    }
+
     /// Converts the sRGB color into a linear representation for the shaders.
     /// Since we use pre-multiplied alpha blending, we premultiply the alpha
     /// here too.
