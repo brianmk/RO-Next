@@ -154,15 +154,10 @@ func fragment(input: ForwardEntityBindlessVertexOutput) -> ForwardEntityFragment
         let flat_scale = additive_value + (1.0 - additive_value) * alpha_channel;
         flat_output.color = float4(input.color.rgb * flat_scale, alpha_channel);
 
-        // Same flat-outline depth fix as `entity.slang`: the 1-3% outline
-        // copies must stay behind the body, otherwise the additive copies
-        // cover the full silhouette.
-        let depth_offset = input.depth_offset * input.original_depth_offset;
-        let curvature_offset = (0.5 - pow(input.curvature, 2.0)) * input.original_curvature;
-        let view_position = mul(global_uniforms.view, input.world_position);
-        let adjusted_view_position = view_position - float4(0.0, 0.0, depth_offset + curvature_offset, 0.0);
-        let adjusted_clip_position = mul(global_uniforms.view_projection, adjusted_view_position);
-        flat_output.depth = saturate(adjusted_clip_position.z / adjusted_clip_position.w);
+        // Same flat-outline depth fix as `entity.slang`: bias the 1-3%
+        // outline copies slightly behind the body (smaller reverse-z depth)
+        // so only their rim stays visible.
+        flat_output.depth = saturate(input.position.z - 0.001);
         return flat_output;
     }
 

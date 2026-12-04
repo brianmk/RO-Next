@@ -168,17 +168,12 @@ func fragment(input: ForwardEntityVertexOutput) -> ForwardEntityFragmentOutput {
         let flat_scale = additive_value + (1.0 - additive_value) * alpha_channel;
         flat_output.color = float4(input.color.rgb * flat_scale, alpha_channel);
 
-        // Honour the instance depth offset: the flat outline copies are scaled
-        // 1-3% and pushed behind the body. Using the unadjusted clip depth made
-        // them depth-equal with the body, so the additive copies covered the
-        // whole silhouette (solid blue Soul Link / Asura Body) instead of
-        // leaving only the rim.
-        let depth_offset = input.depth_offset * input.original_depth_offset;
-        let curvature_offset = (0.5 - pow(input.curvature, 2.0)) * input.original_curvature;
-        let view_position = mul(global_uniforms.view, input.world_position);
-        let adjusted_view_position = view_position - float4(0.0, 0.0, depth_offset + curvature_offset, 0.0);
-        let adjusted_clip_position = mul(global_uniforms.view_projection, adjusted_view_position);
-        flat_output.depth = saturate(adjusted_clip_position.z / adjusted_clip_position.w);
+        // Outline copies are scaled 1-3% and must stay *behind* the body so
+        // only their rim shows. A fixed reverse-z bias is safer than the layer
+        // depth offset: equal depth let the additive copies flood the whole
+        // silhouette, and the offset's view-space sign pushed them in front
+        // (solid blue character). Farther = smaller reverse-z depth.
+        flat_output.depth = saturate(input.position.z - 0.001);
         return flat_output;
     }
 
