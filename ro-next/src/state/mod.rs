@@ -22,6 +22,7 @@ pub mod minimap;
 pub mod monster_database;
 pub mod navigation;
 pub mod notifications;
+pub mod personal_info;
 pub mod party;
 pub mod party_booking;
 pub mod quest_log;
@@ -100,6 +101,7 @@ use crate::state::minimap::Minimap;
 use crate::state::monster_database::MonsterDatabaseState;
 use crate::state::navigation::Navigation;
 use crate::state::notifications::NotificationHud;
+use crate::state::personal_info::PersonalInfo;
 use crate::state::party::Party;
 use crate::state::party_booking::PartyBooking;
 use crate::state::quest_log::QuestLog;
@@ -360,6 +362,8 @@ pub struct ClientState {
     /// Transient notification HUD entries (broadcast/pickup/level-up/quest).
     #[hidden_element]
     notifications: NotificationHud,
+    /// Personal EXP/death/drop rates (`ZC_PERSONAL_INFOMATION`).
+    personal_info: PersonalInfo,
     /// Active status effects (buffs/debuffs) of the player shown in the buff
     /// bar.
     status_effects: StatusEffects,
@@ -780,6 +784,7 @@ impl ClientState {
             chat_messages,
             whisper,
             notifications,
+            personal_info: PersonalInfo::default(),
             status_effects: StatusEffects::default(),
             party,
             guild,

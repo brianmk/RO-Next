@@ -146,5 +146,12 @@ where
         success: packet.result != 0,
     })?;
 
+    packet_handler.register(|packet: PersonalInfoPacket| NetworkEvent::PersonalInfo {
+        total_experience: packet.total_experience,
+        total_death_penalty: packet.total_death_penalty,
+        total_drop_rate: packet.total_drop_rate,
+        details: packet.details,
+    })?;
+
     Ok(())
 }

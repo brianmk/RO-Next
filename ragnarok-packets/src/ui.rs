@@ -591,3 +591,26 @@ pub struct MsgColorPacket {
     pub message_id: u16,
     pub color: u32,
 }
+
+/// One rate detail of [`PersonalInfoPacket`].
+#[derive(Debug, Clone, ByteConvertable, FixedByteSize)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+pub struct PersonalInfoDetail {
+    pub info_type: u8,
+    pub experience_rate: u16,
+    pub death_penalty: u16,
+    pub drop_rate: u16,
+}
+
+/// Personal EXP/death/drop rate summary (`ZC_PERSONAL_INFOMATION`, 0x097B).
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x097B)]
+#[variable_length]
+pub struct PersonalInfoPacket {
+    pub total_experience: u32,
+    pub total_death_penalty: u32,
+    pub total_drop_rate: u32,
+    #[repeating_remaining]
+    pub details: Vec<PersonalInfoDetail>,
+}

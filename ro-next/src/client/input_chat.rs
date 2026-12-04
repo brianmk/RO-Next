@@ -257,6 +257,12 @@ impl Client {
             return;
         }
 
+        // Personal rate summary (`/rates`), fed by `ZC_PERSONAL_INFOMATION`.
+        if text.trim().eq_ignore_ascii_case("/rates") {
+            self.input_event_buffer.push(InputEvent::TogglePersonalInfoWindow);
+            return;
+        }
+
         // Local environment diagnostics (`/env`). This shows the local clock,
         // the server SKE state and the active weather without touching the
         // server.

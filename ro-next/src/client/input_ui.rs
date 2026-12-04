@@ -196,6 +196,19 @@ impl Client {
         }
     }
 
+    /// `InputEvent::TogglePersonalInfoWindow`.
+    pub(crate) fn handle_input_toggle_personal_info_window(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
+        let InputEvent::TogglePersonalInfoWindow = event else {
+            unreachable!("handle_input_toggle_personal_info_window called with a different event variant");
+        };
+
+        if self.interface.is_window_with_class_open(WindowClass::PersonalInfo) {
+            self.interface.close_window_with_class(WindowClass::PersonalInfo);
+        } else {
+            self.interface.open_window(PersonalInfoWindow);
+        }
+    }
+
     /// `InputEvent::ResetWindowLayout`.
     ///
     /// Restores the shipped default window layout, persists it as the new

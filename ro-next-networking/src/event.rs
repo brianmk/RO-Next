@@ -528,6 +528,13 @@ pub enum NetworkEvent {
         online: bool,
         name: String,
     },
+    /// Personal EXP/death/drop rates (`ZC_PERSONAL_INFOMATION`).
+    PersonalInfo {
+        total_experience: u32,
+        total_death_penalty: u32,
+        total_drop_rate: u32,
+        details: Vec<ragnarok_packets::PersonalInfoDetail>,
+    },
     /// Result of a character-name lookup (`ZC_CHECKNAME`).
     CheckedName {
         character_id: u32,

@@ -117,7 +117,6 @@ pub const FRAMING_NOOPS: &[(u16, &str)] = &[
     // they cannot desynchronize the stream until that work lands.
     (0x01F2, "ZC_UPDATE_CHARSTAT: legacy character stat update; no matching client panel"),
     (0x0115, "ZC_NOTIFY_SKILL_POSITION: legacy ground-skill position packet; superseded by the 2019 skill-effect packets"),
-    (0x097B, "ZC_PERSONAL_INFOMATION: personal information/profile; no profile UI yet"),
     (0x0A3B, "ZC_EQUIPMENT_EFFECT: equipment visual effect list; consumed until the equipment-effect renderer exists"),
 ];
 

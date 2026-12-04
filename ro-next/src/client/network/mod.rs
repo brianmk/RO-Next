@@ -96,6 +96,7 @@ impl Client {
                 NetworkEvent::GuildSkills { .. } => self.handle_guild_skills(event, client_tick),
                 NetworkEvent::SkillLevelChanged { .. } => self.handle_skill_level_changed(event, client_tick),
                 NetworkEvent::CheckedName { .. } => self.handle_checked_name(event, client_tick),
+                NetworkEvent::PersonalInfo { .. } => self.handle_personal_info(event, client_tick),
                 NetworkEvent::GuildMembers { .. } => self.handle_guild_members(event, client_tick),
                 NetworkEvent::GuildPositionNames { .. } => self.handle_guild_position_names(event, client_tick),
                 NetworkEvent::GuildPositionRights { .. } => self.handle_guild_position_rights(event, client_tick),

@@ -427,6 +427,27 @@ impl Client {
 }
 
 impl Client {
+    /// `NetworkEvent::PersonalInfo` — rates summary from 0x097B.
+    pub(crate) fn handle_personal_info(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::PersonalInfo {
+            total_experience,
+            total_death_penalty,
+            total_drop_rate,
+            details,
+        } = event
+        else {
+            unreachable!("handle_personal_info called with a different event variant");
+        };
+
+        self.client_state.follow_mut(client_state().personal_info()).apply(
+            total_experience,
+            total_death_penalty,
+            total_drop_rate,
+            details,
+        );
+        self.interface.invalidate_layouts();
+    }
+
     /// A party member picked up an item (`ZC_ITEM_PICKUP_PARTY`, 0x02B8).
     pub(crate) fn handle_item_pickup_party(&mut self, event: NetworkEvent, client_tick: ClientTick) {
         let NetworkEvent::ItemPickupParty { account_id, item_id } = event else {

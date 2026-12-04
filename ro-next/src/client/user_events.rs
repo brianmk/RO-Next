@@ -196,6 +196,7 @@ impl Client {
                 InputEvent::ChangePartyLeader { .. } => self.handle_input_change_party_leader(event, input_report, client_tick),
                 InputEvent::OpenCompanionInfo { .. } => self.handle_input_open_companion_info(event, input_report, client_tick),
                 InputEvent::ToggleGuildWindow => self.handle_input_toggle_guild_window(event, input_report, client_tick),
+                InputEvent::TogglePersonalInfoWindow => self.handle_input_toggle_personal_info_window(event, input_report, client_tick),
                 InputEvent::RequestGuildSkills => self.handle_input_request_guild_skills(event, input_report, client_tick),
                 InputEvent::InviteToGuild { .. } => self.handle_input_invite_to_guild(event, input_report, client_tick),
                 InputEvent::ExpelGuildMember { .. } => self.handle_input_expel_guild_member(event, input_report, client_tick),
