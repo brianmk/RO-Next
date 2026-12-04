@@ -37,6 +37,9 @@ where
         maximum_health_points: packet.maximum_health_points,
     })?;
     register_ignored_noop::<_, ExchangeUndoPacket2019>(packet_handler)?;
+    // 43-byte guild association update; without a consumer the login burst
+    // after it (skill list + hotkeys) is lost for guilded characters.
+    register_ignored_noop::<_, GuildUpdateIdPacket>(packet_handler)?;
 
     packet_handler.register(|packet: UpdatePartyInvitationStatePacket| NetworkEvent::PartyConfig {
         allow_invites: packet.allowed == 0,

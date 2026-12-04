@@ -87,6 +87,12 @@ pub const IGNORED_NOOPS: &[IgnoredNoop] = &[
         reason: "ZC_AUTH_OK_GID: re-confirms the player block id that the client already knows from login; parsed for framing",
     },
     IgnoredNoop {
+        header: 0x016C,
+        server: NoopServer::Map,
+        class: IgnoreClass::NoClientAction,
+        reason: "ZC_UPDATE_GDID: 43-byte guild association update; guild data arrives in the dedicated guild packets. It must be consumed to keep the following skill-list/hotkey login burst in frame",
+    },
+    IgnoredNoop {
         header: 0x0B1B,
         server: NoopServer::Map,
         class: IgnoreClass::NoClientAction,

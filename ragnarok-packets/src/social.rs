@@ -14,6 +14,29 @@ pub struct GuildEmblemRequestPacket {
     pub guild_id: u32,
 }
 
+/// Guild id/emblem/name update (`ZC_UPDATE_GDID`, 0x016C at PACKETVER 20190605).
+///
+/// The 2019 server sends this 43-byte packet when the guild association of a
+/// character is (re)loaded, e.g. on login. It was previously unhandled; the
+/// unknown-packet path left the remaining TCP bytes in the stream and the
+/// following `ZC_SKILLINFO_LIST` / `ZC_SHORTCUT_KEY_LIST` login burst was
+/// swallowed, which made guilded characters show an empty skill list and an
+/// empty hotbar. The client does not need the payload (guild data arrives in
+/// the dedicated guild packets), so it is registered as a no-op to consume it.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x016C)]
+#[packet_size(43)]
+pub struct GuildUpdateIdPacket {
+    pub guild_id: u32,
+    pub emblem_version: i32,
+    pub mode: u32,
+    pub is_master: u8,
+    pub inter_sid: i32,
+    #[length(24)]
+    pub guild_name: String,
+}
+
 /// Sent by the map server as a response to [`GuildEmblemRequestPacket`].
 ///
 /// The emblem data is a classic 24x24 guild emblem BMP file (the same bytes the
