@@ -409,14 +409,13 @@ impl Aura {
     }
 
     /// The inner ring texture for the current style, with a fallback.
-    fn inner_ring_texture(&self, style: AuraStyle) -> Option<Arc<Texture>> {
-        let preferred = match style {
-            AuraStyle::Blue | AuraStyle::Green => self.ring_blue.as_ref(),
-            AuraStyle::Gold => self.ring_red.as_ref(),
-            _ => None,
-        };
-
-        preferred.or(self.ring_liner.as_ref()).or(self.ring_blue.as_ref()).cloned()
+    ///
+    /// `ring_blue.tga` / `ring_red.tga` are vertical band textures for the
+    /// swirling cylinder (`render_swirl_bands`); using them for the flat ground
+    /// ring showed the band's square edges. The flat ring uses the radial
+    /// `ring_liner.tga` instead and is drawn as a disc.
+    fn inner_ring_texture(&self, _style: AuraStyle) -> Option<Arc<Texture>> {
+        self.ring_liner.clone().or_else(|| self.ring_blue.clone())
     }
 
     /// The texture of the official swirling bands: `ring_blue.tga`, like the
@@ -944,15 +943,15 @@ impl EffectBase for Aura {
 
         // Inner counter-rotating ring, slightly smaller and brighter.
         if let Some(texture) = self.inner_ring_texture(style) {
-            render_world_quad(
+            Self::render_ground_disc(
                 renderer,
                 camera,
-                anchor,
-                screen_size,
                 texture,
                 Color::rgba(color.red * 0.95 * pulse, color.green * 0.95 * pulse, color.blue * pulse, 1.0),
-                Self::ground_quad(anchor, radius * 0.62, self.time * INNER_RING_ROTATION_SPEED, RING_HEIGHT + 0.05),
-                texture_coordinates,
+                anchor,
+                radius * 0.62,
+                RING_HEIGHT + 0.05,
+                self.time * INNER_RING_ROTATION_SPEED,
             );
         }
 
