@@ -51,12 +51,12 @@
         band_texture: "effect\\ring_yellow.tga",
         band_radius: 1.4,
         band_height: 9.0,
-        radius: 7.0,
+        radius: 10.0,
         height: 0.2,
         ring_rotation_speed: 1.6,
         inner_ring_rotation_speed: -2.3,
         inner_ring_scale: 0.62,
-        glow_scale: 1.15,
+        glow_scale: 1.45,
     ),
     // Teleport-vanish warp textures.
     warp_portal: (

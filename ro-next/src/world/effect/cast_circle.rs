@@ -121,7 +121,10 @@ impl CastCircle {
             let z = angle.sin();
             (
                 center + Vector3::new(radius * x, 0.0, radius * z),
-                Vector2::new(0.5 + 0.5 * x, 0.5 + 0.5 * z),
+                // Stay a little inside the texture so the square bitmap border
+                // and its hard edge are never sampled (the fan geometry alone
+                // used to end on a visible bright cut).
+                Vector2::new(0.5 + 0.47 * x, 0.5 + 0.47 * z),
             )
         };
 
@@ -251,7 +254,7 @@ impl EffectBase for CastCircle {
             renderer,
             camera,
             self.ring_texture.clone(),
-            Color::rgba(color.red * 0.55, color.green * 0.55, color.blue * 0.55, 1.0),
+            Color::rgba(color.red * 0.72, color.green * 0.72, color.blue * 0.72, 1.0),
             anchor + self.offset,
             self.radius,
             self.time * self.config.ring_rotation_speed,
@@ -261,7 +264,7 @@ impl EffectBase for CastCircle {
             renderer,
             camera,
             self.ring_texture.clone(),
-            Color::rgba(color.red * 0.4, color.green * 0.4, color.blue * 0.4, 1.0),
+            Color::rgba(color.red * 0.5, color.green * 0.5, color.blue * 0.5, 1.0),
             anchor + self.offset,
             self.radius * self.config.inner_ring_scale,
             self.time * self.config.inner_ring_rotation_speed,
