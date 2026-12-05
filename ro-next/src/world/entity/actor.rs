@@ -358,6 +358,9 @@ impl Entity {
 
         *fade_state = match previous_fade_state {
             FadeState::Opaque => FadeState::Opaque,
+            // A replacement actor is a fresh spawn; never inherit a stable
+            // hidden state.
+            FadeState::Invisible => FadeState::Opaque,
             FadeState::Fading { .. } => {
                 let alpha = previous_fade_state.calculate_alpha(client_tick);
                 FadeState::from_alpha(alpha, FadeDirection::In, client_tick, FADE_IN_DURATION_MS)

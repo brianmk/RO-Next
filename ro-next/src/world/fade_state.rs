@@ -9,6 +9,10 @@ pub enum FadeDirection {
 #[derive(Copy, Clone, Debug)]
 pub enum FadeState {
     Opaque,
+    /// Hidden/cloaked/invisible through an option bit. The entity stays in the
+    /// entity list (the server will send an unhide state change later) but is
+    /// not drawn.
+    Invisible,
     Fading {
         direction: FadeDirection,
         start_time: ClientTick,
@@ -28,6 +32,7 @@ impl FadeState {
     pub fn calculate_alpha(&self, client_tick: ClientTick) -> f32 {
         match self {
             FadeState::Opaque => 1.0,
+            FadeState::Invisible => 0.0,
             FadeState::Fading {
                 direction,
                 start_time,
@@ -55,6 +60,11 @@ impl FadeState {
         matches!(self, FadeState::Fading { .. })
     }
 
+    /// Whether the entity is held invisible by an option bit.
+    pub fn is_invisible(&self) -> bool {
+        matches!(self, FadeState::Invisible)
+    }
+
     fn is_complete(start_time: ClientTick, duration_ms: u32, client_tick: ClientTick) -> bool {
         let elapsed = client_tick.0.wrapping_sub(start_time.0);
         duration_ms == 0 || elapsed >= duration_ms
@@ -62,7 +72,7 @@ impl FadeState {
 
     pub fn is_done_fading_in(&self, client_tick: ClientTick) -> bool {
         match *self {
-            FadeState::Opaque => true,
+            FadeState::Opaque | FadeState::Invisible => true,
             FadeState::Fading {
                 direction,
                 start_time,
@@ -74,6 +84,9 @@ impl FadeState {
     pub fn is_done_fading_out(&self, client_tick: ClientTick) -> bool {
         match *self {
             FadeState::Opaque => false,
+            // Invisible is a stable state until the server sends the unhide
+            // state change; it must never be removed like a completed fade.
+            FadeState::Invisible => false,
             FadeState::Fading {
                 direction,
                 start_time,
@@ -97,5 +110,24 @@ impl FadeState {
             start_time,
             duration_ms,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invisible_is_stable_and_never_removed() {
+        let state = FadeState::Invisible;
+        let tick = ClientTick(1_000);
+
+        assert_eq!(state.calculate_alpha(tick), 0.0);
+        assert!(!state.is_fading());
+        assert!(state.is_invisible());
+        assert!(state.is_done_fading_in(tick));
+        // `should_be_removed` uses this; a hidden entity must stay in the list
+        // so the local player can be un-hidden by a later state change.
+        assert!(!state.is_done_fading_out(tick));
     }
 }

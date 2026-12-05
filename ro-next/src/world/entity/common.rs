@@ -589,9 +589,10 @@ impl Common {
             stopped_moving: false,
             sound_state: SoundState::default(),
             // Entities that are hidden/cloaked/invisible through their option
-            // bits must not be drawn at all, even while fading in.
+            // bits must not be drawn, but must stay in the entity list until
+            // the server sends the unhide state change.
             fade_state: match option_hides_entity(effect_state) {
-                true => FadeState::from_alpha(0.0, FadeDirection::Out, client_tick, 0),
+                true => FadeState::Invisible,
                 false => FadeState::new(FADE_IN_DURATION_MS, client_tick),
             },
             body_flash: None,
@@ -643,7 +644,7 @@ impl Common {
 
         if hidden != was_hidden {
             self.fade_state = match hidden {
-                true => FadeState::from_alpha(0.0, FadeDirection::Out, client_tick, 0),
+                true => FadeState::Invisible,
                 false => FadeState::Opaque,
             };
         }
