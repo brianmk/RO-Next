@@ -150,6 +150,41 @@ depend on the camera that renders the visible frame.
 
 Non-bindless GPUs keep the single-level path (the per-texture sub-mesh split cannot carry ranges).
 
+## Prototype mode: generated ground textures
+
+`tools/ai_textures.py` regenerates ground textures with SDXL instead of upscaling
+them, and `RO_NEXT_PROTOTYPE_TEXTURES` makes the client use that pack:
+
+```bash
+# stage the textures of the maps you want (hd_pack.py does the archive work)
+python3 tools/hd_pack.py dump --client <client> --maps pay_dun00 prontera --staging .ai-work
+
+# regenerate them; the pack layout matches the HD overlay
+python3 tools/ai_textures.py --staging .ai-work --out <client>/game/ai --ground-only
+
+# use the pack; without the variable the client loads the normal textures
+RO_NEXT_PROTOTYPE_TEXTURES=1 ./ro-next
+```
+
+What it does differently from the upscale path:
+
+* **Tiling by construction.** Every convolution in the UNet and the VAE is
+  switched to circular padding, so the model never sees a border. The init image
+  is resampled by tiling 3x3 and cropping, because a plain LANCZOS resize breaks
+  periodicity before the model is even involved.
+* **Strength follows the source.** img2img inherits its init image's seams.
+  Payon Cave's floor textures measure wrap ratios of 1.1, 2.9, 4.9 and 9.1 — three
+  of the four do not tile at all — and the strength needed to break an inherited
+  seam is proportional: 0.35 -> 6.5, 0.55 -> 2.5, 0.75 -> 1.5, 0.90 -> 1.05 on the
+  worst one. The tool therefore picks 0.35 / 0.65 / 0.90 from the source's own
+  wrap ratio.
+* **Palette transfer.** Mean and standard deviation per channel are moved onto
+  the source, otherwise the model's far more saturated palette stops matching the
+  map around it.
+
+A texture whose source does not tile cannot be repaired by upscaling at all, so
+this is the only path that fixes the seams the original RG art already has.
+
 ## What is still missing
 - **Material seams**: the border falloff is now a fixed 0.75 world units (it used to be 25% of the
   tile, i.e. 2.5 units of flat ground on every tile), which removes the plateau but leaves a thin
