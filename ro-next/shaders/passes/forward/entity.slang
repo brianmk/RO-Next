@@ -355,8 +355,10 @@ func fragment(input: ForwardEntityVertexOutput) -> ForwardEntityFragmentOutput {
         // instead of adding blue light to the ambient term (which turned the
         // whole sprite flat blue).
         if (input.extra_light.a > 0.0) {
-            let tint = lerp(float3(1.0), input.extra_light.rgb, input.extra_light.a);
-            color *= tint;
+            // Shift the hue towards blue while keeping the shaded palette
+            // (a plain multiply made dark clothes a flat blue silhouette).
+            let tint = lerp(float3(1.0), input.extra_light.rgb * 1.35, input.extra_light.a);
+            color = color * tint + input.extra_light.rgb * (input.extra_light.a * 0.10);
         }
 
         output.color = float4(color, alpha_channel);
