@@ -1310,19 +1310,29 @@ impl Common {
         self.stopped_moving = false;
 
         if let Some(active_movement) = self.active_movement.take() {
-            let last_step = active_movement.steps.last().unwrap();
+            // A skill/status can cancel movement after the path was built but
+            // before its first step was recorded. Never panic on an empty path.
+            let Some(last_step) = active_movement.steps.last().copied() else {
+                return;
+            };
 
             if client_tick.0 > last_step.arrival_timestamp {
                 self.set_position(map, last_step.arrival_position, client_tick);
                 self.stopped_moving = true;
             } else {
                 let mut last_step_index = 0;
-                while active_movement.steps[last_step_index + 1].arrival_timestamp < client_tick.0 {
+                while last_step_index + 1 < active_movement.steps.len()
+                    && active_movement.steps[last_step_index + 1].arrival_timestamp < client_tick.0
+                {
                     last_step_index += 1;
                 }
 
                 let last_step = active_movement.steps[last_step_index];
-                let next_step = active_movement.steps[last_step_index + 1];
+                let Some(next_step) = active_movement.steps.get(last_step_index + 1).copied() else {
+                    self.set_position(map, last_step.arrival_position, client_tick);
+                    self.stopped_moving = true;
+                    return;
+                };
 
                 self.tile_position = next_step.arrival_position;
 
@@ -1528,7 +1538,18 @@ impl Common {
                 ],
                 2,
             ),
-            _other => panic!("incorrent pathing"),
+            // Unexpected diagonal: fall back to the straight sprite quad
+            // instead of aborting the client. This path is data-driven and a
+            // malformed/zero direction must not kill the render loop.
+            _other => (
+                [
+                    Vector2::new(0.0, 1.0),
+                    Vector2::new(1.0, 1.0),
+                    Vector2::new(0.0, 0.0),
+                    Vector2::new(1.0, 0.0),
+                ],
+                2,
+            ),
         }
     }
 
