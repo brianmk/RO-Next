@@ -196,8 +196,7 @@ func fragment(input: ForwardEntityBindlessVertexOutput) -> ForwardEntityFragment
 
         // Ambient light plus the night-only character/NPC fill.
         var ambient_light_contribution = global_uniforms.ambient_color.rgb
-            + global_uniforms.moon_fill.rgb * global_uniforms.moon_fill.a
-            + input.extra_light.rgb * input.extra_light.a;
+            + global_uniforms.moon_fill.rgb * global_uniforms.moon_fill.a;
 
         // Directional light
         let light_direction = normalize(-directional_light.direction.xyz);
@@ -335,6 +334,14 @@ func fragment(input: ForwardEntityBindlessVertexOutput) -> ForwardEntityFragment
             global_uniforms.fog_color,
             global_uniforms.fog_range
         );
+
+        // Soul Link and similar body tints multiply the shaded character color
+        // instead of adding blue light to the ambient term (which turned the
+        // whole sprite flat blue).
+        if (input.extra_light.a > 0.0) {
+            let tint = lerp(float3(1.0), input.extra_light.rgb, input.extra_light.a);
+            color *= tint;
+        }
 
         output.color = float4(color, alpha_channel);
         output.depth = frag_depth;
