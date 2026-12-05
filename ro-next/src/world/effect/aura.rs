@@ -627,6 +627,7 @@ impl Aura {
                     corners,
                     texture_coordinates,
                 );
+
             }
         }
     }
@@ -771,6 +772,19 @@ impl Aura {
                     screen_size,
                     texture.clone(),
                     tint,
+                    corners,
+                    texture_coordinates,
+                );
+
+                // The tint multiplies the texture's white core away; add a
+                // small white pass so the sparkle keeps its bright center.
+                render_world_quad(
+                    renderer,
+                    camera,
+                    anchor,
+                    screen_size,
+                    texture.clone(),
+                    Color::rgba(1.0, 1.0, 1.0, alpha * 0.35),
                     corners,
                     texture_coordinates,
                 );
@@ -987,6 +1001,7 @@ impl EffectBase for Aura {
                 let sparkle_size = (0.9 + 0.5 * (self.time * 2.1 + phase).sin().abs()) * scale;
                 let sparkle_alpha = 0.55 + 0.45 * (self.time * 3.0 + phase * 2.3).sin().abs();
 
+                let sparkle_quad = Self::ground_quad(sparkle_center, sparkle_size, angle, 0.0);
                 render_world_quad(
                     renderer,
                     camera,
@@ -999,7 +1014,19 @@ impl EffectBase for Aura {
                         (color.blue * 0.7 + 0.3) * sparkle_alpha,
                         1.0,
                     ),
-                    Self::ground_quad(sparkle_center, sparkle_size, angle, 0.0),
+                    sparkle_quad,
+                    texture_coordinates,
+                );
+
+                // Keep the white center of `pikapika2` visible through the tint.
+                render_world_quad(
+                    renderer,
+                    camera,
+                    anchor,
+                    screen_size,
+                    texture.clone(),
+                    Color::rgba(1.0, 1.0, 1.0, sparkle_alpha * 0.30),
+                    sparkle_quad,
                     texture_coordinates,
                 );
             }
