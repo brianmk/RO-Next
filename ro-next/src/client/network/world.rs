@@ -966,6 +966,18 @@ impl Client {
                     0.0,
                 );
             }
+
+            // Asura Strike: the screen shake belongs to the impact, not the
+            // cast start. The damage packet is the completion for this
+            // cast-time attack; only the local caster gets the camera shake.
+            if skill_id == SkillId(271)
+                && self
+                    .client_state
+                    .try_follow(this_entity())
+                    .is_some_and(|entity| entity.get_entity_id() == source_entity_id)
+            {
+                self.player_camera.shake(0.8, 1.1);
+            }
         }
 
         // Auto attack logic.

@@ -226,20 +226,6 @@ impl Client {
             self.player_camera.shake(0.65, 0.9);
         }
 
-        // Asura Strike shakes the screen for the local caster (the
-        // original client draws no full-screen lettering: the kanji
-        // are world layers of the skill effect data).
-        if skill_id == SkillId(271) {
-            let is_own_cast = self
-                .client_state
-                .try_follow(this_entity())
-                .is_some_and(|entity| entity.get_entity_id() == source_entity_id);
-
-            if is_own_cast {
-                self.player_camera.shake(0.8, 1.1);
-            }
-        }
-
         // Local player cast bars are driven by this server-confirmed
         // cast-start packet (cast_time > 0), never by local requests.
         self.start_own_cast_bar(source_entity_id, skill_id, cast_time, client_tick);
@@ -428,6 +414,14 @@ impl Client {
             client_tick,
             0.0,
         );
+
+        // Champion Fury (MO_EXPLOSIONSPIRITS, 270): the official
+        // dispatch shakes the screen on the Fury burst. The ported
+        // Gumgang body used to carry this `MM_QUAKE`, but Fury now uses
+        // its data-driven cylinders, so issue the shake here.
+        if skill_id == SkillId(270) {
+            self.player_camera.shake(0.75, 1.0);
+        }
 
         // Instant/self-buff casts (0x09CB) have no sound packet on
         // the 2019 server either: play the mapped official sound once
