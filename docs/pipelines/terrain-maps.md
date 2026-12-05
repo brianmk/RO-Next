@@ -185,6 +185,25 @@ What it does differently from the upscale path:
 A texture whose source does not tile cannot be repaired by upscaling at all, so
 this is the only path that fixes the seams the original RG art already has.
 
+### Second stage: CHORD for the material maps
+
+`tools/chord_materials.py` runs Ubisoft's CHORD through a running ComfyUI and
+adds normal, height and roughness. Its basecolor is *worse* at the tile edge than
+the stage-1 albedo (measured 1.7 -> 3.2 on a strongly structured tile) because it
+preserves the seams of its input and adds a small one of its own, while its
+normal map stays at the input's level (1.2..1.8). So the order is:
+
+```bash
+python3 tools/ai_textures.py    --staging .ai-work --out <client>/game/ai --ground-only
+python3 tools/chord_materials.py --staging .ai-work --out <client>/game/ai \
+        --from-pack <client>/game/ai --keep-basecolor --ground-only
+```
+
+`--keep-basecolor` keeps the stage-1 albedo and takes only the material maps,
+which is the combination that tiles *and* carries a real roughness channel. The
+roughness ends up in the normal map's alpha because that is what the shader
+reads; metalness is written by CHORD but the client has no channel for it.
+
 ## What is still missing
 - **Material seams**: the border falloff is now a fixed 0.75 world units (it used to be 25% of the
   tile, i.e. 2.5 units of flat ground on every tile), which removes the plateau but leaves a thin
