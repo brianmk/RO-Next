@@ -93,6 +93,14 @@ pub trait EffectBase {
     /// implementations clear only the state they actually applied.
     fn clear_caster_state(&mut self, _entity: &mut crate::world::Entity) {}
 
+    /// `Some(entity)` when this effect is a ground cast circle for that entity.
+    ///
+    /// `EffectHolder::remove_cast_circle` uses this to keep repeated cast-start
+    /// packets from stacking several identical circles on one caster.
+    fn cast_circle_owner(&self) -> Option<EntityId> {
+        None
+    }
+
     /// `Some` when this effect is a status-launched visual, i.e. it lives
     /// exactly as long as the status that launched it.
     ///
@@ -915,6 +923,14 @@ impl EffectHolder {
     /// is deleted before the status launches it again, and on the status end.
     /// Only effects that carry the matching [`StatusVisualKey`] are marked, so
     /// a status can never remove another actor's or another status's effect.
+    /// Retires the previous cast circle of one entity before a new one starts.
+    pub fn remove_cast_circle(&mut self, entity_id: EntityId) {
+        self.effects
+            .iter_mut()
+            .filter(|(effect, _)| effect.cast_circle_owner() == Some(entity_id))
+            .for_each(|(effect, _)| effect.mark_for_deletion());
+    }
+
     pub fn remove_status_visual(&mut self, entity_id: EntityId, status_index: u16) {
         let key = StatusVisualKey { entity_id, status_index };
 

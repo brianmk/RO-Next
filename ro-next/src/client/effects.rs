@@ -481,6 +481,9 @@ impl Client {
     /// Draws the ground cast circle below an entity for `duration_ms`.
     pub(crate) fn spawn_cast_circle(&mut self, entity_id: EntityId, color: Color, duration_ms: u32) {
         let center = EffectCenter::Entity(entity_id, Point3::new(0.0, 0.0, 0.0));
+        // Repeated cast-start packets for the same caster must not stack
+        // several identical ground circles.
+        self.effect_holder.remove_cast_circle(entity_id);
         // Textures, radius and ring animation come from `skills.ron`
         // (`cast_circle` section).
         let cast_circle = crate::world::skills::cast_circle();

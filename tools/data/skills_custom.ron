@@ -65,12 +65,15 @@
     cast_circle: (
         ring_texture: "effect\\ring_liner.tga",
         glow_texture: "effect\\alpha_down.tga",
-        radius: 7.0,
+        band_texture: "effect\\ring_blue.tga",
+        band_radius: 1.4,
+        band_height: 9.0,
+        radius: 10.0,
         height: 0.2,
         ring_rotation_speed: 1.6,
         inner_ring_rotation_speed: -2.3,
         inner_ring_scale: 0.62,
-        glow_scale: 1.15,
+        glow_scale: 1.45,
     ),
     // Teleport-vanish swirl (`TeleportVanish`). The map connection warp and
     // the Warp Portal skill units use their official ported effect bodies

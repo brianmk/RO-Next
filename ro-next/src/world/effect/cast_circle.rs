@@ -19,6 +19,7 @@ use wgpu::BlendFactor;
 
 use cgmath::{Point3, Vector2, Vector3};
 
+use crate::EntityId;
 use crate::graphics::{Color, ScreenSize, Texture};
 use crate::renderer::EffectRenderer;
 use crate::world::Camera;
@@ -35,6 +36,8 @@ pub struct CastCircle {
     /// Ring/glow geometry and animation of the data file.
     config: &'static crate::world::skills::CastCircleSpec,
     center: EffectCenter,
+    /// Caster this circle belongs to (for duplicate suppression).
+    owner: Option<EntityId>,
     offset: Vector3<f32>,
     radius: f32,
     color: Color,
@@ -64,12 +67,18 @@ impl CastCircle {
             .get_or_load(config.band_texture, crate::loaders::ImageType::Color)
             .ok();
 
+        let owner = match &center {
+            EffectCenter::Entity(entity_id, _) => Some(*entity_id),
+            EffectCenter::Position(_) => None,
+        };
+
         Some(Self {
             ring_texture,
             glow_texture,
             band_texture,
             config,
             center,
+            owner,
             offset: Vector3::new(0.0, config.height, 0.0),
             radius,
             color,
@@ -79,24 +88,50 @@ impl CastCircle {
         })
     }
 
-    fn corners(&self, anchor: Point3<f32>, radius: f32, angle: f32) -> [Point3<f32>; 4] {
-        let direction = [
-            Vector3::new(-1.0, 0.0, -1.0),
-            Vector3::new(1.0, 0.0, -1.0),
-            Vector3::new(-1.0, 0.0, 1.0),
-            Vector3::new(1.0, 0.0, 1.0),
-        ];
-
-        direction.map(|direction| {
-            let x = direction.x * angle.cos() - direction.z * angle.sin();
-            let z = direction.x * angle.sin() + direction.z * angle.cos();
-
-            anchor + self.offset + Vector3::new(x * radius, 0.0, z * radius)
-        })
-    }
 }
 
 impl CastCircle {
+    /// Draws the soft ground glow as a triangle fan.
+    ///
+    /// The old implementation drew the full square `alpha_down.tga` quad, which
+    /// exposed its square corners on maps where the texture has no hard alpha
+    /// border. Sampling through the inscribed circle keeps the glow round.
+    #[allow(clippy::too_many_arguments)]
+    fn render_glow_disc(
+        &self,
+        renderer: &mut EffectRenderer,
+        camera: &dyn Camera,
+        texture: Arc<Texture>,
+        color: Color,
+        center: Point3<f32>,
+        radius: f32,
+    ) {
+        const SEGMENTS: usize = 64;
+        let center_uv = Vector2::new(0.5, 0.5);
+
+        for segment in 0..SEGMENTS {
+            let start = std::f32::consts::TAU * segment as f32 / SEGMENTS as f32;
+            let end = std::f32::consts::TAU * (segment + 1) as f32 / SEGMENTS as f32;
+            let point = |angle: f32| {
+                let x = angle.cos();
+                let z = angle.sin();
+                (center + Vector3::new(radius * x, 0.0, radius * z), Vector2::new(0.5 + 0.47 * x, 0.5 + 0.47 * z))
+            };
+            let (first, first_uv) = point(start);
+            let (second, second_uv) = point(end);
+
+            renderer.render_triangle(
+                camera,
+                [center, first, second],
+                [center_uv, first_uv, second_uv],
+                color,
+                BlendFactor::One,
+                BlendFactor::One,
+                texture.clone(),
+            );
+        }
+    }
+
     /// Draws one of the cast rings as a circular fan.
     ///
     /// `ring_liner.tga` is a square radial texture. Drawing it as a ground quad
@@ -197,6 +232,10 @@ impl CastCircle {
 }
 
 impl EffectBase for CastCircle {
+    fn cast_circle_owner(&self) -> Option<EntityId> {
+        self.owner
+    }
+
     fn culling_position(&self) -> Option<Point3<f32>> {
         Some(self.center.to_position() + self.offset)
     }
@@ -231,21 +270,15 @@ impl EffectBase for CastCircle {
 
         let anchor = self.center.to_position();
 
-        // Soft ground glow below the rings.
-        render_world_quad(
+        // Soft ground glow below the rings, drawn as a disc so the texture's
+        // square corners can never show at the edges.
+        self.render_glow_disc(
             renderer,
             camera,
-            anchor,
-            screen_size,
             self.glow_texture.clone(),
             Color::rgba(color.red * 0.14, color.green * 0.14, color.blue * 0.14, 1.0),
-            self.corners(anchor, self.radius * self.config.glow_scale, 0.0),
-            [
-                Vector2::new(0.0, 1.0),
-                Vector2::new(1.0, 1.0),
-                Vector2::new(0.0, 0.0),
-                Vector2::new(1.0, 0.0),
-            ],
+            anchor + self.offset,
+            self.radius * self.config.glow_scale,
         );
 
         self.render_band(renderer, camera, screen_size, anchor, color);
