@@ -665,18 +665,17 @@ mod tests {
 
     #[test]
     fn looping_and_ground_rows_are_valid() {
-        use super::{StatusVisualAnchor, StatusVisualKind};
+        use super::{StatusVisualKind, StatusVisualScope};
 
-        let looping = status_visual(26).expect("Maximize Power looping effect");
+        let maximize = status_visual(26).expect("Maximize Power body tint");
         assert!(matches!(
-            looping.kind,
-            StatusVisualKind::LoopingEffect {
-                file,
-                anchor: StatusVisualAnchor::Body,
-                duration_ms: 1000,
-                loop_effect: true,
+            maximize.kind,
+            StatusVisualKind::BodyTint {
+                tint,
+                additive: true,
+                scope: StatusVisualScope::Body,
                 ..
-            } if file == "maximizepower.str"
+            } if tint == Color::rgb_u8(255, 80, 70)
         ));
 
         let ring = status_visual(8).expect("Quagmire ground ring");

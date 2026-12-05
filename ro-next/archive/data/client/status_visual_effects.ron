@@ -28,7 +28,7 @@
         (id: 360, kind: BodyFade(alpha: 0.20, fade_in_ms: 0, fade_out_ms: 0), source: "official EF_CLOAKING2 SetColor(alpha 50/255) - EFST_CAMOUFLAGE (rodecomp)"),
         (id: 379, kind: BodyFade(alpha: 0.20, fade_in_ms: 0, fade_out_ms: 0), source: "official EF_CLOAKING2 SetColor(alpha 50/255) - EFST_STEALTHFIELD (rodecomp)"),
         (id: 394, kind: BodyFade(alpha: 0.20, fade_in_ms: 0, fade_out_ms: 0), source: "official EF_CLOAKING3 SetColor(alpha 50/255) - EFST_SHADOWFORM (rodecomp)"),
-        (id: 26, kind: LoopingEffect(file: "maximizepower.str", anchor: Body, duration_ms: 1000, loop: true, tint: (255, 200, 90), scale: 0.8), source: "EF_MAXPOWER Maximize Power looping str"),
+        (id: 26, kind: BodyTint(tint: (255, 80, 70), hold_ms: 0, fade_ms: 0, priority: 25, additive: true, scope: Body), source: "EF_MAXPOWER red character aura (replaces the flat maximizepower.str loop)"),
         (id: 2, kind: LoopingEffect(file: "twohand.str", anchor: Body, duration_ms: 1000, loop: true, tint: (255, 190, 90), scale: 0.8), source: "EF_TWOHANDQUICKEN Two Hand Quicken looping str"),
         (id: 8, kind: GroundRing(texture: "effect\\ring_blue.tga", radius: 8.0, height: 0.5, duration_ms: 4000, color: (80, 160, 60), pulse: 0.2), source: "Quagmire ground ring"),
     ],

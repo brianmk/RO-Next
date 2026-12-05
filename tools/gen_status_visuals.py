@@ -60,7 +60,10 @@ ROWS: list[dict[str, object]] = [
     # Classic looping/ground visuals (B1 follow-up). Assets were checked in
     # the CondaRO data.grf: effect/maximizepower.str, effect/twohand.str and
     # effect/ring_blue.tga.
-    {"id": 26, "kind": "loop", "file": "maximizepower.str", "anchor": "Body", "duration_ms": 1000, "tint": (255, 200, 90), "scale": 0.8, "source": "EF_MAXPOWER Maximize Power looping str"},
+    # Maximum Power is a red body aura. The old `maximizepower.str` loop
+    # rendered as one huge flat square over the character, so use the
+    # official-style red body tint instead.
+    {"id": 26, "kind": "tint", "tint": (255, 80, 70), "priority": 25, "additive": True, "source": "EF_MAXPOWER red character aura (replaces the flat maximizepower.str loop)"},
     {"id": 2, "kind": "loop", "file": "twohand.str", "anchor": "Body", "duration_ms": 1000, "tint": (255, 190, 90), "scale": 0.8, "source": "EF_TWOHANDQUICKEN Two Hand Quicken looping str"},
     {"id": 8, "kind": "ring", "texture": "effect\\ring_blue.tga", "radius": 8.0, "height": 0.5, "duration_ms": 4000, "color": (80, 160, 60), "pulse": 0.2, "source": "Quagmire ground ring"},
 ]
