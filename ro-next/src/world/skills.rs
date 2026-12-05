@@ -109,6 +109,7 @@ struct CastCircleFile {
     glow_texture: String,
     band_texture: String,
     band_radius: f32,
+    band_top_radius: f32,
     band_height: f32,
     radius: f32,
     height: f32,
@@ -193,7 +194,10 @@ pub(crate) struct CastCircleSpec {
     pub glow_texture: &'static str,
     /// Vertical band texture around the caster (`ring_blue.tga`).
     pub band_texture: &'static str,
+    /// Bottom radius of the vertical cone.
     pub band_radius: f32,
+    /// Top radius of the vertical cone.
+    pub band_top_radius: f32,
     pub band_height: f32,
     pub radius: f32,
     pub height: f32,
@@ -274,6 +278,7 @@ impl SkillRegistry {
                 glow_texture: "",
                 band_texture: "",
                 band_radius: 0.0,
+                band_top_radius: 0.0,
                 band_height: 0.0,
                 radius: 0.0,
                 height: 0.0,
@@ -543,6 +548,9 @@ fn build(file: SkillsFile) -> Result<SkillRegistry, String> {
     if !circle.band_radius.is_finite() || circle.band_radius <= 0.0 {
         return Err(format!("invalid cast circle band radius {}", circle.band_radius));
     }
+    if !circle.band_top_radius.is_finite() || circle.band_top_radius <= 0.0 {
+        return Err(format!("invalid cast circle band top radius {}", circle.band_top_radius));
+    }
     if !circle.band_height.is_finite() || circle.band_height <= 0.0 {
         return Err(format!("invalid cast circle band height {}", circle.band_height));
     }
@@ -571,6 +579,7 @@ fn build(file: SkillsFile) -> Result<SkillRegistry, String> {
         glow_texture: Box::leak(circle.glow_texture.into_boxed_str()),
         band_texture: Box::leak(circle.band_texture.into_boxed_str()),
         band_radius: circle.band_radius,
+        band_top_radius: circle.band_top_radius,
         band_height: circle.band_height,
         radius: circle.radius,
         height: circle.height,

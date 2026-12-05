@@ -194,7 +194,8 @@ impl CastCircle {
         };
 
         const SEGMENTS: usize = 32;
-        let radius = self.config.band_radius;
+        let bottom_radius = self.config.band_radius;
+        let top_radius = self.config.band_top_radius;
         let height = self.config.band_height;
         let rotation = self.time * 0.7;
         let tint = Color::rgba(color.red * 0.6, color.green * 0.6, color.blue * 0.6, 1.0);
@@ -207,10 +208,10 @@ impl CastCircle {
             let u_start = segment as f32 / SEGMENTS as f32;
             let u_end = (segment + 1) as f32 / SEGMENTS as f32;
 
-            let base_start = anchor + self.offset + Vector3::new(radius * start_cos, 0.0, radius * start_sin);
-            let base_end = anchor + self.offset + Vector3::new(radius * end_cos, 0.0, radius * end_sin);
-            let top_start = base_start + Vector3::new(0.0, height, 0.0);
-            let top_end = base_end + Vector3::new(0.0, height, 0.0);
+            let base_start = anchor + self.offset + Vector3::new(bottom_radius * start_cos, 0.0, bottom_radius * start_sin);
+            let base_end = anchor + self.offset + Vector3::new(bottom_radius * end_cos, 0.0, bottom_radius * end_sin);
+            let top_start = anchor + self.offset + Vector3::new(top_radius * start_cos, height, top_radius * start_sin);
+            let top_end = anchor + self.offset + Vector3::new(top_radius * end_cos, height, top_radius * end_sin);
 
             render_world_quad(
                 renderer,

@@ -231,6 +231,7 @@ def parse_cast_circle(document: dict[str, object]) -> dict[str, object]:
         "glow_texture",
         "band_texture",
         "band_radius",
+        "band_top_radius",
         "band_height",
         "radius",
         "height",
@@ -246,6 +247,7 @@ def parse_cast_circle(document: dict[str, object]) -> dict[str, object]:
         "glow_texture": check_texture(as_text(section["glow_texture"], "cast_circle glow_texture"), "cast_circle glow_texture"),
         "band_texture": check_texture(as_text(section["band_texture"], "cast_circle band_texture"), "cast_circle band_texture"),
         "band_radius": check_positive(as_float(section["band_radius"], "cast_circle band_radius"), "cast_circle band_radius"),
+        "band_top_radius": check_positive(as_float(section["band_top_radius"], "cast_circle band_top_radius"), "cast_circle band_top_radius"),
         "band_height": check_non_negative(as_float(section["band_height"], "cast_circle band_height"), "cast_circle band_height"),
         "radius": check_positive(as_float(section["radius"], "cast_circle radius"), "cast_circle radius"),
         "height": check_non_negative(as_float(section["height"], "cast_circle height"), "cast_circle height"),
@@ -405,7 +407,7 @@ def render(data: dict[str, object]) -> str:
     assert isinstance(cast_circle, dict)
     for field in ("ring_texture", "glow_texture", "band_texture"):
         add(f"        {field}: {quote(str(cast_circle[field]))},")
-    for field in ("band_radius", "band_height", "radius", "height", "ring_rotation_speed", "inner_ring_rotation_speed", "inner_ring_scale", "glow_scale"):
+    for field in ("band_radius", "band_top_radius", "band_height", "radius", "height", "ring_rotation_speed", "inner_ring_rotation_speed", "inner_ring_scale", "glow_scale"):
         add(f"        {field}: {ron.number(cast_circle[field])},")
     add("    ),")
     add("    // Teleport-vanish warp textures.")
