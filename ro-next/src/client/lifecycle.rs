@@ -579,6 +579,7 @@ impl Client {
             mouse_cursor,
             show_interface,
             game_timer,
+            movement_prediction: None,
             #[cfg(feature = "debug")]
             debug_camera,
             start_camera,

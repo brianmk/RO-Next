@@ -203,6 +203,7 @@ impl Client {
 
                     // If the player is us, we need to open the respawn window.
                     if entity_id == self.client_state.follow(client_state().entities())[0].get_entity_id() {
+                        self.movement_prediction = None;
                         self.interface.open_window(RespawnWindow);
                     }
                 }
@@ -273,6 +274,26 @@ impl Client {
             unreachable!("handle_player_move called with a different event variant");
         };
 
+        let server_goal = destination.tile_position();
+
+        let still_moving = self.client_state.try_follow(this_entity()).is_some_and(|player| player.is_moving());
+
+        match crate::client::reconcile_movement(self.movement_prediction, server_goal, starting_timestamp, still_moving) {
+            // The server confirmed the predicted goal. Applying its
+            // origin/timestamp would rewind the character by one round trip.
+            crate::client::MovementReconcile::KeepLocal => return,
+            crate::client::MovementReconcile::KeepLocalAndClear => {
+                self.movement_prediction = None;
+                return;
+            }
+            // Acknowledges an older click (e.g. click A then quickly click B);
+            // applying it would drag the character back to A.
+            crate::client::MovementReconcile::IgnoreStale => return,
+            // Different, newer destination: the server redirected/rejected
+            // the predicted path, so defer to it.
+            crate::client::MovementReconcile::AcceptServer => self.movement_prediction = None,
+        }
+
         let cell_overrides = self.client_state.follow(client_state().map_cell_overrides()).clone();
 
         if let Some(map) = &self.map
@@ -293,6 +314,8 @@ impl Client {
 
     /// `NetworkEvent::ChangeMap`.
     pub(crate) fn handle_change_map(&mut self, event: NetworkEvent, client_tick: ClientTick) {
+        self.movement_prediction = None;
+
         let NetworkEvent::ChangeMap { map_name, position } = event else {
             unreachable!("handle_change_map called with a different event variant");
         };
@@ -1396,6 +1419,10 @@ impl Client {
             entity.stop_movement();
             entity.set_position(map, position, client_tick);
         }
+
+        if self.client_state.try_follow(this_entity()).map(|player| player.get_entity_id()) == Some(entity_id) {
+            self.movement_prediction = None;
+        }
     }
 
     /// `NetworkEvent::EntityHighJumped`.
@@ -1403,6 +1430,10 @@ impl Client {
         let NetworkEvent::EntityHighJumped { entity_id, position } = event else {
             unreachable!("handle_entity_high_jumped called with a different event variant");
         };
+
+        if self.client_state.try_follow(this_entity()).map(|player| player.get_entity_id()) == Some(entity_id) {
+            self.movement_prediction = None;
+        }
 
         // Taekwon Leap (`TK_HIGHJUMP`, ZC_HIGHJUMP 0x01FF): the
         // server has already moved the character; apply its
@@ -1432,6 +1463,10 @@ impl Client {
         let NetworkEvent::EntitySnapped { entity_id, position } = event else {
             unreachable!("handle_entity_snapped called with a different event variant");
         };
+
+        if self.client_state.try_follow(this_entity()).map(|player| player.get_entity_id()) == Some(entity_id) {
+            self.movement_prediction = None;
+        }
 
         // Body Relocation / Snap (ZC_SNAP 0x08D2): apply the
         // server's new position immediately so the client does not
@@ -1517,7 +1552,8 @@ impl Client {
                 module_path!(),
                 "special-effect-unported",
                 format_args!(
-                    "special effect: effect {} ({:?}) has no ported body; effect skipped (this is a missing implementation, not a data error)",
+                    "special effect: effect {} ({:?}) has no ported body; effect skipped (this is a missing implementation, not a data \
+                     error)",
                     effect_id, effect
                 ),
             );

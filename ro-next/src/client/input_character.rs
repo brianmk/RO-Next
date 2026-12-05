@@ -153,6 +153,32 @@ impl Client {
         let _ = self.networking_system.switch_character_slot(origin_slot, destination_slot);
     }
 
+    /// Starts the local prediction of a click-to-walk request.
+    ///
+    /// The path is computed with the same pathfinder and cell overrides as the
+    /// server-confirmed path, then played immediately so input latency does not
+    /// delay the first step. `MovementPrediction` records the goal so
+    /// [`Self::handle_player_move`] can decide whether the incoming server
+    /// packet confirms or overrides it.
+    fn predict_player_move(&mut self, destination: crate::TilePosition, client_tick: ClientTick) {
+        let Some(map) = self.map.as_ref() else {
+            return;
+        };
+
+        let cell_overrides = self.client_state.follow(client_state().map_cell_overrides()).clone();
+        let Some(player) = self.client_state.try_follow_mut(this_entity()) else {
+            return;
+        };
+        let origin = player.get_tile_position();
+
+        player.move_from_to(map, &mut self.path_finder, &cell_overrides, origin, destination, client_tick);
+
+        self.movement_prediction = Some(crate::client::MovementPrediction {
+            goal: destination,
+            started_tick: client_tick,
+        });
+    }
+
     /// `InputEvent::PlayerMove`.
     pub(crate) fn handle_input_player_move(&mut self, event: InputEvent, _input_report: &InputReport, client_tick: ClientTick) {
         let InputEvent::PlayerMove { destination } = event else {
@@ -169,6 +195,12 @@ impl Client {
         }
 
         if self.client_state.try_follow(this_entity()).is_some() {
+            // Predict the walk locally instead of waiting for the server's
+            // player-move packet: the local character starts moving on the
+            // same frame as the click. The server packet later reconciles it
+            // (see `handle_player_move`).
+            self.predict_player_move(destination, client_tick);
+
             let _ = self.networking_system.player_move(WorldPosition {
                 x: destination.x,
                 y: destination.y,
