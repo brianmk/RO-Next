@@ -2006,6 +2006,17 @@ impl Common {
         // shield visible.
         let shows_equipment = self.animation_state.shows_weapon_layer();
 
+        // Body frame parts are ordered with `0.005 * index`; put every
+        // equipment layer just above the highest body part so a many-part
+        // sprite (head, headgear, garment, ...) can never cover the shield.
+        let equipment_depth = self
+            .animation_data
+            .as_ref()
+            .map(|animation_data| {
+                0.005 * animation_data.get_frame(&self.animation_state, camera, self.direction).frame_parts.len() as f32
+            })
+            .unwrap_or(0.01);
+
         // Equipped shield: drawn in front of the body and behind the weapon,
         // using the same body animation state/action/frame.
         if shows_equipment && let Some(shield_animation) = self.shield_animation.as_ref() {
@@ -2023,7 +2034,7 @@ impl Common {
                 None,
                 false,
                 false,
-                0.01,
+                equipment_depth + 0.01,
                 1.0,
                 None,
             );
@@ -2049,7 +2060,7 @@ impl Common {
                 None,
                 self.status_weapon_additive,
                 false,
-                0.0,
+                equipment_depth + 0.02,
                 1.0,
                 None,
             );
@@ -2072,7 +2083,7 @@ impl Common {
                 self.imf.as_deref(),
                 false,
                 false,
-                0.02,
+                equipment_depth + 0.03,
                 1.0,
                 None,
             );
@@ -2084,7 +2095,8 @@ impl Common {
         // The cart is the layer *behind* the character - the merchant pushes
         // it, so the body must never be occluded by it. The negative depth
         // boost sorts it behind every body part and equipment layer (body
-        // parts use `0.005 * index`, head-behind-body `-0.01 - 0.005 * index`).
+        // parts use `0.005 * index`, equipment layers are placed just above the
+        // highest body part).
         if self.has_cart()
             && let Some(cart_animation) = self.cart_animation.as_ref()
         {
