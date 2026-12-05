@@ -35,8 +35,8 @@ use crate::state::ClientState;
 use crate::state::lifecycle::{ResourcePolicy, ResourceState};
 use crate::state::theme::{InterfaceThemeType, WorldTheme};
 use crate::world::{
-    ActionEvent, AnimationData, AnimationLoopMode, AnimationState, Camera, FadeDirection, FadeState, JobIdentity, Library,
-    MAX_WALK_PATH_SIZE, Map, PathFinder,
+    ActionEvent, AnimationData, AnimationLoopMode, AnimationState, Camera, FadeDirection, FadeState, Library, MAX_WALK_PATH_SIZE, Map,
+    PathFinder,
 };
 #[cfg(feature = "debug")]
 use crate::world::{MarkerIdentifier, SubMesh};
@@ -69,10 +69,6 @@ const FADE_IN_DURATION_MS: u32 = 500;
 /// `c_level == 99` means the real level is at or above the aura level, `98`
 /// means the level directly below it, lower values are the real level. The
 /// aura threshold therefore matches only the `99` encoding (never `98`).
-/// Jobs whose sprite is a GR2 model actor, so they cannot use the part-file
-/// path (used by both the player and the NPC/NPC-like model path).
-pub(super) const GR2_MODEL_ACTOR_JOB_IDS: [u16; 2] = [722, 1288];
-
 fn aura_level_from_c_level(c_level: u16) -> usize {
     c_level as usize
 }

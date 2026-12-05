@@ -324,6 +324,7 @@ where
     })?;
 
     packet_handler.register(|packet: ChangeGuildPacket| NetworkEvent::GuildEmblemChanged {
+        account_id: packet.account_id,
         guild_id: packet.guild_id,
         emblem_id: packet.emblem_id,
     })?;

@@ -239,7 +239,19 @@ impl Client {
             Ok(image) => {
                 let name = format!("guild_emblem_{guild_id}_{emblem_id}");
                 let texture = self.texture_loader.create_color(&name, image, true);
-                self.guild_emblems.insert(guild_id, emblem_id, GuildEmblem { texture: texture.clone() });
+                self.guild_emblems
+                    .insert(guild_id, emblem_id, GuildEmblem { texture: texture.clone() });
+
+                // Castle flags that belong to this guild show the emblem on
+                // their banner. The emblem image often arrives after the
+                // entity/`ZC_CHANGE_GUILD`, so update every entity of the guild.
+                let emblem_texture = self.guild_emblems.emblem(guild_id).map(|emblem| emblem.texture.clone());
+                if let Some(emblem_texture) = emblem_texture {
+                    let entities = self.client_state.follow_mut(client_state().entities());
+                    for entity in entities.iter_mut().filter(|entity| entity.get_guild_id() == guild_id) {
+                        entity.set_guild_emblem(Some(emblem_texture.clone()));
+                    }
+                }
 
                 // Keep an open guild window in sync with a newly downloaded
                 // emblem (first load, upload, or a changed emblem version).
@@ -258,12 +270,29 @@ impl Client {
 
     /// `NetworkEvent::GuildEmblemChanged` — an emblem version changed in the
     /// area. Invalidate the cache and fetch the new image.
+    ///
+    /// For castle flags the packet carries the flag NPC's block id (`AID`) as
+    /// `account_id`; the entity is attached to the owning guild so the renderer
+    /// can draw the guild emblem on the flag.
     pub(crate) fn handle_guild_emblem_changed(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
-        let NetworkEvent::GuildEmblemChanged { guild_id, emblem_id } = event else {
+        let NetworkEvent::GuildEmblemChanged {
+            account_id,
+            guild_id,
+            emblem_id,
+        } = event
+        else {
             unreachable!("handle_guild_emblem_changed called with a different event variant");
         };
 
         self.guild_emblems.invalidate(guild_id);
+
+        // Attach the flag NPC to its guild and drop the old emblem texture; the
+        // `ZC_GUILD_EMBLEM_IMG` response re-attaches the new texture.
+        let entities = self.client_state.follow_mut(client_state().entities());
+        if let Some(entity) = entities.iter_mut().find(|entity| entity.get_entity_id() == EntityId(account_id)) {
+            entity.set_guild_id(guild_id);
+            entity.set_guild_emblem(None);
+        }
 
         let local_guild_id = self.client_state.follow(client_state().guild()).guild_id;
         if guild_id == local_guild_id {
@@ -298,8 +327,7 @@ impl Client {
         };
 
         self.interface.close_window_with_class(WindowClass::CharacterInfo);
-        self.interface
-            .open_window(CharacterInfoWindow::new(name, base_level, None));
+        self.interface.open_window(CharacterInfoWindow::new(name, base_level, None));
     }
 
     /// `NetworkEvent::GuildSkills`.
@@ -516,7 +544,11 @@ impl Client {
         // normally a refresh of the already open window).
         if result == 0 {
             if !self.interface.is_window_with_class_open(WindowClass::Guild) {
-                self.interface.open_window(GuildWindow::new(self.guild_emblems.emblem(self.client_state.follow(client_state().guild()).guild_id).map(|emblem| emblem.texture.clone())));
+                self.interface.open_window(GuildWindow::new(
+                    self.guild_emblems
+                        .emblem(self.client_state.follow(client_state().guild()).guild_id)
+                        .map(|emblem| emblem.texture.clone()),
+                ));
             }
 
             let _ = self.networking_system.request_guild_menu_interface();

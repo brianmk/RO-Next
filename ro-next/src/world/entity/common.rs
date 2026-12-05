@@ -4,6 +4,7 @@
 use cgmath::{Matrix4, Rad, Vector3};
 
 use super::*;
+use crate::graphics::Texture;
 use crate::world::PickScreenBounds;
 
 #[derive(Clone, RustState, StateElement)]
@@ -262,6 +263,12 @@ pub struct Common {
     /// [`Entity::set_details`]).
     #[hidden_element]
     pub(crate) guild_id: u32,
+    /// Texture of the guild emblem shown on castle flags.
+    ///
+    /// Set from `ZC_CHANGE_GUILD` / `ZC_GUILD_EMBLEM_IMG` for the flag NPC that
+    /// owns the castle. The renderer draws it on the banner.
+    #[hidden_element]
+    pub(crate) guild_emblem: Option<Arc<Texture>>,
     /// The name of the guild the entity is in.
     ///
     /// `None` for entities that are not in a guild. The entity-appear packets
@@ -367,7 +374,11 @@ pub(super) fn get_entity_part_files(
 
             entity_part_files
         }
-        EntityType::Npc => vec![EntityPartFile::new(format!("npc\\{}", library.get::<JobIdentity>(job_id)))],
+        // NPC sprite resolution lives in the library: it keeps the vanilla
+        // `npc\<identity>` path when it exists and falls back to the official
+        // 2D guild-standard sprite for the guild flag (whose original actor is
+        // a GR2 model), see `world/library/npc_sprite.rs`.
+        EntityType::Npc => vec![EntityPartFile::new(library.npc_sprite_path(job_id))],
         // Monster sprite resolution is handled by the library: it falls back from the
         // exact `몬스터\<identity>` path to a verified alias / npc-folder / generic
         // sprite instead of the black `missing.spr` placeholder (the data set is
@@ -570,6 +581,7 @@ impl Common {
             pending_death: None,
             details,
             guild_id,
+            guild_emblem: None,
             guild_name,
             guild_label,
             vending_shop_name: None,
@@ -1108,6 +1120,16 @@ impl Common {
     /// Id of the guild the entity is in, `0` if it is not in a guild.
     pub fn get_guild_id(&self) -> u32 {
         self.guild_id
+    }
+
+    /// Updates the guild id, e.g. from `ZC_CHANGE_GUILD` for a castle flag.
+    pub fn set_guild_id(&mut self, guild_id: u32) {
+        self.guild_id = guild_id;
+    }
+
+    /// Sets the guild emblem texture drawn on a castle flag.
+    pub fn set_guild_emblem(&mut self, guild_emblem: Option<Arc<Texture>>) {
+        self.guild_emblem = guild_emblem;
     }
 
     pub fn get_guild_name(&self) -> Option<&str> {
@@ -1755,6 +1777,7 @@ impl Common {
                 false,
                 -0.05,
                 1.0,
+                None,
             );
         }
 
@@ -1799,6 +1822,7 @@ impl Common {
                 false,
                 -0.03,
                 1.0,
+                None,
             );
         }
 
@@ -1821,6 +1845,7 @@ impl Common {
                     true,
                     -0.02 - step as f32 * 0.005,
                     1.0,
+                    None,
                 );
             }
         }
@@ -1853,6 +1878,7 @@ impl Common {
                         true,
                         -0.02 - step as f32 * 0.005,
                         1.0,
+                        None,
                     );
                 }
             }
@@ -1900,6 +1926,7 @@ impl Common {
                     1.0,
                     0.0,
                     1.0 + spread * 0.010,
+                    None,
                 );
             }
         }
@@ -1921,6 +1948,11 @@ impl Common {
                 false,
                 0.0,
                 self.body_squash_y(client_tick),
+                if self.job_id == JobId(722) {
+                    self.guild_emblem.as_ref()
+                } else {
+                    None
+                },
             );
 
             // Official `CRenderObject::DrawStatusOverlays` -> `DrawTintedQuad`
@@ -1959,6 +1991,7 @@ impl Common {
                             false,
                             0.0,
                             self.body_squash_y(client_tick),
+                            None,
                         );
                     }
                 }
@@ -1992,6 +2025,7 @@ impl Common {
                 false,
                 0.01,
                 1.0,
+                None,
             );
         }
 
@@ -2017,6 +2051,7 @@ impl Common {
                 false,
                 0.0,
                 1.0,
+                None,
             );
         }
 
@@ -2039,6 +2074,7 @@ impl Common {
                 false,
                 0.02,
                 1.0,
+                None,
             );
         }
 
@@ -2068,6 +2104,7 @@ impl Common {
                 false,
                 -0.02,
                 1.0,
+                None,
             );
         }
 
@@ -2101,6 +2138,7 @@ impl Common {
                 false,
                 0.0,
                 1.0,
+                None,
             );
         }
 
@@ -2149,6 +2187,7 @@ impl Common {
                     false,
                     0.0,
                     1.0,
+                    None,
                 );
             }
         }

@@ -2,6 +2,7 @@
 //! UI trait impls.
 
 use super::*;
+use crate::graphics::Texture;
 
 #[derive(Clone, StateElement)]
 /// Either a player character or an NPC.
@@ -476,6 +477,14 @@ impl Entity {
     /// guild.
     pub fn get_guild_name(&self) -> Option<&str> {
         self.get_common().get_guild_name()
+    }
+
+    pub fn set_guild_id(&mut self, guild_id: u32) {
+        self.get_common_mut().set_guild_id(guild_id);
+    }
+
+    pub fn set_guild_emblem(&mut self, guild_emblem: Option<Arc<Texture>>) {
+        self.get_common_mut().set_guild_emblem(guild_emblem);
     }
 
     /// Cached `<guild name>` label for the name plate.

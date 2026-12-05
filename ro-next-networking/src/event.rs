@@ -529,7 +529,11 @@ pub enum NetworkEvent {
         name: String,
     },
     /// Guild id/emblem changed for an area entity (`ZC_CHANGE_GUILD`).
+    ///
+    /// `account_id` is the server block id (`AID`) of the entity whose guild
+    /// changed; for castle flags this is the NPC that runs `flagemblem`.
     GuildEmblemChanged {
+        account_id: u32,
         guild_id: u32,
         emblem_id: u32,
     },
