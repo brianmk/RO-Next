@@ -603,7 +603,11 @@ impl Client {
                         continue;
                     };
                     let offset = match anchor {
-                        crate::world::StatusVisualAnchor::Body => cgmath::Vector3::new(0.0, 0.0, 0.0),
+                        // Body auras (Maximize Power, Adrenaline, Two Hand
+                        // Quicken) are drawn from the actor's feet origin;
+                        // lift them to the middle of the body so they read as
+                        // a character aura instead of a plane on the ground.
+                        crate::world::StatusVisualAnchor::Body => cgmath::Vector3::new(0.0, 12.0, 0.0),
                         crate::world::StatusVisualAnchor::Overhead => cgmath::Vector3::new(0.0, 20.0, 0.0),
                         crate::world::StatusVisualAnchor::Ground => cgmath::Vector3::new(0.0, 1.0, 0.0),
                     };
