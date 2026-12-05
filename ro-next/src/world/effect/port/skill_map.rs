@@ -739,7 +739,6 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
     (SkillId(266), SkillPhase::Success, EffectId::Teihit2, PortedAnchor::Caster),
     (SkillId(267), SkillPhase::Success, EffectId::Tanji, PortedAnchor::Caster),
     (SkillId(268), SkillPhase::Success, EffectId::Steelbody, PortedAnchor::Caster),
-    (SkillId(270), SkillPhase::Success, EffectId::Gumgang, PortedAnchor::Caster),
     (SkillId(271), SkillPhase::Cast, EffectId::Beginasura, PortedAnchor::Caster),
     (SkillId(271), SkillPhase::Hit, EffectId::Teihit1x, PortedAnchor::Target),
     (SkillId(272), SkillPhase::Success, EffectId::Chaincombo, PortedAnchor::Target),
