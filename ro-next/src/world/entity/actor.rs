@@ -752,6 +752,16 @@ impl Entity {
         self.get_common().active_movement.is_some()
     }
 
+    /// Whether the body is currently in an attack swing.
+    pub fn is_attacking(&self) -> bool {
+        self.get_common().animation_state.is_attack()
+    }
+
+    /// Whether the body is currently in a skill cast animation.
+    pub fn is_casting(&self) -> bool {
+        self.get_common().animation_state.is_skill()
+    }
+
     pub fn stop_movement(&mut self) {
         self.get_common_mut().active_movement = None;
     }

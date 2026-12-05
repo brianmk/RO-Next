@@ -1228,9 +1228,17 @@ impl Client {
     #[inline(always)]
     #[cfg_attr(feature = "debug", ro_next_debug::profile)]
     pub(crate) fn process_buffered_action(&mut self) {
-        let Some(true) = self.client_state.try_follow(this_entity()).map(|player| player.stopped_moving()) else {
+        let Some(player) = self.client_state.try_follow(this_entity()) else {
             return;
         };
+
+        // Only (re)issue the buffered attack between swings. Sending it every
+        // frame while the character is stopped flooded the server with attack
+        // requests, which in turn cancelled or delayed skill casts (the
+        // "cannot use skills while auto attacking" report).
+        if !player.stopped_moving() || player.is_attacking() || player.is_casting() {
+            return;
+        }
 
         let Some(buffered_action) = self.client_state.follow_mut(client_state().buffered_action()).take() else {
             return;
@@ -1634,6 +1642,18 @@ impl Client {
         self.update_level_99_auras();
         self.update_status_auras();
         self.update_status_visuals();
+
+        // A prediction is only useful while the predicted walk is running.
+        // Once the local path ends (or a correction stopped it) the next
+        // server packet must be authoritative again.
+        if self.movement_prediction.is_some()
+            && self
+                .client_state
+                .try_follow(this_entity())
+                .is_none_or(|player| !player.is_moving())
+        {
+            self.movement_prediction = None;
+        }
 
         self.process_buffered_action();
 

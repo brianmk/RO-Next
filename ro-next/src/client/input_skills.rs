@@ -238,6 +238,10 @@ impl Client {
             unreachable!("handle_input_use_skill_in_slot called with a different event variant");
         };
 
+        // A manual skill use ends the auto-attack loop with this target;
+        // otherwise the buffered attack would be re-sent and cancel the cast.
+        *self.client_state.follow_mut(client_state().buffered_action()) = None;
+
         // Item hotkeys use the first matching inventory item, like the
         // original client uses the first stack of that item.
         if let Some(item) = self.client_state.follow(client_state().hotbar()).item_in_slot(slot) {
@@ -302,6 +306,10 @@ impl Client {
         let InputEvent::UseSkill { skill_id, level } = event else {
             unreachable!("handle_input_use_skill called with a different event variant");
         };
+
+        // A manual skill use ends the auto-attack loop with this target;
+        // otherwise the buffered attack would be re-sent and cancel the cast.
+        *self.client_state.follow_mut(client_state().buffered_action()) = None;
 
         // Double clicking a skill in the skill tree uses it, like in
         // the original client. Unlearned and passive skills are
