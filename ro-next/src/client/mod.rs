@@ -502,9 +502,13 @@ pub(crate) enum MovementReconcile {
     /// Same goal but the local walk already finished: keep it and drop the
     /// prediction.
     KeepLocalAndClear,
-    /// The packet acknowledges a click older than the current prediction.
-    IgnoreStale,
-    /// A different, newer destination: apply the server path.
+    /// A packet that does not match the predicted goal while a prediction is
+    /// active. rAthena splits long walks into several `ZC_NOTIFY_PLAYERMOVE`
+    /// segments (and an older click can still be in flight), so applying one
+    /// of those from its server origin teleported the character back and made
+    /// the remaining steps timestamp-skip (the "500 % speed" report).
+    IgnoreWhilePredicted,
+    /// No prediction: apply the server path.
     AcceptServer,
 }
 
@@ -521,8 +525,10 @@ pub(crate) fn reconcile_movement(
             true => MovementReconcile::KeepLocal,
             false => MovementReconcile::KeepLocalAndClear,
         },
-        Some(prediction) if server_start_tick.0 < prediction.started_tick.0 => MovementReconcile::IgnoreStale,
-        Some(_) => MovementReconcile::AcceptServer,
+        // Any non-matching packet while a prediction is active is an older
+        // click or an intermediate segment of the server's own path. Keep the
+        // local prediction; real corrections arrive as `ZC_STOPMOVE`.
+        Some(_) => MovementReconcile::IgnoreWhilePredicted,
     }
 }
 
@@ -1088,15 +1094,17 @@ mod movement_prediction_tests {
     fn an_older_packet_for_a_previous_click_is_ignored() {
         assert_eq!(
             reconcile_movement(Some(prediction()), TilePosition { x: 8, y: 12 }, ClientTick(900), true),
-            MovementReconcile::IgnoreStale
+            MovementReconcile::IgnoreWhilePredicted
         );
     }
 
     #[test]
-    fn a_newer_different_destination_defers_to_the_server() {
+    fn an_intermediate_segment_of_a_split_server_path_is_ignored() {
+        // rAthena splits long walks; the first ack may point at a waypoint, not
+        // the clicked destination. Applying it would snap the character back.
         assert_eq!(
-            reconcile_movement(Some(prediction()), TilePosition { x: 8, y: 12 }, ClientTick(1_100), true),
-            MovementReconcile::AcceptServer
+            reconcile_movement(Some(prediction()), TilePosition { x: 10, y: 6 }, ClientTick(1_100), true),
+            MovementReconcile::IgnoreWhilePredicted
         );
     }
 

@@ -286,9 +286,9 @@ impl Client {
                 self.movement_prediction = None;
                 return;
             }
-            // Acknowledges an older click (e.g. click A then quickly click B);
-            // applying it would drag the character back to A.
-            crate::client::MovementReconcile::IgnoreStale => return,
+            // Older click or an intermediate section of the server's path.
+            // Applying it from its origin would rubberband the character.
+            crate::client::MovementReconcile::IgnoreWhilePredicted => return,
             // Different, newer destination: the server redirected/rejected
             // the predicted path, so defer to it.
             crate::client::MovementReconcile::AcceptServer => self.movement_prediction = None,
