@@ -747,11 +747,6 @@ impl Entity {
         self.get_common().stopped_moving
     }
 
-    /// Whether a walk path is currently being followed.
-    pub fn is_moving(&self) -> bool {
-        self.get_common().active_movement.is_some()
-    }
-
     /// Whether the body is currently in an attack swing.
     pub fn is_attacking(&self) -> bool {
         self.get_common().animation_state.is_attack()

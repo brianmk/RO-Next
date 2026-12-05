@@ -493,58 +493,6 @@ pub(crate) fn load_protocol_messages(game_file_loader: &GameFileLoader) {
     }
 }
 
-/// Result of reconciling a server `ZC_NOTIFY_PLAYERMOVE` with the local
-/// movement prediction.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum MovementReconcile {
-    /// Same goal and the local walk is still running: keep the predicted path.
-    KeepLocal,
-    /// Same goal but the local walk already finished: keep it and drop the
-    /// prediction.
-    KeepLocalAndClear,
-    /// A packet that does not match the predicted goal while a prediction is
-    /// active. rAthena splits long walks into several `ZC_NOTIFY_PLAYERMOVE`
-    /// segments (and an older click can still be in flight), so applying one
-    /// of those from its server origin teleported the character back and made
-    /// the remaining steps timestamp-skip (the "500 % speed" report).
-    IgnoreWhilePredicted,
-    /// No prediction: apply the server path.
-    AcceptServer,
-}
-
-/// Decides how a server walk packet relates to the current prediction.
-pub(crate) fn reconcile_movement(
-    prediction: Option<MovementPrediction>,
-    server_goal: crate::TilePosition,
-    server_start_tick: ClientTick,
-    local_still_moving: bool,
-) -> MovementReconcile {
-    match prediction {
-        None => MovementReconcile::AcceptServer,
-        Some(prediction) if prediction.goal == server_goal => match local_still_moving {
-            true => MovementReconcile::KeepLocal,
-            false => MovementReconcile::KeepLocalAndClear,
-        },
-        // Any non-matching packet while a prediction is active is an older
-        // click or an intermediate segment of the server's own path. Keep the
-        // local prediction; real corrections arrive as `ZC_STOPMOVE`.
-        Some(_) => MovementReconcile::IgnoreWhilePredicted,
-    }
-}
-
-/// Last locally predicted walk. Reconciliation accepts the server packet for
-/// the same goal (keeping the prediction, so movement does not snap back by
-/// one RTT) and only defers to the server path when the destination or the
-/// start order differs.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct MovementPrediction {
-    pub goal: crate::TilePosition,
-    /// Client tick at which the predicted walk started. A server walk packet
-    /// older than this belongs to an earlier click and must not override the
-    /// current prediction.
-    pub started_tick: ClientTick,
-}
-
 pub struct Client {
     pub(crate) game_file_loader: Arc<GameFileLoader>,
     pub(crate) action_loader: Arc<ActionLoader>,
@@ -590,8 +538,6 @@ pub struct Client {
     pub(crate) mouse_cursor: MouseCursor,
     pub(crate) show_interface: bool,
     pub(crate) game_timer: GameTimer,
-    /// Pending client-side movement prediction (see [`MovementPrediction`]).
-    pub(crate) movement_prediction: Option<MovementPrediction>,
 
     #[cfg(feature = "debug")]
     pub(crate) debug_camera: DebugCamera,
@@ -1057,62 +1003,5 @@ pub(crate) fn request_robe_animation(async_loader: &AsyncLoader, entity: &mut En
 
     if let Some(robe_animation) = async_loader.request_robe_animation_data_load(entity.get_entity_id(), candidates) {
         entity.set_robe_animation(robe_animation);
-    }
-}
-
-#[cfg(test)]
-mod movement_prediction_tests {
-    use ragnarok_packets::ClientTick;
-
-    use super::{MovementPrediction, MovementReconcile, reconcile_movement};
-    use crate::TilePosition;
-
-    fn prediction() -> MovementPrediction {
-        MovementPrediction {
-            goal: TilePosition { x: 10, y: 10 },
-            started_tick: ClientTick(1_000),
-        }
-    }
-
-    #[test]
-    fn server_confirmation_of_the_predicted_goal_keeps_the_local_path() {
-        assert_eq!(
-            reconcile_movement(Some(prediction()), TilePosition { x: 10, y: 10 }, ClientTick(1_050), true),
-            MovementReconcile::KeepLocal
-        );
-    }
-
-    #[test]
-    fn a_confirmation_after_the_local_walk_finished_clears_the_prediction() {
-        assert_eq!(
-            reconcile_movement(Some(prediction()), TilePosition { x: 10, y: 10 }, ClientTick(1_500), false),
-            MovementReconcile::KeepLocalAndClear
-        );
-    }
-
-    #[test]
-    fn an_older_packet_for_a_previous_click_is_ignored() {
-        assert_eq!(
-            reconcile_movement(Some(prediction()), TilePosition { x: 8, y: 12 }, ClientTick(900), true),
-            MovementReconcile::IgnoreWhilePredicted
-        );
-    }
-
-    #[test]
-    fn an_intermediate_segment_of_a_split_server_path_is_ignored() {
-        // rAthena splits long walks; the first ack may point at a waypoint, not
-        // the clicked destination. Applying it would snap the character back.
-        assert_eq!(
-            reconcile_movement(Some(prediction()), TilePosition { x: 10, y: 6 }, ClientTick(1_100), true),
-            MovementReconcile::IgnoreWhilePredicted
-        );
-    }
-
-    #[test]
-    fn without_a_prediction_the_server_path_is_used() {
-        assert_eq!(
-            reconcile_movement(None, TilePosition { x: 8, y: 12 }, ClientTick(1_100), true),
-            MovementReconcile::AcceptServer
-        );
     }
 }
