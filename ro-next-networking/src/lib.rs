@@ -391,7 +391,11 @@ where
                                     }
                                     Err(_) => RequestServerTickPacket::new(ClientTick(100)),
                                 },
-                                Duration::from_secs(10),
+                                // Keep the client clock close to the server clock.
+                                // Under WoE load the map server's tick drifts and a
+                                // 10 s interval left cast bars/cooldowns visibly
+                                // desynced; the request is a tiny packet.
+                                Duration::from_secs(2),
                                 false,
                                 thread_time_synchronization.clone(),
                             ));
@@ -502,6 +506,12 @@ where
         Callback: PacketCallback,
     {
         let mut stream = TcpStream::connect(address).await.map_err(|_| NetworkTaskError::FailedToConnect)?;
+        // RO sends many tiny packets (walk confirmations, damage, skill acks).
+        // Nagle would batch them up to ~40 ms; latency matters far more than
+        // the few saved bytes during WoE.
+        if let Err(error) = stream.set_nodelay(true) {
+            eprintln!("[network] could not disable Nagle: {error}");
+        }
         let mut interval = tokio::time::interval(ping_frequency);
         // A tokio interval fires immediately on the first tick, which would race the
         // ping against the login packet. rAthena's map server requires the first read
