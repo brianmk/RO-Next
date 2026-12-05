@@ -1643,18 +1643,11 @@ impl Client {
         self.update_status_auras();
         self.update_status_visuals();
 
-        // A prediction is only useful while the predicted walk is running.
-        // Once the local path ends (or a correction stopped it) the next
-        // server packet must be authoritative again.
-        if self.movement_prediction.is_some()
-            && self
-                .client_state
-                .try_follow(this_entity())
-                .is_none_or(|player| !player.is_moving())
-        {
-            self.movement_prediction = None;
-        }
-
+        // Keep the prediction until the server acknowledges it (or a
+        // correction/new destination replaces it). Clearing it as soon as the
+        // local path ends made the delayed ack - whose origin is still one RTT
+        // behind - apply from the old position and rubberband the character
+        // back.
         self.process_buffered_action();
 
         self.update_main_camera(
