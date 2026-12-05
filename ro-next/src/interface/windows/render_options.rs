@@ -3,7 +3,7 @@ use std::num::NonZeroU32;
 use ro_next_interface::window::{CustomWindow, Window};
 use rust_state::Path;
 
-use crate::graphics::{PARTITION_COUNT, RenderOptions, RenderOptionsPathExt};
+use crate::graphics::{LightingView, PARTITION_COUNT, RenderOptions, RenderOptionsPathExt};
 use crate::interface::windows::WindowClass;
 use crate::state::ClientState;
 use crate::state::theme::InterfaceThemeType;
@@ -162,6 +162,21 @@ where
                         tooltip: "Enable ^000001particle lighting^000000",
                         state: self.render_options_path.enable_particle_lighting(),
                         event: Toggle(self.render_options_path.enable_particle_lighting()),
+                    },
+                    split! {
+                        children: (
+                            text! {
+                                text: "Illuminate"
+                            },
+                            drop_down! {
+                                selected: self.render_options_path.lighting_view(),
+                                options: LightingView::OPTIONS.to_vec(),
+                                click_handler: DefaultClickHandler::new(
+                                    self.render_options_path.lighting_view(),
+                                    LightingView::OPTIONS.to_vec(),
+                                ),
+                            },
+                        ),
                     },
                 ),
             },

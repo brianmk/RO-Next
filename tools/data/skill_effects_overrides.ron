@@ -12,6 +12,38 @@
 (
     provenance: "hand-written replacements for official-table rows superseded by decompiled client code (rodecomp)",
     effects: [
+        // MO_EXPLOSIONSPIRITS (270, Fury) cast cone: double the original
+        // height/radii so the charging effect matches the enlarged burst.
+        (skill: 270, phase: Cast, cast_circle_color: (255, 230, 160), action: Idle, layers: [
+            (kind: Cylinder, anchor: Caster, attached_entity: true, file: "effect\\ring_yellow.tga", duration_ms: 1000, height: 16.0, bottom_radius: 4.0, top_radius: 20.0, grow: TopRadius, alpha: 0.9, tint: (1.0, 0.88, 0.35), blend: Additive, wav: "effect\\ef_beginspell.wav"),
+            (kind: BodyFlash, tint: (1.0, 0.85, 0.2), hold_ms: 250, fade_ms: 700),
+        ]),
+        // MO_EXPLOSIONSPIRITS (270, Fury): only this skill's shockwaves are
+        // scaled up. Keep the same assets/timing, but make the yellow and blue
+        // expanding cylinders wider and taller so the Fury burst reads across
+        // the screen instead of sitting as a small ring around the caster.
+        (skill: 270, phase: Success, layers: [
+            (kind: Cylinder, anchor: Caster, attached_entity: true, file: "effect\\ring_yellow.tga", duration_ms: 700, delay_ms: 120, count: 3, height: 6.75, bottom_radius: 9.0, top_radius: 40.5, rotation_speed: 4.0, grow: TopRadius, alpha: 0.6, tint: (1.0, 0.9, 0.4), blend: Additive, wav: "effect\\mon_폭기.wav"),
+            (kind: Texture, anchor: Caster, attached_entity: true, frames: ["effect\\super1.bmp", "effect\\super2.bmp", "effect\\super3.bmp", "effect\\super4.bmp", "effect\\super5.bmp"], frame_ms: 500, size: 6.8, duration_ms: 2500, alpha: 0.2, blend: Additive),
+            (kind: BodyFlash, tint: (1.0, 0.8, 0.15), hold_ms: 350, fade_ms: 900),
+            (kind: Cylinder, anchor: Caster, attached_entity: true, file: "effect\\ring_blue.tga", duration_ms: 700, count: 3, height: 6.75, bottom_radius: 6.75, top_radius: 33.75, grow: TopRadius, alpha: 0.7, tint: (0.45, 0.75, 1.0), blend: Additive),
+        ]),
+
+        // PR_SANCTUARY (70) and BS_HAMMERFALL (110): both effects sit on the
+        // ground plane of the target cell, but the port's world position is
+        // the averaged tile height. On the game's visible mesh the `.str` and
+        // the green ring were half buried, so lift the whole effect by two
+        // world units (small, visible only as the ground plane correction).
+        (skill: 70, phase: Ground, layers: [
+            (kind: Cylinder, anchor: Ground, attached_entity: true, file: "effect\\magic_green.tga", offset: (0.0, 2.0, 0.0), duration_ms: 30000, height: 4.0, bottom_radius: 1.4, top_radius: 1.4, alpha: 0.3, tint: (0.5, 0.9, 0.5), blend: Additive),
+            (kind: Cylinder, anchor: Ground, attached_entity: true, file: "effect\\magic_green.tga", offset: (0.0, 2.0, 0.0), duration_ms: 2000, height: 4.0, bottom_radius: 1.4, top_radius: 1.4, grow: Height, alpha: 0.1, tint: (0.5, 0.9, 0.5), blend: Additive),
+        ]),
+        (skill: 70, phase: Success, layers: [
+            (kind: Str, anchor: Auto, attached_entity: true, file: "sanctuary.str", wav: "effect\\priest_sanctuary.wav", offset: (0.0, 2.0, 0.0)),
+        ]),
+        (skill: 110, phase: Success, action: Attack, layers: [
+            (kind: Str, anchor: Auto, attached_entity: false, file: "crashearth.str", wav: "effect\\black_hammerfall.wav", offset: (0.0, 2.0, 0.0)),
+        ]),
         // AL_RUWACH (24). The 2019 effect table only carries `hitEffectId 1`
         // for it (lens1/lens2 + `ef_hit2.wav`), which the current client never
         // draws: the skill-use switch has `case AL_RUWACH: break;`
@@ -53,5 +85,37 @@
         // The empty `Hit` override drops the row, so the impact falls back to
         // the skill's own `EF_TANJI` wave.
         (skill: 267, phase: Hit, layers: []),
+        // HP_ASSUMPTIO (361) and CASH_ASSUMPTIO (691). The visible clip is the
+        // official `EF_ASSUMPTIO2` body (`asum.str`, `RagEffect.cpp:24326-24332`),
+        // which `ProcessEZ2STR(0, -80, 0)` draws 80 screen pixels above the
+        // caster's feet. That offset was authored for the official fixed
+        // projection; at the port's field of view it lands on the torso, so the
+        // descriptor row uses the overhead world anchor instead (the same rule
+        // `ported_head_anchored` applies to ported `.str` bodies). The persistent
+        // white pulse is the ported `EF_ASSUMPTIO` body (`render.flags & 8`).
+        (skill: 361, phase: Success, layers: [
+            (kind: Str, anchor: Auto, attached_entity: true, head: true, file: "asum.str", wav: "effect\\아숨프티오.wav"),
+        ]),
+        // Arrow projectiles: the official `ef_arrow_projectile` sprite
+        // (`data\sprite\npc\skel_archer_arrow`), travelling from the caster to
+        // the target. The four skills below had no Release row at all.
+        (skill: 59, phase: Release, layers: [
+            (kind: Projectile, anchor: Caster, attached_entity: false, file: "이팩트\\창", duration_ms: 140),
+        ]),
+        (skill: 316, phase: Release, layers: [
+            (kind: Projectile, anchor: Caster, attached_entity: false, file: "npc\\skel_archer_arrow", duration_ms: 140),
+        ]),
+        (skill: 324, phase: Release, layers: [
+            (kind: Projectile, anchor: Caster, attached_entity: false, file: "npc\\skel_archer_arrow", duration_ms: 140),
+        ]),
+        (skill: 382, phase: Release, layers: [
+            (kind: Projectile, anchor: Caster, attached_entity: false, file: "npc\\skel_archer_arrow", duration_ms: 140),
+        ]),
+        (skill: 394, phase: Release, layers: [
+            (kind: Projectile, anchor: Caster, attached_entity: false, file: "npc\\skel_archer_arrow", duration_ms: 140),
+        ]),
+        (skill: 691, phase: Success, layers: [
+            (kind: Str, anchor: Auto, attached_entity: true, head: true, file: "asum.str", wav: "effect\\아숨프티오.wav"),
+        ]),
     ],
 )

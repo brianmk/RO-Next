@@ -5,19 +5,20 @@ use ro_next_interface::element::store::{ElementStore, ElementStoreMut};
 use ro_next_interface::element::{BaseLayoutInfo, Element};
 use ro_next_interface::event::{ClickHandler, DropHandler, Event, EventQueue};
 use ro_next_interface::layout::area::Area;
-use ro_next_interface::layout::tooltip::TooltipExt;
 use ro_next_interface::layout::{MouseButton, Resolvers, WindowLayout, with_single_resolver};
 use ro_next_interface::prelude::{HorizontalAlignment, VerticalAlignment};
 use ro_next_networking::{InventoryItem, InventoryItemDetails};
 use rust_state::{Path, State};
 
+use crate::InventoryPathExt;
 use crate::graphics::{Color, CornerDiameter, ShadowPadding};
 use crate::input::{InputEvent, MouseInputMode};
 use crate::interface::resource::ItemSource;
 use crate::loaders::OverflowBehavior;
 use crate::renderer::LayoutExt;
+use crate::settings::InterfaceSettingsPathExt;
 use crate::state::theme::{ColorTokensPathExt, DesignTokensPathExt, InterfaceThemePathExt, ItemCardThemePathExt, TypographyTokensPathExt};
-use crate::state::{ClientState, client_theme};
+use crate::state::{ClientState, ClientStatePathExt, client_state, client_theme};
 use crate::world::ResourceMetadata;
 
 /// Default size of an item slot in interface pixels.
@@ -164,6 +165,26 @@ where
     }
 }
 
+/// Tooltip of the equipped item that occupies the same slot as `item`.
+fn equipped_counterpart_tooltip(state: &State<ClientState>, item: &InventoryItem<ResourceMetadata>) -> Option<Arc<str>> {
+    let equip_position = match &item.details {
+        InventoryItemDetails::Equippable { equip_position, .. } => *equip_position,
+        InventoryItemDetails::Regular { .. } => return None,
+    };
+
+    state
+        .get(&client_state().inventory().items())
+        .iter()
+        .find(|candidate| {
+            candidate.is_equipped()
+                && matches!(
+                    &candidate.details,
+                    InventoryItemDetails::Equippable { equipped_position, .. } if equipped_position.contains(equip_position)
+                )
+        })
+        .map(|candidate| candidate.metadata.tooltip_text.clone())
+}
+
 pub struct ItemBox<A> {
     item_path: A,
     handler: ItemBoxHandler<A>,
@@ -175,12 +196,15 @@ pub struct ItemBox<A> {
     /// options, favorite). Cloned from the pre-composed item metadata, so no
     /// tooltip string is built per frame.
     tooltip: Option<Arc<str>>,
+    /// Tooltip of the hovered item plus the tooltip of the currently equipped
+    /// counterpart, shown while the footer's compare toggle is enabled.
+    compare_tooltip: Option<Arc<str>>,
     /// Height (and width) of the square slot in interface pixels.
     size: f32,
+    /// Draw only the item icon on a transparent cell (official inventory look;
+    /// the slot art comes from the window's panel background).
+    plain: bool,
 }
-
-/// Tooltip id of the item box tooltip.
-struct ItemBoxTooltip;
 
 impl<A> ItemBox<A>
 where
@@ -201,8 +225,17 @@ where
             context_menu: ItemBoxContextMenu::None,
             amount_display: AmountDisplay::default(),
             tooltip: None,
+            compare_tooltip: None,
             size: size.max(1.0),
+            plain: false,
         }
+    }
+
+    /// Use the official flat slot style: no per-cell card, only the icon with a
+    /// four pixel inset (the inventory background supplies the slot art).
+    pub fn with_plain_style(mut self) -> Self {
+        self.plain = true;
+        self
     }
 
     /// Enable the right click context menu on this item box.
@@ -229,6 +262,15 @@ where
             let area = resolver.with_height(self.size);
 
             self.tooltip = state.try_get(&self.item_path).map(|item| item.metadata.tooltip_text.clone());
+            self.compare_tooltip = None;
+
+            if *state.get(&client_state().interface_settings().inventory_compare())
+                && let Some(item) = state.try_get(&self.item_path)
+                && let Some(equipped_tooltip) = equipped_counterpart_tooltip(state, item)
+            {
+                let item_tooltip = self.tooltip.as_deref().unwrap_or_default();
+                self.compare_tooltip = Some(Arc::from(format!("{item_tooltip}\n\nEquipped:\n{equipped_tooltip}")));
+            }
 
             if let Some(item) = state.try_get(&self.item_path)
                 && item.metadata.texture.as_ref().is_some()
@@ -279,13 +321,15 @@ where
             mode: MouseInputMode::MoveItem { .. },
         });
 
-        layout.add_rectangle(
-            layout_info.area,
-            CornerDiameter::uniform((20.0 * size_scale).min(self.size / 4.0)),
-            background_color,
-            *state.get(&item_card_theme.border_color()),
-            ShadowPadding::diagonal(2.0 * size_scale, 5.0 * size_scale),
-        );
+        if !self.plain {
+            layout.add_rectangle(
+                layout_info.area,
+                CornerDiameter::uniform((20.0 * size_scale).min(self.size / 4.0)),
+                background_color,
+                *state.get(&item_card_theme.border_color()),
+                ShadowPadding::diagonal(2.0 * size_scale, 5.0 * size_scale),
+            );
+        }
 
         if is_hovered {
             layout.register_drop_handler(&self.handler);
@@ -293,15 +337,21 @@ where
 
         if is_hovered
             && !is_dragging
-            && let Some(tooltip) = self.tooltip.as_deref()
+            && let Some(tooltip) = self.compare_tooltip.as_deref().or(self.tooltip.as_deref())
         {
-            layout.add_tooltip(tooltip, ItemBoxTooltip.tooltip_id());
+            // Items show their information immediately while hovered (the
+            // delayed tooltip path is for short button labels).
+            layout.add_immediate_tooltip(tooltip);
         }
 
         if let Some(item) = state.try_get(&self.item_path)
             && let Some(texture) = item.metadata.texture.as_ref()
         {
-            let texture_size = layout_info.area.width.min(layout_info.area.height);
+            let texture_size = match self.plain {
+                // Official cells keep a four pixel inset around the icon.
+                true => (self.size - 8.0).clamp(1.0, layout_info.area.width.min(layout_info.area.height)),
+                false => layout_info.area.width.min(layout_info.area.height),
+            };
             let texture_area = Area {
                 left: layout_info.area.left + (layout_info.area.width - texture_size) / 2.0,
                 top: layout_info.area.top + (layout_info.area.height - texture_size) / 2.0,

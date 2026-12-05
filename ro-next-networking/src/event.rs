@@ -528,8 +528,63 @@ pub enum NetworkEvent {
         online: bool,
         name: String,
     },
+    /// Guild id/emblem changed for an area entity (`ZC_CHANGE_GUILD`).
+    ///
+    /// `account_id` is the server block id (`AID`) of the entity whose guild
+    /// changed; for castle flags this is the NPC that runs `flagemblem`.
+    GuildEmblemChanged {
+        account_id: u32,
+        guild_id: u32,
+        emblem_id: u32,
+    },
+    /// Personal EXP/death/drop rates (`ZC_PERSONAL_INFOMATION`).
+    PersonalInfo {
+        total_experience: u32,
+        total_death_penalty: u32,
+        total_drop_rate: u32,
+        details: Vec<ragnarok_packets::PersonalInfoDetail>,
+    },
+    /// Result of a character-name lookup (`ZC_CHECKNAME`).
+    CheckedName {
+        character_id: u32,
+        class_id: u16,
+        base_level: u16,
+        name: String,
+    },
+    /// Legacy `ZC_SKILL_UPDATE`: a learned skill changed level.
+    SkillLevelChanged {
+        skill_id: ragnarok_packets::SkillId,
+        skill_level: ragnarok_packets::SkillLevel,
+    },
+    /// Guild skill list (`ZC_GUILD_SKILLINFO`).
+    GuildSkills {
+        skill_points: u16,
+        skills: Vec<ragnarok_packets::GuildSkillEntry>,
+    },
+    /// A party member picked up an item (`ZC_ITEM_PICKUP_PARTY`).
+    ItemPickupParty {
+        account_id: AccountId,
+        item_id: u32,
+    },
+    /// The server asked the client to change its background music
+    /// (`ZC_PLAY_NPC_BGM`).
+    PlayNpcBgm {
+        name: String,
+    },
+    /// The server closed the active NPC dialog because the player is idle
+    /// (`ZC_CLEAR_DIALOG`).
+    ClearDialog {
+        npc_id: u32,
+    },
+    /// Localized system message with a server-chosen color (`ZC_MSG_COLOR`).
+    MsgColor {
+        message_id: u16,
+        color: u32,
+    },
     SetHotkeyData {
         tab: HotbarTab,
+        /// First visible server row of the tab (`ZC_SHORTCUT_KEY_LIST` rotate).
+        rotate: u8,
         hotkeys: Vec<HotkeyState>,
     },
     OpenShop {
@@ -1211,6 +1266,8 @@ pub enum NetworkEvent {
     /// translucent column and rising sparkles) on the user.
     ItemUsed {
         item_id: ragnarok_packets::ItemId,
+        /// Account id of the user (the `AID` field of `ZC_USE_ITEM_ACK`).
+        account_id: ragnarok_packets::AccountId,
     },
     /// The equipped items of the equip-switch window (`ZC_EQUIPSWITCH_LIST`,
     /// 0x0A9B, `clif_equipswitch_list`). Every entry is an inventory index and

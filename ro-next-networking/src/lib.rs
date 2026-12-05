@@ -391,7 +391,11 @@ where
                                     }
                                     Err(_) => RequestServerTickPacket::new(ClientTick(100)),
                                 },
-                                Duration::from_secs(10),
+                                // Keep the client clock close to the server clock.
+                                // Under WoE load the map server's tick drifts and a
+                                // 10 s interval left cast bars/cooldowns visibly
+                                // desynced; the request is a tiny packet.
+                                Duration::from_secs(2),
                                 false,
                                 thread_time_synchronization.clone(),
                             ));
@@ -502,6 +506,12 @@ where
         Callback: PacketCallback,
     {
         let mut stream = TcpStream::connect(address).await.map_err(|_| NetworkTaskError::FailedToConnect)?;
+        // RO sends many tiny packets (walk confirmations, damage, skill acks).
+        // Nagle would batch them up to ~40 ms; latency matters far more than
+        // the few saved bytes during WoE.
+        if let Err(error) = stream.set_nodelay(true) {
+            eprintln!("[network] could not disable Nagle: {error}");
+        }
         let mut interval = tokio::time::interval(ping_frequency);
         // A tokio interval fires immediately on the first tick, which would race the
         // ping against the login packet. rAthena's map server requires the first read
@@ -1108,6 +1118,17 @@ where
         }
     }
 
+    /// Uploads a new guild emblem (`CZ_REGISTER_GUILD_EMBLEM_IMG`, `0x0153`).
+    ///
+    /// `emblem_data` is the emblem BMP, zlib compressed (see the client's guild
+    /// emblem encoder). Only the guild master may
+    /// change the emblem; the map server validates and rejects it otherwise.
+    pub fn change_guild_emblem(&mut self, guild_id: u32, emblem_data: Vec<u8>) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(GuildEmblemChangePacket::new(guild_id, emblem_data)),
+        }
+    }
+
     /// Requests the guild window tab/master mask
     /// (`CZ_REQ_GUILD_MENUINTERFACE`, `0x014D`).
     pub fn request_guild_menu_interface(&mut self) -> Result<(), NotConnectedError> {
@@ -1120,6 +1141,13 @@ where
     ///
     /// `menu` is the rAthena `clif_parse_GuildRequestInfo` type: 0 = basic
     /// info, 1 = members, 2 = positions, 3 = skills, 4 = expulsion list.
+    /// Looks up a character name (`CZ_CHECKNAME1`, 0x0A13).
+    pub fn check_name(&mut self, name: String) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(CheckNameRequestPacket { name }),
+        }
+    }
+
     pub fn request_guild_info(&mut self, menu: u32) -> Result<(), NotConnectedError> {
         match self.map_server_packet_version()? {
             SupportedPacketVersion::_20220406 => self.send_map_server_packet(GuildMenuRequestPacket { menu }),
@@ -1929,6 +1957,16 @@ where
     pub fn set_hotkey_data(&mut self, tab: HotbarTab, index: HotbarSlot, hotkey_data: HotkeyData) -> Result<(), NotConnectedError> {
         match self.map_server_packet_version()? {
             SupportedPacketVersion::_20220406 => self.send_map_server_packet(SetHotkeyData2Packet::new(tab, index, hotkey_data)),
+        }
+    }
+
+    /// Persists which server row of a hotkey tab is shown first.
+    ///
+    /// Sent by `Ctrl+F12` (`CZ_SHORTCUTKEYBAR_ROTATE2`, 0x0B22) so the next
+    /// login restores the same rotated bar.
+    pub fn set_hotkey_row_shift(&mut self, tab: HotbarTab, rowshift: u8) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(RotateHotkeyBarPacket::new(tab, rowshift)),
         }
     }
 

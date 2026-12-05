@@ -146,7 +146,19 @@ impl Client {
                     // is open (the inventory may not contain the same item id).
                     self.client_state
                         .follow_mut(client_state().storage())
-                        .update_item_sprite(item_id, texture);
+                        .update_item_sprite(item_id, texture.clone());
+
+                    // Cart items are a separate inventory-like state; the
+                    // vending editor reads them directly.
+                    self.client_state
+                        .follow_mut(client_state().cart())
+                        .update_item_sprite(item_id, texture.clone());
+
+                    // The vending browse list stores item ids, not inventory
+                    // entries, so refresh its rows by id as well.
+                    self.client_state
+                        .follow_mut(client_state().vending_browse())
+                        .update_item_sprite(item_id.0, texture);
                 }
                 (LoaderId::Map(map_name), LoadableResource::Map { map, position }) => {
                     match self.client_state.try_follow(this_entity()).is_none() {

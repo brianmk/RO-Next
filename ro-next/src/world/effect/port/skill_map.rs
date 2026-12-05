@@ -53,6 +53,9 @@ pub const PORTED: &[EffectId] = &[
     EffectId::Incagidex,
     EffectId::Firefly,
     EffectId::Spraypond,
+    EffectId::Firehit,
+    EffectId::Coldhit,
+    EffectId::Windhit,
     EffectId::Beginspell6,
     EffectId::Lockon,
     EffectId::Warpzone,
@@ -82,6 +85,7 @@ pub const PORTED: &[EffectId] = &[
     EffectId::Yufitelhit,
     EffectId::Firepillarbomb,
     EffectId::Hasteup,
+    EffectId::Flasher,
     EffectId::Removetrap,
     EffectId::Repairweapon,
     EffectId::Perfection,
@@ -93,6 +97,7 @@ pub const PORTED: &[EffectId] = &[
     EffectId::Waterball,
     EffectId::Waterball2,
     EffectId::Detecting,
+    EffectId::Cloaking,
     EffectId::Sonicblow,
     EffectId::Sonicblowhit,
     EffectId::Grimtooth,
@@ -106,10 +111,12 @@ pub const PORTED: &[EffectId] = &[
     EffectId::Revive,
     EffectId::Heavensdrive,
     EffectId::Sonicblow2,
+    EffectId::Earthhit,
     EffectId::Pierceself,
     EffectId::Bowlingself,
     EffectId::Spearstabself,
     EffectId::Spearbmrself,
+    EffectId::Holyhit,
     EffectId::Concentration,
     EffectId::Energycoat,
     EffectId::Cartrevolution,
@@ -134,6 +141,9 @@ pub const PORTED: &[EffectId] = &[
     EffectId::Deluge,
     EffectId::Violentgale,
     EffectId::Landprotector,
+    EffectId::BottomVo,
+    EffectId::BottomDe,
+    EffectId::BottomVi,
     EffectId::BottomLa,
     EffectId::Magicrod,
     EffectId::Holycross,
@@ -204,6 +214,7 @@ pub const PORTED: &[EffectId] = &[
     EffectId::Warpzone2,
     EffectId::Beginasura,
     EffectId::Tripleattack,
+    EffectId::Hitline,
     EffectId::Hptime,
     EffectId::Sptime,
     EffectId::Magnum2,
@@ -217,7 +228,9 @@ pub const PORTED: &[EffectId] = &[
     EffectId::Aurablade,
     EffectId::Redbody,
     EffectId::Lkconcentration,
+    EffectId::BottomGospel,
     EffectId::Assumptio,
+    EffectId::Hitline2,
     EffectId::Energydrain2,
     EffectId::Transbluebody,
     EffectId::Magiccrasher,
@@ -246,7 +259,9 @@ pub const PORTED: &[EffectId] = &[
     EffectId::Soulchange,
     EffectId::Baby,
     EffectId::Soulbreaker2,
+    EffectId::Peong,
     EffectId::Pressedbody,
+    EffectId::Spinedbody,
     EffectId::Kickedbody,
     EffectId::Doublegumgang,
     EffectId::Reflectbody,
@@ -258,6 +273,8 @@ pub const PORTED: &[EffectId] = &[
     EffectId::Hitline4,
     EffectId::Hitline5,
     EffectId::Hitline6,
+    EffectId::Electric,
+    EffectId::Electric2,
     EffectId::Hitline7,
     EffectId::Stormkick,
     EffectId::Halfsphere,
@@ -265,7 +282,9 @@ pub const PORTED: &[EffectId] = &[
     EffectId::Assumptio2,
     EffectId::Bluecasting,
     EffectId::Run,
+    EffectId::Stoprun,
     EffectId::Stopeffect,
+    EffectId::Jumpbody,
     EffectId::Landbody,
     EffectId::Grandcross2,
     EffectId::Soulstrike2,
@@ -292,6 +311,7 @@ pub const PORTED: &[EffectId] = &[
     EffectId::Aurablade2,
     EffectId::Doublegumgang2,
     EffectId::Doublegumgang3,
+    EffectId::Blackdevil,
     EffectId::Edp,
     EffectId::Shieldboomerang2,
     EffectId::RgCoin2,
@@ -302,6 +322,8 @@ pub const PORTED: &[EffectId] = &[
     EffectId::_05val,
     EffectId::Beginasura11,
     EffectId::Chemical2dash,
+    EffectId::GiExplosion,
+    EffectId::BottomHermode,
     EffectId::Cartter,
     EffectId::Itemfast,
     EffectId::Shieldboomerang3,
@@ -343,6 +365,9 @@ pub const PORTED: &[EffectId] = &[
     EffectId::Hamicastle,
     EffectId::Hamiblood,
     EffectId::Hated2,
+    EffectId::Twilight1,
+    EffectId::Twilight2,
+    EffectId::Twilight3,
     EffectId::ItemThunder,
     EffectId::ItemCloud,
     EffectId::ItemCurse,
@@ -358,6 +383,7 @@ pub const PORTED: &[EffectId] = &[
     EffectId::Kaizel,
     EffectId::Shrink,
     EffectId::Throwitem6,
+    EffectId::Sight2,
     EffectId::Quakebody4,
     EffectId::Fvoice,
     EffectId::Wink,
@@ -366,8 +392,10 @@ pub const PORTED: &[EffectId] = &[
     EffectId::Throwitem8,
     EffectId::Throwitem9,
     EffectId::Throwitem10,
+    EffectId::Bunsinjyutsu,
     EffectId::Kouenka,
     EffectId::Hyousensou,
+    EffectId::BottomSuiton,
     EffectId::Stin4,
     EffectId::Thunderstorm2,
     EffectId::Chemical4,
@@ -554,67 +582,92 @@ pub enum PortedAnchor {
 pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
     (SkillId(6), SkillPhase::Success, EffectId::Provoke, PortedAnchor::Caster),
     (SkillId(7), SkillPhase::Success, EffectId::Magnumbreak, PortedAnchor::Caster),
+    (SkillId(7), SkillPhase::Hit, EffectId::Magnumbreak, PortedAnchor::Target),
     (SkillId(8), SkillPhase::Success, EffectId::Endure, PortedAnchor::Caster),
+    (SkillId(13), SkillPhase::Caster, EffectId::Soulstrike, PortedAnchor::Caster),
     (SkillId(14), SkillPhase::Hit, EffectId::Icearrow, PortedAnchor::Target),
+    (SkillId(15), SkillPhase::Hit, EffectId::Frostdiver2, PortedAnchor::Target),
     (SkillId(15), SkillPhase::Caster, EffectId::Frostdiver, PortedAnchor::Caster),
     (SkillId(16), SkillPhase::Success, EffectId::Stonecurse, PortedAnchor::Caster),
+    (SkillId(17), SkillPhase::Hit, EffectId::Firehit, PortedAnchor::Target),
     (SkillId(17), SkillPhase::Caster, EffectId::Fireball, PortedAnchor::Caster),
+    (SkillId(18), SkillPhase::Hit, EffectId::Firehit, PortedAnchor::Target),
     (SkillId(19), SkillPhase::Hit, EffectId::Firearrow, PortedAnchor::Target),
     (SkillId(20), SkillPhase::Hit, EffectId::Lightbolt, PortedAnchor::Target),
+    (SkillId(21), SkillPhase::Ground, EffectId::Thunderstorm, PortedAnchor::Target),
     (SkillId(21), SkillPhase::Hit, EffectId::Thunderstorm, PortedAnchor::Target),
     (SkillId(24), SkillPhase::Success, EffectId::Ruwach, PortedAnchor::Caster),
+    (SkillId(28), SkillPhase::Success, EffectId::Heal, PortedAnchor::Target),
     (SkillId(28), SkillPhase::Hit, EffectId::Heal3, PortedAnchor::Target),
-    (SkillId(29), SkillPhase::Success, EffectId::Incagility, PortedAnchor::Caster),
-    (SkillId(30), SkillPhase::Success, EffectId::Decagility, PortedAnchor::Caster),
+    (SkillId(29), SkillPhase::Success, EffectId::Incagility, PortedAnchor::Target),
+    (SkillId(30), SkillPhase::Success, EffectId::Decagility, PortedAnchor::Target),
     (SkillId(31), SkillPhase::Success, EffectId::Aqua, PortedAnchor::Caster),
     (SkillId(32), SkillPhase::Success, EffectId::Signum, PortedAnchor::Caster),
     (SkillId(33), SkillPhase::Success, EffectId::Angelus, PortedAnchor::Caster),
-    (SkillId(34), SkillPhase::Success, EffectId::Blessing, PortedAnchor::Caster),
-    (SkillId(35), SkillPhase::Success, EffectId::Cure, PortedAnchor::Caster),
+    (SkillId(34), SkillPhase::Success, EffectId::Blessing, PortedAnchor::Target),
+    (SkillId(35), SkillPhase::Success, EffectId::Cure, PortedAnchor::Target),
     (SkillId(45), SkillPhase::Success, EffectId::Concentration, PortedAnchor::Caster),
     (SkillId(50), SkillPhase::Success, EffectId::Steal, PortedAnchor::Caster),
-    (SkillId(53), SkillPhase::Success, EffectId::Detoxication, PortedAnchor::Caster),
-    (SkillId(54), SkillPhase::Success, EffectId::Resurrection, PortedAnchor::Caster),
+    (SkillId(53), SkillPhase::Success, EffectId::Detoxication, PortedAnchor::Target),
+    (SkillId(54), SkillPhase::Success, EffectId::Resurrection, PortedAnchor::Target),
     (SkillId(56), SkillPhase::Success, EffectId::Pierceself, PortedAnchor::Caster),
+    (SkillId(56), SkillPhase::Hit, EffectId::Earthhit, PortedAnchor::Target),
     (SkillId(57), SkillPhase::Success, EffectId::Brandishspear, PortedAnchor::Caster),
     (SkillId(58), SkillPhase::Success, EffectId::Spearstabself, PortedAnchor::Caster),
     (SkillId(59), SkillPhase::Success, EffectId::Spearbmrself, PortedAnchor::Caster),
+    (SkillId(59), SkillPhase::Hit, EffectId::Spearbmr, PortedAnchor::Target),
     (SkillId(60), SkillPhase::Success, EffectId::Twohandquicken, PortedAnchor::Caster),
     (SkillId(62), SkillPhase::Success, EffectId::Bowlingself, PortedAnchor::Caster),
-    (SkillId(66), SkillPhase::Success, EffectId::Impositio, PortedAnchor::Caster),
-    (SkillId(67), SkillPhase::Success, EffectId::Suffragium, PortedAnchor::Caster),
-    (SkillId(68), SkillPhase::Success, EffectId::Aspersio, PortedAnchor::Caster),
+    (SkillId(66), SkillPhase::Success, EffectId::Impositio, PortedAnchor::Target),
+    (SkillId(67), SkillPhase::Success, EffectId::Suffragium, PortedAnchor::Target),
+    (SkillId(68), SkillPhase::Success, EffectId::Aspersio, PortedAnchor::Target),
     (SkillId(70), SkillPhase::Ground, EffectId::BottomSanc, PortedAnchor::Target),
-    (SkillId(71), SkillPhase::Success, EffectId::Slowpoison, PortedAnchor::Caster),
-    (SkillId(72), SkillPhase::Success, EffectId::Recovery, PortedAnchor::Caster),
+    (SkillId(71), SkillPhase::Success, EffectId::Slowpoison, PortedAnchor::Target),
+    (SkillId(72), SkillPhase::Success, EffectId::Recovery, PortedAnchor::Target),
     (SkillId(73), SkillPhase::Success, EffectId::Kyrie, PortedAnchor::Caster),
     (SkillId(74), SkillPhase::Success, EffectId::Magnificat, PortedAnchor::Caster),
     (SkillId(75), SkillPhase::Success, EffectId::Gloria, PortedAnchor::Caster),
-    (SkillId(76), SkillPhase::Success, EffectId::Lexdivina, PortedAnchor::Caster),
+    (SkillId(76), SkillPhase::Success, EffectId::Lexdivina, PortedAnchor::Target),
     (SkillId(77), SkillPhase::Success, EffectId::Turnundead, PortedAnchor::Caster),
-    (SkillId(78), SkillPhase::Success, EffectId::Lexaeterna, PortedAnchor::Caster),
+    (SkillId(77), SkillPhase::Hit, EffectId::Holyhit, PortedAnchor::Target),
+    (SkillId(78), SkillPhase::Success, EffectId::Lexaeterna, PortedAnchor::Target),
     (SkillId(79), SkillPhase::Ground, EffectId::BottomMag, PortedAnchor::Target),
+    (SkillId(79), SkillPhase::Hit, EffectId::Holyhit, PortedAnchor::Target),
     (SkillId(80), SkillPhase::Success, EffectId::Firepillarbomb, PortedAnchor::Caster),
+    (SkillId(80), SkillPhase::Hit, EffectId::Firepillarbomb, PortedAnchor::Target),
     (SkillId(81), SkillPhase::Success, EffectId::Sightrasher, PortedAnchor::Caster),
+    (SkillId(81), SkillPhase::Hit, EffectId::Firehit, PortedAnchor::Target),
     (SkillId(83), SkillPhase::Success, EffectId::Meteorstorm, PortedAnchor::Caster),
+    (SkillId(83), SkillPhase::Hit, EffectId::Firehit, PortedAnchor::Target),
     (SkillId(84), SkillPhase::Success, EffectId::Yufitel, PortedAnchor::Caster),
+    (SkillId(84), SkillPhase::Release, EffectId::Yufitelhit, PortedAnchor::Target),
     (SkillId(85), SkillPhase::Success, EffectId::Lord, PortedAnchor::Caster),
+    (SkillId(85), SkillPhase::Hit, EffectId::Windhit, PortedAnchor::Target),
     (SkillId(86), SkillPhase::Success, EffectId::Waterball2, PortedAnchor::Caster),
+    (SkillId(86), SkillPhase::Release, EffectId::Waterball, PortedAnchor::Target),
+    (SkillId(86), SkillPhase::Hit, EffectId::Waterball2, PortedAnchor::Caster),
     (SkillId(87), SkillPhase::Ground, EffectId::Icewall, PortedAnchor::Target),
     (SkillId(88), SkillPhase::Success, EffectId::Frostdiver2, PortedAnchor::Caster),
+    (SkillId(88), SkillPhase::Hit, EffectId::Coldhit, PortedAnchor::Target),
     (SkillId(89), SkillPhase::Ground, EffectId::Stormgust, PortedAnchor::Target),
+    (SkillId(89), SkillPhase::Hit, EffectId::Coldhit, PortedAnchor::Target),
     (SkillId(90), SkillPhase::Success, EffectId::Earthspike, PortedAnchor::Caster),
+    (SkillId(90), SkillPhase::Hit, EffectId::Earthhit, PortedAnchor::Target),
     (SkillId(91), SkillPhase::Ground, EffectId::Heavensdrive, PortedAnchor::Target),
+    (SkillId(91), SkillPhase::Hit, EffectId::Earthhit, PortedAnchor::Target),
     (SkillId(108), SkillPhase::Success, EffectId::Repairweapon, PortedAnchor::Caster),
     (SkillId(111), SkillPhase::Success, EffectId::Hasteup, PortedAnchor::Caster),
     (SkillId(112), SkillPhase::Success, EffectId::Perfection, PortedAnchor::Caster),
     (SkillId(113), SkillPhase::Success, EffectId::Overthrust, PortedAnchor::Caster),
     (SkillId(114), SkillPhase::Success, EffectId::Maxpower, PortedAnchor::Caster),
+    (SkillId(120), SkillPhase::Hit, EffectId::Flasher, PortedAnchor::Target),
     (SkillId(124), SkillPhase::Success, EffectId::Removetrap, PortedAnchor::Caster),
     (SkillId(129), SkillPhase::Success, EffectId::Blitzbeat, PortedAnchor::Target),
     (SkillId(130), SkillPhase::Ground, EffectId::Detecting, PortedAnchor::Target),
     (SkillId(131), SkillPhase::Success, EffectId::Springtrap, PortedAnchor::Caster),
+    (SkillId(135), SkillPhase::Success, EffectId::Cloaking, PortedAnchor::Target),
     (SkillId(136), SkillPhase::Success, EffectId::Sonicblow, PortedAnchor::Caster),
+    (SkillId(136), SkillPhase::Hit, EffectId::Sonicblowhit, PortedAnchor::Target),
     (SkillId(137), SkillPhase::Hit, EffectId::Grimtooth, PortedAnchor::Caster),
     (SkillId(138), SkillPhase::Success, EffectId::Enchantpoison, PortedAnchor::Caster),
     (SkillId(139), SkillPhase::Success, EffectId::Poisonreact, PortedAnchor::Caster),
@@ -623,7 +676,9 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
     (SkillId(149), SkillPhase::Success, EffectId::Sprinklesand, PortedAnchor::Caster),
     (SkillId(152), SkillPhase::Release, EffectId::Throwitem3, PortedAnchor::Target),
     (SkillId(153), SkillPhase::Cast, EffectId::Cartrevolution, PortedAnchor::Caster),
+    (SkillId(153), SkillPhase::Hit, EffectId::Cartrevolution, PortedAnchor::Target),
     (SkillId(155), SkillPhase::Success, EffectId::Loud, PortedAnchor::Caster),
+    (SkillId(156), SkillPhase::Success, EffectId::Holyhit, PortedAnchor::Target),
     (SkillId(157), SkillPhase::Success, EffectId::Energycoat, PortedAnchor::Caster),
     (SkillId(211), SkillPhase::Success, EffectId::Stealcoin, PortedAnchor::Caster),
     (SkillId(212), SkillPhase::Success, EffectId::Backstap, PortedAnchor::Caster),
@@ -662,6 +717,12 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
     (SkillId(250), SkillPhase::Success, EffectId::Shieldcharge, PortedAnchor::Caster),
     (
         SkillId(251),
+        SkillPhase::Success,
+        EffectId::Shieldboomerang,
+        PortedAnchor::Target,
+    ),
+    (
+        SkillId(251),
         SkillPhase::Release,
         EffectId::Shieldboomerang,
         PortedAnchor::Target,
@@ -678,9 +739,11 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
     (SkillId(266), SkillPhase::Success, EffectId::Teihit2, PortedAnchor::Caster),
     (SkillId(267), SkillPhase::Success, EffectId::Tanji, PortedAnchor::Caster),
     (SkillId(268), SkillPhase::Success, EffectId::Steelbody, PortedAnchor::Caster),
-    (SkillId(270), SkillPhase::Success, EffectId::Gumgang, PortedAnchor::Caster),
+    (SkillId(271), SkillPhase::Cast, EffectId::Beginasura, PortedAnchor::Caster),
     (SkillId(271), SkillPhase::Hit, EffectId::Teihit1x, PortedAnchor::Target),
+    (SkillId(272), SkillPhase::Success, EffectId::Chaincombo, PortedAnchor::Target),
     (SkillId(272), SkillPhase::Hit, EffectId::Chaincombo, PortedAnchor::Target),
+    (SkillId(273), SkillPhase::Success, EffectId::Hitline, PortedAnchor::Target),
     (SkillId(276), SkillPhase::Success, EffectId::Magicrod, PortedAnchor::Caster),
     (SkillId(277), SkillPhase::Success, EffectId::Spellbreaker, PortedAnchor::Caster),
     (SkillId(280), SkillPhase::Success, EffectId::Flamelauncher, PortedAnchor::Caster),
@@ -692,8 +755,15 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
         PortedAnchor::Caster,
     ),
     (SkillId(283), SkillPhase::Success, EffectId::Seismicweapon, PortedAnchor::Caster),
+    (SkillId(285), SkillPhase::Ground, EffectId::BottomVo, PortedAnchor::Target),
+    (SkillId(285), SkillPhase::Success, EffectId::Volcano, PortedAnchor::Caster),
+    (SkillId(286), SkillPhase::Ground, EffectId::BottomDe, PortedAnchor::Target),
+    (SkillId(286), SkillPhase::Success, EffectId::Deluge, PortedAnchor::Caster),
+    (SkillId(287), SkillPhase::Ground, EffectId::BottomVi, PortedAnchor::Target),
+    (SkillId(287), SkillPhase::Success, EffectId::Violentgale, PortedAnchor::Caster),
     (SkillId(288), SkillPhase::Ground, EffectId::BottomLa, PortedAnchor::Target),
     (SkillId(289), SkillPhase::Success, EffectId::Dispell, PortedAnchor::Caster),
+    (SkillId(304), SkillPhase::Success, EffectId::Dance2, PortedAnchor::Caster),
     (SkillId(306), SkillPhase::Success, EffectId::BottomLullaby, PortedAnchor::Caster),
     (
         SkillId(307),
@@ -796,12 +866,17 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
         EffectId::Lkconcentration,
         PortedAnchor::Caster,
     ),
-    (SkillId(361), SkillPhase::Success, EffectId::Assumptio, PortedAnchor::Caster),
+    (SkillId(359), SkillPhase::Success, EffectId::Redbody, PortedAnchor::Caster),
+    (SkillId(361), SkillPhase::Success, EffectId::Assumptio2, PortedAnchor::Target),
     (SkillId(364), SkillPhase::Success, EffectId::Energydrain, PortedAnchor::Caster),
     (SkillId(365), SkillPhase::Success, EffectId::Magiccrasher, PortedAnchor::Caster),
     (SkillId(366), SkillPhase::Cast, EffectId::Lightblade, PortedAnchor::Caster),
     (SkillId(367), SkillPhase::Release, EffectId::Pressure, PortedAnchor::Target),
     (SkillId(368), SkillPhase::Success, EffectId::Bash3d, PortedAnchor::Caster),
+    (SkillId(369), SkillPhase::Success, EffectId::BottomGospel, PortedAnchor::Target),
+    (SkillId(370), SkillPhase::Hit, EffectId::Hitline2, PortedAnchor::Target),
+    (SkillId(371), SkillPhase::Success, EffectId::Gumgang3, PortedAnchor::Target),
+    (SkillId(372), SkillPhase::Success, EffectId::Chemical2dash, PortedAnchor::Target),
     (SkillId(373), SkillPhase::Success, EffectId::Energydrain3, PortedAnchor::Caster),
     (SkillId(374), SkillPhase::Success, EffectId::Linelink2, PortedAnchor::Caster),
     (SkillId(375), SkillPhase::Success, EffectId::Magiccrasher, PortedAnchor::Caster),
@@ -809,7 +884,7 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
     (SkillId(379), SkillPhase::Release, EffectId::Soulbreaker, PortedAnchor::Target),
     (SkillId(380), SkillPhase::Success, EffectId::Truesight, PortedAnchor::Caster),
     (SkillId(381), SkillPhase::Success, EffectId::Falconassault, PortedAnchor::Caster),
-    (SkillId(382), SkillPhase::Success, EffectId::Tripleattack2, PortedAnchor::Caster),
+    (SkillId(382), SkillPhase::Release, EffectId::Tripleattack2, PortedAnchor::Target),
     (SkillId(383), SkillPhase::Cast, EffectId::Beginspell6, PortedAnchor::Caster),
     (SkillId(383), SkillPhase::Success, EffectId::Portal4, PortedAnchor::Caster),
     (SkillId(384), SkillPhase::Success, EffectId::Meltdown, PortedAnchor::Caster),
@@ -823,21 +898,31 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
     (SkillId(399), SkillPhase::Cast, EffectId::Bash3d4, PortedAnchor::Caster),
     (SkillId(400), SkillPhase::Success, EffectId::Napalmvalcan, PortedAnchor::Caster),
     (SkillId(402), SkillPhase::Success, EffectId::Magiccrasher2, PortedAnchor::Caster),
+    (SkillId(403), SkillPhase::Success, EffectId::Memorize, PortedAnchor::Caster),
     (SkillId(405), SkillPhase::Ground, EffectId::BottomSpider, PortedAnchor::Target),
     (SkillId(406), SkillPhase::Success, EffectId::Soulbreaker2, PortedAnchor::Caster),
     (SkillId(408), SkillPhase::Success, EffectId::Baby, PortedAnchor::Caster),
+    (SkillId(411), SkillPhase::Ground, EffectId::Run, PortedAnchor::Target),
     (SkillId(411), SkillPhase::Success, EffectId::Stopeffect, PortedAnchor::Caster),
     (SkillId(413), SkillPhase::Success, EffectId::Stormkick, PortedAnchor::Caster),
     (SkillId(415), SkillPhase::Success, EffectId::Pressedbody, PortedAnchor::Caster),
-    (SkillId(417), SkillPhase::Success, EffectId::Hitline4, PortedAnchor::Caster),
+    (SkillId(417), SkillPhase::Success, EffectId::Spinedbody, PortedAnchor::Caster),
     (SkillId(419), SkillPhase::Success, EffectId::Kickedbody, PortedAnchor::Caster),
     (SkillId(421), SkillPhase::Success, EffectId::Chemical3, PortedAnchor::Caster),
+    (SkillId(421), SkillPhase::Hit, EffectId::Jumpkick, PortedAnchor::Target),
     (SkillId(425), SkillPhase::Success, EffectId::Stormkick3, PortedAnchor::Caster),
+    (SkillId(426), SkillPhase::Ground, EffectId::Peong, PortedAnchor::Target),
     (SkillId(426), SkillPhase::Success, EffectId::Landbody, PortedAnchor::Caster),
+    (SkillId(427), SkillPhase::Success, EffectId::Electric, PortedAnchor::Target),
+    (SkillId(428), SkillPhase::Success, EffectId::Doublegumgang, PortedAnchor::Caster),
+    (SkillId(429), SkillPhase::Success, EffectId::Doublegumgang, PortedAnchor::Caster),
+    (SkillId(430), SkillPhase::Success, EffectId::Doublegumgang, PortedAnchor::Caster),
     (SkillId(431), SkillPhase::Success, EffectId::Bluecasting, PortedAnchor::Caster),
     (SkillId(432), SkillPhase::Success, EffectId::Bluecasting, PortedAnchor::Caster),
     (SkillId(433), SkillPhase::Success, EffectId::Bluecasting, PortedAnchor::Caster),
+    (SkillId(434), SkillPhase::Ground, EffectId::Blackdevil, PortedAnchor::Target),
     (SkillId(434), SkillPhase::Success, EffectId::Hated, PortedAnchor::Caster),
+    (SkillId(444), SkillPhase::Success, EffectId::Electric2, PortedAnchor::Target),
     (SkillId(445), SkillPhase::Success, EffectId::Soullink, PortedAnchor::Target),
     (SkillId(446), SkillPhase::Success, EffectId::PotionBerserk, PortedAnchor::Caster),
     (SkillId(447), SkillPhase::Success, EffectId::Soullink, PortedAnchor::Target),
@@ -894,6 +979,8 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
     (SkillId(484), SkillPhase::Success, EffectId::Gravitation, PortedAnchor::Caster),
     (SkillId(485), SkillPhase::Success, EffectId::Cartter, PortedAnchor::Caster),
     (SkillId(486), SkillPhase::Success, EffectId::Overthrust, PortedAnchor::Caster),
+    (SkillId(487), SkillPhase::Success, EffectId::BeginspellN6, PortedAnchor::Caster),
+    (SkillId(488), SkillPhase::Ground, EffectId::BottomHermode, PortedAnchor::Target),
     (SkillId(489), SkillPhase::Success, EffectId::Chemicalbody, PortedAnchor::Caster),
     (SkillId(490), SkillPhase::Success, EffectId::Aciddemon, PortedAnchor::Caster),
     (SkillId(494), SkillPhase::Success, EffectId::Asurabody, PortedAnchor::Caster),
@@ -903,6 +990,9 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
         EffectId::Twohandquicken,
         PortedAnchor::Caster,
     ),
+    (SkillId(496), SkillPhase::Success, EffectId::Twilight1, PortedAnchor::Caster),
+    (SkillId(497), SkillPhase::Success, EffectId::Twilight2, PortedAnchor::Caster),
+    (SkillId(498), SkillPhase::Success, EffectId::Twilight3, PortedAnchor::Caster),
     (SkillId(502), SkillPhase::Success, EffectId::Tripleaction, PortedAnchor::Caster),
     (SkillId(503), SkillPhase::Success, EffectId::Bullseye, PortedAnchor::Caster),
     (SkillId(504), SkillPhase::Success, EffectId::MadnessBlue, PortedAnchor::Caster),
@@ -925,22 +1015,28 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
     (SkillId(527), SkillPhase::Ground, EffectId::Tatami, PortedAnchor::Target),
     (SkillId(528), SkillPhase::Success, EffectId::Kasumikiri, PortedAnchor::Caster),
     (SkillId(530), SkillPhase::Success, EffectId::Kirikage, PortedAnchor::Caster),
+    (SkillId(532), SkillPhase::Success, EffectId::Bunsinjyutsu, PortedAnchor::Target),
     (SkillId(534), SkillPhase::Success, EffectId::Kouenka, PortedAnchor::Caster),
     (SkillId(535), SkillPhase::Ground, EffectId::Kaen, PortedAnchor::Target),
     (SkillId(536), SkillPhase::Success, EffectId::Baku, PortedAnchor::Caster),
     (SkillId(537), SkillPhase::Success, EffectId::Hyousensou, PortedAnchor::Caster),
+    (SkillId(538), SkillPhase::Ground, EffectId::BottomSuiton, PortedAnchor::Target),
     (SkillId(539), SkillPhase::Success, EffectId::Hyousyouraku, PortedAnchor::Caster),
     (SkillId(540), SkillPhase::Success, EffectId::Stin4, PortedAnchor::Caster),
     (SkillId(541), SkillPhase::Success, EffectId::Thunderstorm2, PortedAnchor::Caster),
     (SkillId(542), SkillPhase::Success, EffectId::Stin5, PortedAnchor::Caster),
     (SkillId(544), SkillPhase::Success, EffectId::Issen, PortedAnchor::Caster),
     (SkillId(659), SkillPhase::Success, EffectId::Dragonfear, PortedAnchor::Caster),
+    (SkillId(691), SkillPhase::Success, EffectId::Assumptio2, PortedAnchor::Target),
     (SkillId(735), SkillPhase::Success, EffectId::Gumgang5, PortedAnchor::Caster),
+    (SkillId(1002), SkillPhase::Success, EffectId::Shrink, PortedAnchor::Caster),
     (SkillId(1004), SkillPhase::Release, EffectId::Throwitem6, PortedAnchor::Target),
     (SkillId(1005), SkillPhase::Ground, EffectId::Quakebody4, PortedAnchor::Target),
+    (SkillId(1006), SkillPhase::Success, EffectId::Sight2, PortedAnchor::Target),
     (SkillId(1008), SkillPhase::Success, EffectId::Frostweapon, PortedAnchor::Caster),
     (SkillId(1010), SkillPhase::Success, EffectId::Fvoice, PortedAnchor::Caster),
     (SkillId(1011), SkillPhase::Success, EffectId::Wink, PortedAnchor::Caster),
+    (SkillId(1016), SkillPhase::Success, EffectId::GiExplosion, PortedAnchor::Target),
     (
         SkillId(1017),
         SkillPhase::Success,
@@ -1150,6 +1246,22 @@ mod tests {
     /// Curated extra lane: a `(skill, phase)` pair the `SkillEffect`
     /// coverage data cannot see, so `gen_ported_skill_map.py` curates it.
     ///
+    /// Official launch: SkillActionInfo.cpp:123-125 (MO_EXTREMITYFIST
+    /// effectId = level < 4016 ? EF_BEGINASURA : EF_BEGINASURA11) -> cast-
+    /// start lane GameModePackets.cpp:12947-12953; body
+    /// RagEffect.cpp:14187-14305
+    #[test]
+    fn curated_extra_mo_extremityfist_plays_beginasura_on_cast() {
+        assert_eq!(
+            ported_effect_for(SkillId(271), SkillPhase::Cast).map(|effect| effect as u32),
+            Some(EffectId::Beginasura as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(271), SkillPhase::Cast), PortedAnchor::Caster);
+    }
+
+    /// Curated extra lane: a `(skill, phase)` pair the `SkillEffect`
+    /// coverage data cannot see, so `gen_ported_skill_map.py` curates it.
+    ///
     /// Official launch: RenderObject.cpp:5829-5833 (ProcessSkillMessage
     /// MO_CHAINCOMBO, LaunchEffect EF_CHAINCOMBO at :5833)
     #[test]
@@ -1229,6 +1341,651 @@ mod tests {
             Some(EffectId::Kaen as u32)
         );
         assert_eq!(ported_anchor_for(SkillId(535), SkillPhase::Ground), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect effectId -> EF_SHRINK
+    /// (599)
+    #[test]
+    fn curated_lane_1002_shrink_on_success() {
+        assert_eq!(
+            ported_effect_for(SkillId(1002), SkillPhase::Success).map(|effect| effect as u32),
+            Some(EffectId::Shrink as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(1002), SkillPhase::Success), PortedAnchor::Caster);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect damageEffectIdOnCaster
+    /// -> EF_SOULSTRIKE (15)
+    #[test]
+    fn curated_lane_13_soulstrike_on_caster() {
+        assert_eq!(
+            ported_effect_for(SkillId(13), SkillPhase::Caster).map(|effect| effect as u32),
+            Some(EffectId::Soulstrike as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(13), SkillPhase::Caster), PortedAnchor::Caster);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_SONICBLOWHIT (122)
+    #[test]
+    fn curated_lane_136_sonicblowhit_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(136), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Sonicblowhit as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(136), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_FROSTDIVER2 (28)
+    #[test]
+    fn curated_lane_15_frostdiver2_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(15), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Frostdiver2 as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(15), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect effectId ->
+    /// EF_SHIELDBOOMERANG (249)
+    #[test]
+    fn curated_lane_251_shieldboomerang_on_success() {
+        assert_eq!(
+            ported_effect_for(SkillId(251), SkillPhase::Success).map(|effect| effect as u32),
+            Some(EffectId::Shieldboomerang as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(251), SkillPhase::Success), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect effectIdOnCaster ->
+    /// EF_VOLCANO (225)
+    #[test]
+    fn curated_lane_285_volcano_on_success() {
+        assert_eq!(
+            ported_effect_for(SkillId(285), SkillPhase::Success).map(|effect| effect as u32),
+            Some(EffectId::Volcano as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(285), SkillPhase::Success), PortedAnchor::Caster);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect effectIdOnCaster ->
+    /// EF_DELUGE (236)
+    #[test]
+    fn curated_lane_286_deluge_on_success() {
+        assert_eq!(
+            ported_effect_for(SkillId(286), SkillPhase::Success).map(|effect| effect as u32),
+            Some(EffectId::Deluge as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(286), SkillPhase::Success), PortedAnchor::Caster);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect effectIdOnCaster ->
+    /// EF_VIOLENTGALE (237)
+    #[test]
+    fn curated_lane_287_violentgale_on_success() {
+        assert_eq!(
+            ported_effect_for(SkillId(287), SkillPhase::Success).map(|effect| effect as u32),
+            Some(EffectId::Violentgale as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(287), SkillPhase::Success), PortedAnchor::Caster);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect effectId -> EF_REDBODY
+    /// (368)
+    #[test]
+    fn curated_lane_359_redbody_on_success() {
+        assert_eq!(
+            ported_effect_for(SkillId(359), SkillPhase::Success).map(|effect| effect as u32),
+            Some(EffectId::Redbody as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(359), SkillPhase::Success), PortedAnchor::Caster);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect effectId ->
+    /// EF_CHEMICAL2DASH (512)
+    #[test]
+    fn curated_lane_372_chemical2dash_on_success() {
+        assert_eq!(
+            ported_effect_for(SkillId(372), SkillPhase::Success).map(|effect| effect as u32),
+            Some(EffectId::Chemical2dash as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(372), SkillPhase::Success), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect effectId -> EF_MEMORIZE
+    /// (505)
+    #[test]
+    fn curated_lane_403_memorize_on_success() {
+        assert_eq!(
+            ported_effect_for(SkillId(403), SkillPhase::Success).map(|effect| effect as u32),
+            Some(EffectId::Memorize as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(403), SkillPhase::Success), PortedAnchor::Caster);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect groundEffectId ->
+    /// EF_RUN (442)
+    #[test]
+    fn curated_lane_411_run_on_ground() {
+        assert_eq!(
+            ported_effect_for(SkillId(411), SkillPhase::Ground).map(|effect| effect as u32),
+            Some(EffectId::Run as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(411), SkillPhase::Ground), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_JUMPKICK (457)
+    #[test]
+    fn curated_lane_421_jumpkick_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(421), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Jumpkick as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(421), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_SPEARBMR (80)
+    #[test]
+    fn curated_lane_59_spearbmr_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(59), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Spearbmr as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(59), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectIdOnCaster ->
+    /// EF_WATERBALL2 (117)
+    #[test]
+    fn curated_lane_86_waterball2_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(86), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Waterball2 as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(86), SkillPhase::Hit), PortedAnchor::Caster);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_FIREHIT (49), str_table `firehit1..3.str`
+    #[test]
+    fn curated_lane_17_firehit_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(17), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Firehit as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(17), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_FIREHIT (49)
+    #[test]
+    fn curated_lane_18_firehit_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(18), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Firehit as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(18), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_FIREHIT (49)
+    #[test]
+    fn curated_lane_81_firehit_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(81), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Firehit as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(81), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_FIREHIT (49)
+    #[test]
+    fn curated_lane_83_firehit_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(83), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Firehit as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(83), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_WINDHIT (52)
+    #[test]
+    fn curated_lane_85_windhit_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(85), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Windhit as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(85), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_EARTHHIT (147)
+    #[test]
+    fn curated_lane_56_earthhit_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(56), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Earthhit as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(56), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_EARTHHIT (147)
+    #[test]
+    fn curated_lane_90_earthhit_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(90), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Earthhit as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(90), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_EARTHHIT (147)
+    #[test]
+    fn curated_lane_91_earthhit_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(91), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Earthhit as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(91), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_HOLYHIT (152)
+    #[test]
+    fn curated_lane_77_holyhit_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(77), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Holyhit as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(77), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_HOLYHIT (152)
+    #[test]
+    fn curated_lane_79_holyhit_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(79), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Holyhit as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(79), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect effectId -> EF_HOLYHIT
+    /// (152)
+    #[test]
+    fn curated_lane_156_holyhit_on_success() {
+        assert_eq!(
+            ported_effect_for(SkillId(156), SkillPhase::Success).map(|effect| effect as u32),
+            Some(EffectId::Holyhit as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(156), SkillPhase::Success), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_COLDHIT (51)
+    #[test]
+    fn curated_lane_88_coldhit_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(88), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Coldhit as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(88), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_COLDHIT (51)
+    #[test]
+    fn curated_lane_89_coldhit_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(89), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Coldhit as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(89), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect effectId ->
+    /// EF_BOTTOM_GOSPEL (370)
+    #[test]
+    fn curated_lane_369_bottomgospel_on_success() {
+        assert_eq!(
+            ported_effect_for(SkillId(369), SkillPhase::Success).map(|effect| effect as u32),
+            Some(EffectId::BottomGospel as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(369), SkillPhase::Success), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect groundEffectId ->
+    /// EF_BOTTOM_VO (239)
+    #[test]
+    fn curated_lane_285_bottomvo_on_ground() {
+        assert_eq!(
+            ported_effect_for(SkillId(285), SkillPhase::Ground).map(|effect| effect as u32),
+            Some(EffectId::BottomVo as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(285), SkillPhase::Ground), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect groundEffectId ->
+    /// EF_BOTTOM_DE (240)
+    #[test]
+    fn curated_lane_286_bottomde_on_ground() {
+        assert_eq!(
+            ported_effect_for(SkillId(286), SkillPhase::Ground).map(|effect| effect as u32),
+            Some(EffectId::BottomDe as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(286), SkillPhase::Ground), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect groundEffectId ->
+    /// EF_BOTTOM_VI (241)
+    #[test]
+    fn curated_lane_287_bottomvi_on_ground() {
+        assert_eq!(
+            ported_effect_for(SkillId(287), SkillPhase::Ground).map(|effect| effect as u32),
+            Some(EffectId::BottomVi as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(287), SkillPhase::Ground), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_MAGNUMBREAK (17)
+    #[test]
+    fn curated_lane_7_magnumbreak_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(7), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Magnumbreak as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(7), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect groundEffectId ->
+    /// EF_THUNDERSTORM (30)
+    #[test]
+    fn curated_lane_21_thunderstorm_on_ground() {
+        assert_eq!(
+            ported_effect_for(SkillId(21), SkillPhase::Ground).map(|effect| effect as u32),
+            Some(EffectId::Thunderstorm as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(21), SkillPhase::Ground), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect effectId -> EF_HEAL
+    /// (312)
+    #[test]
+    fn curated_lane_28_heal_on_success() {
+        assert_eq!(
+            ported_effect_for(SkillId(28), SkillPhase::Success).map(|effect| effect as u32),
+            Some(EffectId::Heal as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(28), SkillPhase::Success), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_FIREPILLARBOMB (97)
+    #[test]
+    fn curated_lane_80_firepillarbomb_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(80), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Firepillarbomb as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(80), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect beforeHitEffectId ->
+    /// EF_YUFITELHIT (94)
+    #[test]
+    fn curated_lane_84_yufitelhit_on_release() {
+        assert_eq!(
+            ported_effect_for(SkillId(84), SkillPhase::Release).map(|effect| effect as u32),
+            Some(EffectId::Yufitelhit as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(84), SkillPhase::Release), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect releaseEffectId ->
+    /// EF_WATERBALL (116)
+    #[test]
+    fn curated_lane_86_waterball_on_release() {
+        assert_eq!(
+            ported_effect_for(SkillId(86), SkillPhase::Release).map(|effect| effect as u32),
+            Some(EffectId::Waterball as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(86), SkillPhase::Release), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_CARTREVOLUTION (170)
+    #[test]
+    fn curated_lane_153_cartrevolution_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(153), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Cartrevolution as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(153), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect effectId ->
+    /// EF_CHAINCOMBO (273)
+    #[test]
+    fn curated_lane_272_chaincombo_on_success() {
+        assert_eq!(
+            ported_effect_for(SkillId(272), SkillPhase::Success).map(|effect| effect as u32),
+            Some(EffectId::Chaincombo as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(272), SkillPhase::Success), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect effectIdOnCaster ->
+    /// EF_GUMGANG3 (263)
+    #[test]
+    fn curated_lane_371_gumgang3_on_success() {
+        assert_eq!(
+            ported_effect_for(SkillId(371), SkillPhase::Success).map(|effect| effect as u32),
+            Some(EffectId::Gumgang3 as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(371), SkillPhase::Success), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_FLASHER (99)
+    #[test]
+    fn curated_lane_120_flasher_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(120), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Flasher as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(120), SkillPhase::Hit), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect groundEffectId ->
+    /// EF_BLACKDEVIL (487)
+    #[test]
+    fn curated_lane_434_blackdevil_on_ground() {
+        assert_eq!(
+            ported_effect_for(SkillId(434), SkillPhase::Ground).map(|effect| effect as u32),
+            Some(EffectId::Blackdevil as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(434), SkillPhase::Ground), PortedAnchor::Target);
     }
 
     #[test]

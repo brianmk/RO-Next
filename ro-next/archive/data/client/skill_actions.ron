@@ -197,7 +197,10 @@
         (skill: 147, action: Skill),
         (skill: 148, action: Skill),
         (skill: 149, action: ReadyFight, use_action: Action(5)),
-        (skill: 150, action: Skill),
+        // TF_BACKSLIDING: instant movement skill, the official client never
+        // plays the casting gesture (it made the character look like it was
+        // casting and triggered the generic cast sound).
+        (skill: 150, action: Idle),
         (skill: 151, action: Pickup, use_action: Stand),
         (skill: 152, action: ReadyFight, use_action: Action(5)),
         (skill: 153, action: Skill),

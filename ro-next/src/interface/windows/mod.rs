@@ -48,6 +48,8 @@ mod notification_hud;
 #[cfg(feature = "debug")]
 mod packet_inspector;
 mod party;
+mod personal_info;
+mod party_settings;
 mod pincode;
 #[cfg(feature = "debug")]
 mod profiler;
@@ -69,6 +71,7 @@ mod theme_inspector;
 mod trade;
 mod vending;
 mod vending_browse;
+mod vending_cart;
 mod whisper;
 
 use serde::{Deserialize, Serialize};
@@ -124,6 +127,8 @@ pub use self::notification_hud::{NOTIFICATION_HUD_WIDTH, NotificationHudWindow};
 #[cfg(feature = "debug")]
 pub use self::packet_inspector::PacketInspectorWindow;
 pub use self::party::{PartyInviteWindow, PartyWindow};
+pub use self::party_settings::PartySettingsWindow;
+pub use self::personal_info::PersonalInfoWindow;
 pub use self::pincode::PincodeWindow;
 #[cfg(feature = "debug")]
 pub use self::profiler::{ProfilerWindow, ProfilerWindowState};
@@ -144,6 +149,7 @@ pub use self::storage::StorageWindow;
 pub use self::theme_inspector::{ThemeInspectorWindow, ThemeInspectorWindowState};
 pub use self::trade::{TradeRequestWindow, TradeWindow};
 pub use self::vending::VendingWindow;
+pub use self::vending_cart::VendingCartWindow;
 pub use self::vending_browse::VendingBrowseWindow;
 pub use self::whisper::WhisperWindow;
 
@@ -180,6 +186,7 @@ pub enum WindowClass {
     TradeRequest,
     Vending,
     VendingBrowse,
+    VendingCart,
     Cart,
     Storage,
     Achievement,
@@ -193,6 +200,8 @@ pub enum WindowClass {
     Menu,
     Minimap,
     Party,
+    PartySettings,
+    PersonalInfo,
     Guild,
     Clan,
     CompanionInfo,

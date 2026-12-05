@@ -8,7 +8,7 @@ use super::super::angles::Angles;
 use super::super::primitive::PrimitiveId;
 use super::super::runtime::{EffectRuntime, PortedEffect};
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct EarthSpike {
     variant: i32,
 }
@@ -16,12 +16,6 @@ pub struct EarthSpike {
 impl EarthSpike {
     pub fn new(variant: i32) -> Self {
         Self { variant }
-    }
-}
-
-impl Default for EarthSpike {
-    fn default() -> Self {
-        Self { variant: 0 }
     }
 }
 

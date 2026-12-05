@@ -413,6 +413,140 @@ impl From<ShadowMethod> for u32 {
     }
 }
 
+/// Which single term of the opaque lighting is shown instead of the shaded
+/// result.
+///
+/// The views replace the final colour of the model and entity passes, so a term
+/// can be inspected without the other terms hiding it: this is what makes a
+/// lighting change (a baked-lightmap strength, a new light type, a shadow
+/// filter) verifiable instead of a matter of taste.
+///
+/// The ordering of the variants is part of the shader interface, see
+/// [`From<LightingView> for u32`](LightingView) and the `LIGHTING_VIEW_*`
+/// constants in `shaders/modules/forward.slang`.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq, StateElement)]
+pub enum LightingView {
+    /// Normal shading (the default).
+    #[default]
+    Off,
+    /// Texture times vertex colour, without any light.
+    Albedo,
+    /// Ambient light only, including the character night fill.
+    Ambient,
+    /// Sun light including its cast shadow.
+    Directional,
+    /// Sum of all point lights affecting the fragment.
+    Point,
+    /// The raw baked GND lightmap factor, before any of it is applied.
+    Baked,
+    /// Visibility of the sun shadow: black where the sun is blocked.
+    Shadow,
+    /// Number of point lights that reached the fragment, as a heat map.
+    LightCount,
+}
+
+impl LightingView {
+    /// Environment variable that forces a view for capture runs.
+    ///
+    /// The render options window only exists in debug builds, but the
+    /// screenshot comparisons are taken from release builds, so the same views
+    /// are reachable there through `RO_NEXT_LIGHTING_VIEW=<name>`.
+    pub const ENVIRONMENT_VARIABLE: &'static str = "RO_NEXT_LIGHTING_VIEW";
+    /// The views in the order they are offered in the debug window.
+    pub const OPTIONS: [LightingView; 8] = [
+        LightingView::Off,
+        LightingView::Albedo,
+        LightingView::Ambient,
+        LightingView::Directional,
+        LightingView::Point,
+        LightingView::Baked,
+        LightingView::Shadow,
+        LightingView::LightCount,
+    ];
+
+    fn from_name(name: &str) -> Option<Self> {
+        let name = name.trim().to_ascii_lowercase();
+
+        Self::OPTIONS
+            .into_iter()
+            .find(|view| view.name() == name || view.text().to_ascii_lowercase() == name)
+    }
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Albedo => "albedo",
+            Self::Ambient => "ambient",
+            Self::Directional => "directional",
+            Self::Point => "point",
+            Self::Baked => "baked",
+            Self::Shadow => "shadow",
+            Self::LightCount => "light-count",
+        }
+    }
+}
+
+impl DropDownItem<LightingView> for LightingView {
+    fn text(&self) -> &str {
+        match self {
+            Self::Off => "Off",
+            Self::Albedo => "Albedo",
+            Self::Ambient => "Ambient",
+            Self::Directional => "Sun",
+            Self::Point => "Point lights",
+            Self::Baked => "Baked lightmap",
+            Self::Shadow => "Sun shadow",
+            Self::LightCount => "Light count",
+        }
+    }
+
+    fn text_key(&self) -> Option<&'static str> {
+        // Debug-only view names, they are not localized.
+        None
+    }
+
+    fn value(&self) -> LightingView {
+        *self
+    }
+}
+
+impl From<LightingView> for u32 {
+    fn from(value: LightingView) -> Self {
+        match value {
+            LightingView::Off => 0,
+            LightingView::Albedo => 1,
+            LightingView::Ambient => 2,
+            LightingView::Directional => 3,
+            LightingView::Point => 4,
+            LightingView::Baked => 5,
+            LightingView::Shadow => 6,
+            LightingView::LightCount => 7,
+        }
+    }
+}
+
+/// The [`LightingView`] forced through [`LightingView::ENVIRONMENT_VARIABLE`].
+///
+/// Parsed once: reading the environment on every frame is a lock and a string
+/// comparison per frame for a value that cannot change while the client runs.
+pub fn lighting_view_from_environment() -> Option<LightingView> {
+    static OVERRIDE: std::sync::OnceLock<Option<LightingView>> = std::sync::OnceLock::new();
+
+    *OVERRIDE.get_or_init(|| {
+        let value = std::env::var(LightingView::ENVIRONMENT_VARIABLE).ok()?;
+        let view = LightingView::from_name(&value);
+
+        if view.is_none() {
+            crate::logging::log_warn!(
+                "unknown {}=\"{value}\", expected one of: off, albedo, ambient, directional, point, shadow, light-count",
+                LightingView::ENVIRONMENT_VARIABLE
+            );
+        }
+
+        view
+    })
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum Msaa {
     Off,
@@ -621,6 +755,8 @@ pub struct RenderOptions {
     pub enable_directional_lighting: bool,
     pub enable_point_lights: bool,
     pub enable_particle_lighting: bool,
+    /// Show a single lighting term instead of the shaded result.
+    pub lighting_view: LightingView,
     pub use_debug_camera: bool,
     pub show_wireframe: bool,
     pub show_object_markers: bool,
@@ -662,6 +798,7 @@ impl RenderOptions {
             enable_directional_lighting: true,
             enable_point_lights: true,
             enable_particle_lighting: true,
+            lighting_view: LightingView::Off,
             use_debug_camera: false,
             show_wireframe: false,
             show_object_markers: false,
@@ -694,5 +831,138 @@ impl RenderOptions {
             || self.show_point_shadow_map.is_some()
             || self.show_light_culling_count_buffer
             || self.show_sdsm_partitions
+    }
+}
+
+/// How finely the ground is subdivided and displaced.
+///
+/// The terrain prototype subdivides every ground tile at map load and offsets
+/// the vertices with the height maps of `tools/terrain_maps.py`. `Off` keeps
+/// the original two triangles per surface.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
+pub enum TerrainDetail {
+    #[default]
+    Off,
+    Low,
+    High,
+    Ultra,
+}
+
+impl DropDownItem<TerrainDetail> for TerrainDetail {
+    fn text(&self) -> &str {
+        match self {
+            TerrainDetail::Off => "Off",
+            TerrainDetail::Low => "Low",
+            TerrainDetail::High => "High",
+            TerrainDetail::Ultra => "Ultra",
+        }
+    }
+
+    fn text_key(&self) -> Option<&'static str> {
+        None
+    }
+
+    fn value(&self) -> TerrainDetail {
+        *self
+    }
+}
+
+impl Display for TerrainDetail {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TerrainDetail::Off => "Off".fmt(f),
+            TerrainDetail::Low => "Low".fmt(f),
+            TerrainDetail::High => "High".fmt(f),
+            TerrainDetail::Ultra => "Ultra".fmt(f),
+        }
+    }
+}
+
+impl From<u32> for TerrainDetail {
+    fn from(value: u32) -> Self {
+        match value {
+            2 => TerrainDetail::Low,
+            4 => TerrainDetail::High,
+            8 => TerrainDetail::Ultra,
+            _ => TerrainDetail::Off,
+        }
+    }
+}
+
+impl TerrainDetail {
+    /// Grid resolution per ground tile (0 = untouched).
+    pub fn subdivision(self) -> u32 {
+        match self {
+            TerrainDetail::Off => 0,
+            TerrainDetail::Low => 2,
+            TerrainDetail::High => 4,
+            TerrainDetail::Ultra => 8,
+        }
+    }
+}
+
+/// Density of the procedural grass blades on grassy ground tiles.
+///
+/// `Off` leaves the maps untouched. The blade count is per ground tile, which is
+/// ten world units square.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
+pub enum GrassDetail {
+    #[default]
+    Off,
+    Low,
+    Medium,
+    High,
+}
+
+impl DropDownItem<GrassDetail> for GrassDetail {
+    fn text(&self) -> &str {
+        match self {
+            GrassDetail::Off => "Off",
+            GrassDetail::Low => "Low",
+            GrassDetail::Medium => "Medium",
+            GrassDetail::High => "High",
+        }
+    }
+
+    fn text_key(&self) -> Option<&'static str> {
+        None
+    }
+
+    fn value(&self) -> GrassDetail {
+        *self
+    }
+}
+
+impl Display for GrassDetail {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            GrassDetail::Off => "Off".fmt(f),
+            GrassDetail::Low => "Low".fmt(f),
+            GrassDetail::Medium => "Medium".fmt(f),
+            GrassDetail::High => "High".fmt(f),
+        }
+    }
+}
+
+impl From<u32> for GrassDetail {
+    fn from(value: u32) -> Self {
+        match value {
+            2 => GrassDetail::Low,
+            4 => GrassDetail::Medium,
+            8 => GrassDetail::High,
+            _ => GrassDetail::Off,
+        }
+    }
+}
+
+impl GrassDetail {
+    /// Blades per ground tile (0 = no grass).
+    pub fn blades_per_tile(self) -> u32 {
+        match self {
+            GrassDetail::Off => 0,
+            GrassDetail::Low => 2,
+            GrassDetail::Medium => 4,
+            GrassDetail::High => 8,
+        }
     }
 }

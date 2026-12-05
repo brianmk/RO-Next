@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::graphics::{
     DEFAULT_BACKGROUND_MAX_FPS, DEFAULT_MAX_FPS, FRAMERATE_PRESETS, FramesPerSecond, Msaa, PresentModeInfo, ScreenSpaceAntiAliasing,
-    ShadowDetail, ShadowMethod, ShadowResolution, Ssaa, TextureSamplerType, WindowResolution,
+    GrassDetail, ShadowDetail, ShadowMethod, ShadowResolution, Ssaa, TerrainDetail, TextureSamplerType, WindowResolution,
 };
 use crate::state::localization::dropdown_keys;
 
@@ -82,6 +82,36 @@ pub struct GraphicsSettings {
     pub shadow_method: ShadowMethod,
     pub shadow_resolution: ShadowResolution,
     pub shadow_detail: ShadowDetail,
+    /// Ground displacement detail (the terrain prototype).
+    #[serde(default)]
+    pub terrain_detail: TerrainDetail,
+    /// Procedural grass density on grassy ground tiles.
+    #[serde(default)]
+    pub grass_detail: GrassDetail,
+    /// Whether map weather (snow, sakura, leaves, clouds, fog and the
+    /// ground-hugging fog) is rendered.
+    #[serde(default = "default_weather_enabled")]
+    pub weather: bool,
+    /// How much of the baked GND lightmap is applied, `0.0..=1.0`.
+    ///
+    /// The lightmap holds the shadow and contact darkening Gravity baked into
+    /// the map for a fixed sun. The client now moves the sun, so the baked
+    /// shadow has to compete with the real one: at `1.0` the map keeps exactly
+    /// the darkening it was authored with, at `0.0` all light is dynamic, and
+    /// the default halves it. The share that hides the sun fades out at night
+    /// on its own, because there is no sun to cast it.
+    ///
+    /// Only the `Enhanced` lighting mode applies this, `Classic` always uses
+    /// `1.0` so that it keeps reproducing the original client.
+    #[serde(default = "default_baked_shadow_strength")]
+    pub baked_shadow_strength: f32,
+    /// Strength of the light every nearby character throws around itself,
+    /// `0.0..=1.0` (`0.0` disables it).
+    ///
+    /// The light only appears when the scene is dark, so this is a taste knob
+    /// and not a day/night switch: at noon it does nothing at all.
+    #[serde(default = "default_character_light_strength")]
+    pub character_light_strength: f32,
     pub sdsm: bool,
     pub high_quality_interface: bool,
     /// The resolution of the game window. This is applied while the client is
@@ -92,6 +122,18 @@ pub struct GraphicsSettings {
     /// enabled, [`Self::window_resolution`] is ignored.
     #[serde(default)]
     pub fullscreen: bool,
+}
+
+fn default_weather_enabled() -> bool {
+    true
+}
+
+fn default_baked_shadow_strength() -> f32 {
+    0.5
+}
+
+fn default_character_light_strength() -> f32 {
+    0.35
 }
 
 fn default_window_resolution() -> WindowResolution {
@@ -113,6 +155,11 @@ impl Default for GraphicsSettings {
             shadow_method: ShadowMethod::SoftPCSS,
             shadow_resolution: ShadowResolution::Normal,
             shadow_detail: ShadowDetail::Medium,
+            terrain_detail: TerrainDetail::Off,
+            grass_detail: GrassDetail::Off,
+            weather: default_weather_enabled(),
+            baked_shadow_strength: default_baked_shadow_strength(),
+            character_light_strength: default_character_light_strength(),
             sdsm: true,
             high_quality_interface: true,
             window_resolution: default_window_resolution(),
@@ -318,6 +365,8 @@ pub struct GraphicsSettingsCapabilities {
     shadow_method_options: Vec<ShadowMethod>,
     shadow_resolution_options: Vec<ShadowResolution>,
     shadow_detail_options: Vec<ShadowDetail>,
+    terrain_detail_options: Vec<TerrainDetail>,
+    grass_detail_options: Vec<GrassDetail>,
     window_resolution_options: Vec<WindowResolution>,
     vsync_setting_disabled: bool,
 }
@@ -348,6 +397,18 @@ impl Default for GraphicsSettingsCapabilities {
             shadow_method_options: vec![ShadowMethod::Hard, ShadowMethod::SoftPCF, ShadowMethod::SoftPCSS],
             shadow_resolution_options: vec![ShadowResolution::Normal, ShadowResolution::Ultra, ShadowResolution::Insane],
             shadow_detail_options: vec![ShadowDetail::Low, ShadowDetail::Medium, ShadowDetail::High, ShadowDetail::Ultra],
+            terrain_detail_options: vec![
+                TerrainDetail::Off,
+                TerrainDetail::Low,
+                TerrainDetail::High,
+                TerrainDetail::Ultra,
+            ],
+            grass_detail_options: vec![
+                GrassDetail::Off,
+                GrassDetail::Low,
+                GrassDetail::Medium,
+                GrassDetail::High,
+            ],
             window_resolution_options: WindowResolution::OPTIONS.to_vec(),
             vsync_setting_disabled: true,
         }

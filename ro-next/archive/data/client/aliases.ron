@@ -36,8 +36,21 @@
         (28, 0), // JOB_HANBOK -> JOB_NOVICE
         (29, 0), // JOB_OKTOBERFEST -> JOB_NOVICE
         (30, 0), // JOB_SUMMER2 -> JOB_NOVICE
-        (4014, 4008), // JOB_LORD_KNIGHT2 -> JOB_LORD_KNIGHT
-        (4022, 4015), // JOB_PALADIN2 -> JOB_PALADIN
+        (4008, 7), // JOB_LORD_KNIGHT -> JOB_KNIGHT (trans class: client tree is empty)
+        (4009, 8), // JOB_HIGH_PRIEST -> JOB_PRIEST (trans class: client tree is empty)
+        (4010, 9), // JOB_HIGH_WIZARD -> JOB_WIZARD (trans class: client tree is empty)
+        (4011, 10), // JOB_WHITESMITH -> JOB_BLACKSMITH (trans class: client tree is empty)
+        (4012, 11), // JOB_SNIPER -> JOB_HUNTER (trans class: client tree is empty)
+        (4013, 12), // JOB_ASSASSIN_CROSS -> JOB_ASSASSIN (trans class: client tree is empty)
+        (4014, 7), // flattened: no chained skill-tree fallback (was 4008)
+        (4015, 14), // JOB_PALADIN -> JOB_CRUSADER (trans class: client tree is empty)
+        (4016, 15), // JOB_CHAMPION -> JOB_MONK (trans class: client tree is empty)
+        (4017, 16), // JOB_PROFESSOR -> JOB_SAGE (trans class: client tree is empty)
+        (4018, 17), // JOB_STALKER -> JOB_ROGUE (trans class: client tree is empty)
+        (4019, 18), // JOB_CREATOR -> JOB_ALCHEMIST (trans class: client tree is empty)
+        (4020, 19), // JOB_CLOWN -> JOB_BARD (trans class: client tree is empty)
+        (4021, 20), // JOB_GYPSY -> JOB_DANCER (trans class: client tree is empty)
+        (4022, 14), // flattened: no chained skill-tree fallback (was 4015)
         (4036, 4030), // JOB_BABY_KNIGHT2 -> JOB_BABY_KNIGHT
         (4044, 4037), // JOB_BABY_CRUSADER2 -> JOB_BABY_CRUSADER
         (4048, 4047), // JOB_STAR_GLADIATOR2 -> JOB_STAR_GLADIATOR
@@ -60,7 +73,7 @@
         (4243, 4239), // JOB_STAR_EMPEROR2 -> JOB_STAR_EMPEROR
         (4244, 4226), // JOB_BABY_STAR_EMPEROR2 -> JOB_BABY_STAR_GLADIATOR
         (4252, 4054), // JOB_DRAGON_KNIGHT -> JOB_RUNE_KNIGHT
-        (4253, 4011), // JOB_MEISTER -> JOB_WHITESMITH
+        (4253, 10), // flattened: no chained skill-tree fallback (was 4011)
         (4254, 4059), // JOB_SHADOW_CROSS -> JOB_GUILLOTINE_CROSS
         (4255, 4055), // JOB_ARCH_MAGE -> JOB_WARLOCK
         (4256, 4057), // JOB_CARDINAL -> JOB_ARCH_BISHOP
@@ -73,7 +86,7 @@
         (4263, 4068), // JOB_TROUBADOUR -> JOB_MINSTREL
         (4264, 4069), // JOB_TROUVERE -> JOB_WANDERER
         (4278, 4056), // JOB_WINDHAWK2 -> JOB_RANGER
-        (4279, 4011), // JOB_MEISTER2 -> JOB_WHITESMITH
+        (4279, 10), // flattened: no chained skill-tree fallback (was 4011)
         (4280, 4054), // JOB_DRAGON_KNIGHT2 -> JOB_RUNE_KNIGHT
         (4281, 4066), // JOB_IMPERIAL_GUARD2 -> JOB_ROYAL_GUARD
         (4302, 4239), // JOB_SKY_EMPEROR -> JOB_STAR_EMPEROR

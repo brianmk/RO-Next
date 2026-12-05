@@ -6,6 +6,48 @@
 use crate::*;
 
 impl Client {
+    /// Uses the local player's equipped weapon item id (or the server-provided
+    /// `w_item_sprite_number`) as the exact weapon look.
+    ///
+    /// Entity-appear packets only carry the rAthena weapon type, so without
+    /// this every 2H staff (Divine Cross, ...) falls back to the generic staff
+    /// variant.
+    pub(crate) fn refresh_local_weapon_view(&mut self) {
+        let equipped_weapon = self
+            .client_state
+            .follow(client_state().inventory().items())
+            .iter()
+            .find_map(|item| {
+                let ro_next_networking::InventoryItemDetails::Equippable {
+                    equip_position,
+                    w_item_sprite_number,
+                    ..
+                } = &item.details
+                else {
+                    return None;
+                };
+
+                if !equip_position.intersects(ragnarok_packets::EquipPosition::RIGHT_HAND) {
+                    return None;
+                }
+
+                Some(match *w_item_sprite_number {
+                    0 => item.item_id.0,
+                    view => u32::from(view),
+                })
+            })
+            .unwrap_or(0);
+
+        if let Some(entity) = self.client_state.try_follow_mut(this_entity()) {
+            crate::logging::log_debug!(
+                "local weapon view: {} (server type {})",
+                equipped_weapon,
+                entity.get_weapon()
+            );
+            entity.set_weapon_view(equipped_weapon);
+        }
+    }
+
     /// `NetworkEvent::AddGroundItem`.
     pub(crate) fn handle_add_ground_item(&mut self, event: NetworkEvent, client_tick: ClientTick) {
         let NetworkEvent::AddGroundItem {
@@ -135,6 +177,8 @@ impl Client {
         self.client_state
             .follow_mut(client_state().inventory())
             .fill(&self.async_loader, items);
+
+        self.refresh_local_weapon_view();
     }
 
     /// `NetworkEvent::WeaponRefineList`.
@@ -675,6 +719,7 @@ impl Client {
         self.client_state
             .follow_mut(client_state().inventory())
             .add_item(&self.async_loader, item);
+        self.refresh_local_weapon_view();
 
         // TODO: Update the selling items. If you pick up an item
         // that you already have the sell window
@@ -710,21 +755,28 @@ impl Client {
         };
 
         self.client_state.follow_mut(client_state().inventory()).remove_item(index, amount);
+        self.refresh_local_weapon_view();
     }
 
     /// `NetworkEvent::ItemUsed`.
     pub(crate) fn handle_item_used(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
-        let NetworkEvent::ItemUsed { item_id } = event else {
+        let NetworkEvent::ItemUsed { item_id, account_id } = event else {
             unreachable!("handle_item_used called with a different event variant");
         };
 
-        // The official client plays the use-item effect (EF_EXIT)
-        // for consumables above the classic item ids
-        // (`IsAboveItemId600` in the classic client).
-        if item_id.0 > 600
-            && let Some(entity_id) = self.client_state.try_follow(this_entity()).map(|entity| entity.get_entity_id())
-        {
-            self.spawn_item_use_effect(entity_id);
+        // `ZC_USE_ITEM_ACK` names the user in `AID` (the account id, which is
+        // also the entity id of a player). Fall back to the local player when
+        // the id is not visible yet.
+        let entity_id = self
+            .client_state
+            .follow(client_state().entities())
+            .iter()
+            .find(|entity| entity.get_entity_id().0 == account_id.0)
+            .map(|entity| entity.get_entity_id())
+            .or_else(|| self.client_state.try_follow(this_entity()).map(|entity| entity.get_entity_id()));
+
+        if let Some(entity_id) = entity_id {
+            self.spawn_item_use_effect(entity_id, item_id);
         }
     }
 

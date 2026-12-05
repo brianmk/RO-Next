@@ -394,6 +394,13 @@ pub struct EffectRuntime {
     /// dummy-effect selection (`RagEffect.cpp:17127`), neither of which the
     /// client models; applied-but-record-only.
     pub parent_run_start_tick: Option<u8>,
+    /// One-shot afterimage request of the current frame: `(colour, alpha)`.
+    ///
+    /// `CRagEffect::SpawnPaleBlur` (`RagEffect.cpp:13779-13793`) creates a
+    /// `CBlurPC` copy of the actor every 20 frames. The port records the
+    /// request so the client bridge can snapshot the caster's body into a
+    /// world-space ghost ([`crate::world::Entity::add_body_ghost`]).
+    pub parent_ghost_request: Option<(crate::graphics::Color, f32)>,
     /// `CRagEffect::NotifyGameMode(char value)` - `RagEffect.cpp:8672-8676`:
     /// on frame 0 it sends `MM_SONG_TALK` with `value` to the current mode.
     ///
@@ -486,6 +493,7 @@ impl EffectRuntime {
             parent_tint_phase: None,
             parent_shrink_phase: None,
             parent_run_start_tick: None,
+            parent_ghost_request: None,
             game_mode_notify: None,
             parent_frame_sequence: None,
             parent_frame_sequence_frame: -1,
@@ -572,6 +580,7 @@ impl EffectRuntime {
         let delta_z = z - self.position[2];
 
         if delta_x != 0.0 || delta_z != 0.0 {
+            #[allow(clippy::approx_constant)] // official `Face` uses the 3.141592f literal
             let mut angle = ((delta_x as f64).atan2((-delta_z) as f64) as f32 / 3.141592f32) * 180.0;
             self.render_angle = angle;
 
@@ -595,6 +604,7 @@ impl EffectRuntime {
     pub fn heading(x: f32, z: f32, target_x: f32, target_z: f32) -> f32 {
         let delta_x = target_x - x;
         let delta_z = target_z - z;
+        #[allow(clippy::approx_constant)] // official `Heading` uses the 3.141592f literal
         let mut angle = ((delta_x as f64).atan2((-delta_z) as f64) as f32 / 3.141592f32) * 180.0;
 
         if angle >= 360.0 {
@@ -820,6 +830,17 @@ impl EffectRuntime {
     ///
     /// Stored verbatim; see [`Self::game_mode_notify`] for why the client does
     /// not dispatch the `MM_SONG_TALK` message yet.
+    /// Requests one body afterimage copy at the current parent position
+    /// (`CBlurPC` in `CRagEffect::SpawnPaleBlur`).
+    pub fn request_body_ghost(&mut self, color: crate::graphics::Color, alpha: f32) {
+        self.parent_ghost_request = Some((color, alpha));
+    }
+
+    /// Takes (and clears) the frame's afterimage request.
+    pub fn take_body_ghost(&mut self) -> Option<(crate::graphics::Color, f32)> {
+        self.parent_ghost_request.take()
+    }
+
     pub fn notify_game_mode(&mut self, value: i8) {
         self.game_mode_notify = Some(value);
     }

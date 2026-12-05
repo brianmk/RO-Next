@@ -62,8 +62,10 @@ pub(crate) struct MapRenderContext<'a, 'm: 'a> {
     pub(crate) head_marks: &'a HeadMarks,
     pub(crate) cast_bars: &'a CastBars,
     pub(crate) skill_name_texts: &'a SkillNameTexts,
-    pub(crate) weather: Option<&'a crate::world::Weather>,
+    pub(crate) environment: &'a crate::world::Environment,
     pub(crate) spirit_sphere_texture: Option<&'a Arc<Texture>>,
+    pub(crate) vending_sign_texture: Option<&'a Arc<Texture>>,
+    pub(crate) vending_sign_icon_texture: Option<&'a Arc<Texture>>,
     pub(crate) effect_renderer: &'a mut EffectRenderer,
     pub(crate) bottom_interface_renderer: &'a GameInterfaceRenderer,
     pub(crate) middle_interface_renderer: &'a mut GameInterfaceRenderer,
@@ -77,6 +79,25 @@ pub(crate) struct MapRenderContext<'a, 'm: 'a> {
     pub(crate) bounding_box_object_set_buffer: &'a mut ResourceSetBuffer<ObjectKey>,
     #[cfg(feature = "debug")]
     pub(crate) debug_marker_renderer: &'a mut DebugMarkerRenderer,
+}
+
+/// Fits the shop name into the 106 px label of the vending sign.
+///
+/// The official `UIStaticText::SetTextFitted` shrinks the 12 px font and only
+/// then truncates, so the whole name usually stays readable.
+fn fitted_shop_sign_text(renderer: &GameInterfaceRenderer, text: &str, max_width: f32, base_font: f32) -> (String, f32) {
+    let mut font_size = base_font;
+
+    while font_size > 8.0 && renderer.measure_text(text, FontSize(font_size)).width > max_width {
+        font_size -= 0.5;
+    }
+
+    let mut fitted = text.to_owned();
+    while !fitted.is_empty() && renderer.measure_text(&fitted, FontSize(font_size)).width > max_width {
+        fitted.pop();
+    }
+
+    (fitted, font_size)
 }
 
 impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
@@ -227,7 +248,7 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
         );
 
         #[cfg_attr(feature = "debug", ro_next_debug::debug_condition(self.render_options.show_map))]
-        self.map.render_ground(self.model_instructions);
+        self.map.render_ground_lod(self.model_instructions, self.current_camera);
 
         self.model_batches.push(ModelBatch {
             offset,
@@ -329,66 +350,80 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
         let color = entity_name_color(entity.get_entity_type());
 
         let name_font_size = FontSize(NAME_FONT_SIZE);
-        self.middle_interface_renderer
-            .render_outlined_text(name, position, color, Color::BLACK, name_font_size, AlignHorizontal::Center);
+        // Vending vendors use plain black letters, matching the shop sign. The
+        // outlined white/blue name label was hard to read under the sign.
+        if entity.get_vending_shop_name().is_some() {
+            self.middle_interface_renderer.render_text(
+                name,
+                position,
+                Color::BLACK,
+                name_font_size,
+                AlignHorizontal::Center,
+            );
+        } else {
+            self.middle_interface_renderer
+                .render_outlined_text(name, position, color, Color::BLACK, name_font_size, AlignHorizontal::Center);
+        }
+
+        // Lines below the name are stacked by measuring the text above them, so
+        // the offsets stay correct for every UI scaling factor and font.
+        let name_size = self.middle_interface_renderer.measure_text(name, name_font_size);
+        let next_line_top = position.top + name_size.height;
 
         // The label is cached on the entity (`<guild name>`), so this path does
         // not allocate a String per entity per frame.
-        let Some(guild_label) = entity.get_guild_label() else {
-            return;
-        };
+        if let Some(guild_label) = entity.get_guild_label() {
+            let guild_name_position = ScreenPosition {
+                left: position.left,
+                top: next_line_top + GUILD_NAME_GAP * self.scaling.get_factor(),
+            };
 
-        // The guild line is stacked directly below the name line. Measuring the name
-        // text keeps the offset correct for every UI scaling factor and font.
-        let name_size = self.middle_interface_renderer.measure_text(name, name_font_size);
-        let guild_name_position = ScreenPosition {
-            left: position.left,
-            top: position.top + name_size.height + GUILD_NAME_GAP * self.scaling.get_factor(),
-        };
+            self.middle_interface_renderer.render_outlined_text(
+                guild_label,
+                guild_name_position,
+                GUILD_NAME_COLOR,
+                Color::BLACK,
+                FontSize(GUILD_NAME_FONT_SIZE),
+                AlignHorizontal::Center,
+            );
 
-        self.middle_interface_renderer.render_outlined_text(
-            guild_label,
-            guild_name_position,
-            GUILD_NAME_COLOR,
-            Color::BLACK,
-            FontSize(GUILD_NAME_FONT_SIZE),
-            AlignHorizontal::Center,
-        );
-
-        // The classic client draws the guild emblem to the left of the guild name.
-        // The emblem is requested when the guild name becomes known; until the map
-        // server answered, a neutral placeholder is drawn instead of nothing/black.
-        let guild_id = entity.get_guild_id();
-
-        if guild_id != 0 {
             let guild_label_size = self
                 .middle_interface_renderer
                 .measure_text(guild_label, FontSize(GUILD_NAME_FONT_SIZE));
-            let emblem_extent = GUILD_EMBLEM_ICON_SIZE * self.scaling.get_factor();
-            let emblem_gap = 2.0 * self.scaling.get_factor();
-            let emblem_position = ScreenPosition {
-                left: guild_name_position.left - guild_label_size.width / 2.0 - emblem_gap - emblem_extent,
-                top: guild_name_position.top + (guild_label_size.height - emblem_extent) / 2.0,
-            };
-            let emblem_size = ScreenSize {
-                width: emblem_extent,
-                height: emblem_extent,
-            };
 
-            match self.guild_emblems.emblem(guild_id) {
-                Some(emblem) => self.middle_interface_renderer.render_sprite(
-                    emblem.texture.clone(),
-                    emblem_position,
-                    emblem_size,
-                    ScreenClip::unbound(),
-                    Color::WHITE,
-                    false,
-                ),
-                None => self
-                    .middle_interface_renderer
-                    .render_rectangle(emblem_position, emblem_size, GUILD_EMBLEM_PLACEHOLDER_COLOR),
+            // The classic client draws the guild emblem to the left of the guild name.
+            // The emblem is requested when the guild name becomes known; until the map
+            // server answered, a neutral placeholder is drawn instead of nothing/black.
+            let guild_id = entity.get_guild_id();
+
+            if guild_id != 0 {
+                let emblem_extent = GUILD_EMBLEM_ICON_SIZE * self.scaling.get_factor();
+                let emblem_gap = 2.0 * self.scaling.get_factor();
+                let emblem_position = ScreenPosition {
+                    left: guild_name_position.left - guild_label_size.width / 2.0 - emblem_gap - emblem_extent,
+                    top: guild_name_position.top + (guild_label_size.height - emblem_extent) / 2.0,
+                };
+                let emblem_size = ScreenSize {
+                    width: emblem_extent,
+                    height: emblem_extent,
+                };
+
+                match self.guild_emblems.emblem(guild_id) {
+                    Some(emblem) => self.middle_interface_renderer.render_sprite(
+                        emblem.texture.clone(),
+                        emblem_position,
+                        emblem_size,
+                        ScreenClip::unbound(),
+                        Color::WHITE,
+                        false,
+                    ),
+                    None => self
+                        .middle_interface_renderer
+                        .render_rectangle(emblem_position, emblem_size, GUILD_EMBLEM_PLACEHOLDER_COLOR),
+                }
             }
         }
+
     }
 
     /// Draws the classic blue-white spirit spheres around entities with an
@@ -424,6 +459,103 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
         }
     }
 
+    /// Draws the vending shop sign (`UIMerchantShopTitle`) above an entity.
+    ///
+    /// This is deliberately independent of the character-name setting: a shop
+    /// sign is always visible, while names can be hidden.
+    pub(crate) fn render_vending_sign(&self, entity: &Entity) {
+        // Vending: the classic client draws the `UIMerchantShopTitle` bubble
+        // above the vendor's head: a white rounded sign with a gray inner
+        // outline, the money bag icon (`shop.bmp`) and the shop name in black
+        // text, anchored at the top of the head.
+        if let Some(shop_name) = entity.get_vending_shop_name() {
+            // Anchor the tail at the top of the head, like the official
+            // per-actor sign window. The head height uses the same world-space
+            // values as the status icons and chat bubbles, so the sign stays
+            // above the head at every resolution and zoom level.
+            let head_height = match entity.is_sitting() {
+                true => 12.0,
+                false => 21.0,
+            };
+            let anchor_world = entity.get_position() + cgmath::Vector3::new(0.0, head_height * entity.get_scale(), 0.0);
+            let clip = self.current_camera.view_projection_matrix() * anchor_world.to_homogeneous();
+
+            if clip.w.abs() > f32::EPSILON {
+                let screen = self.current_camera.clip_to_screen_space(clip);
+
+                if (0.0..=1.0).contains(&screen.x) && (0.0..=1.0).contains(&screen.y) {
+                    let anchor = ScreenPosition {
+                        left: screen.x * self.screen_size.width,
+                        top: screen.y * self.screen_size.height,
+                    };
+
+                    if let (Some(bubble), Some(icon)) = (self.vending_sign_texture, self.vending_sign_icon_texture) {
+                        let sign_scale = crate::renderer::vending_sign::sign_scale(self.screen_size);
+                        let size = ScreenSize {
+                            width: crate::renderer::vending_sign::SIGN_WIDTH * sign_scale,
+                            height: crate::renderer::vending_sign::SIGN_HEIGHT * sign_scale,
+                        };
+                        // Integer positions keep the glyph atlas sampling
+                        // crisp (the camera projection is fractional).
+                        let position = ScreenPosition {
+                            left: (anchor.left - size.width / 2.0).round(),
+                            top: (anchor.top - size.height - 2.0 * sign_scale).round(),
+                        };
+
+                        self.middle_interface_renderer.render_sprite(
+                            Arc::clone(bubble),
+                            position,
+                            size,
+                            ScreenClip::unbound(),
+                            Color::WHITE,
+                            false,
+                        );
+
+                        let icon_inset = crate::renderer::vending_sign::ICON_X * sign_scale;
+                        let icon_top = crate::renderer::vending_sign::ICON_Y * sign_scale;
+                        let icon_size = crate::renderer::vending_sign::ICON_SIZE * sign_scale;
+                        self.middle_interface_renderer.render_sprite(
+                            Arc::clone(icon),
+                            ScreenPosition {
+                                left: position.left + icon_inset,
+                                top: position.top + icon_top,
+                            },
+                            ScreenSize {
+                                width: icon_size,
+                                height: icon_size,
+                            },
+                            ScreenClip::unbound(),
+                            Color::WHITE,
+                            true,
+                        );
+
+                        let text_area_width = crate::renderer::vending_sign::TEXT_WIDTH * sign_scale;
+                        // `render_text`/`measure_text` apply the interface
+                        // scaling internally; undo it so the glyph size ends up
+                        // proportional to the viewport-scaled sign.
+                        let interface_scale = self.scaling.get_factor();
+                        let font_scale = sign_scale / interface_scale;
+                        let base_font = crate::renderer::vending_sign::TEXT_FONT_SIZE * font_scale;
+                        let (text, font_size) =
+                            fitted_shop_sign_text(self.middle_interface_renderer, shop_name, text_area_width, base_font);
+                        // Plain glyphs: an outline at this size turns the
+                        // text into a bold blob. Integer positions keep the
+                        // glyph atlas sampling crisp.
+                        self.middle_interface_renderer.render_text(
+                            &text,
+                            ScreenPosition {
+                                left: (position.left + crate::renderer::vending_sign::TEXT_X * sign_scale).round(),
+                                top: (position.top + crate::renderer::vending_sign::TEXT_Y * sign_scale).round(),
+                            },
+                            Color::BLACK,
+                            FontSize(font_size),
+                            AlignHorizontal::Left,
+                        );
+                    }
+                }
+            }
+        }    }
+
     #[inline(always)]
     #[cfg_attr(feature = "debug", ro_next_debug::profile)]
     pub(crate) fn render_world_overlays(&mut self) {
@@ -448,15 +580,13 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
         );
 
         self.effect_holder.render(self.effect_renderer, self.current_camera);
-        if let Some(weather) = self.weather {
-            weather.render(
-                self.effect_renderer,
-                self.current_camera,
-                self.screen_size,
-                self.animation_timer_ms / 1000.0,
-            );
-        }
+        self.environment.render(self.effect_renderer, self.current_camera, self.screen_size);
         self.render_spirit_spheres();
+
+        // Shop signs are part of the world, not of the optional name labels.
+        for entity in self.client_state.follow(client_state().entities()) {
+            self.render_vending_sign(entity);
+        }
 
         if let Some(player) = self.client_state.try_follow(this_entity()) {
             #[cfg(feature = "debug")]

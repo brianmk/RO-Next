@@ -239,12 +239,68 @@ impl Client {
             Ok(image) => {
                 let name = format!("guild_emblem_{guild_id}_{emblem_id}");
                 let texture = self.texture_loader.create_color(&name, image, true);
-                self.guild_emblems.insert(guild_id, GuildEmblem { texture });
+                self.guild_emblems
+                    .insert(guild_id, emblem_id, GuildEmblem { texture: texture.clone() });
+
+                // Castle flags that belong to this guild show the emblem on
+                // their banner. The emblem image often arrives after the
+                // entity/`ZC_CHANGE_GUILD`, so update every entity of the guild.
+                let emblem_texture = self.guild_emblems.emblem(guild_id).map(|emblem| emblem.texture.clone());
+                if let Some(emblem_texture) = emblem_texture {
+                    let entities = self.client_state.follow_mut(client_state().entities());
+                    for entity in entities.iter_mut().filter(|entity| entity.get_guild_id() == guild_id) {
+                        entity.set_guild_emblem(Some(emblem_texture.clone()));
+                    }
+                }
+
+                // Keep an open guild window in sync with a newly downloaded
+                // emblem (first load, upload, or a changed emblem version).
+                let local_guild_id = self.client_state.follow(client_state().guild()).guild_id;
+                if guild_id == local_guild_id && self.interface.is_window_with_class_open(WindowClass::Guild) {
+                    self.interface.close_window_with_class(WindowClass::Guild);
+                    self.interface.open_window(GuildWindow::new(Some(texture)));
+                }
             }
             Err(_error) => {
                 #[cfg(feature = "debug")]
                 print_debug!("Failed to decode guild emblem of guild {guild_id} (emblem id {emblem_id}): {_error}");
             }
+        }
+    }
+
+    /// `NetworkEvent::GuildEmblemChanged` — an emblem version changed in the
+    /// area. Invalidate the cache and fetch the new image.
+    ///
+    /// For castle flags the packet carries the flag NPC's block id (`AID`) as
+    /// `account_id`; the entity is attached to the owning guild so the renderer
+    /// can draw the guild emblem on the flag.
+    pub(crate) fn handle_guild_emblem_changed(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::GuildEmblemChanged {
+            account_id,
+            guild_id,
+            emblem_id,
+        } = event
+        else {
+            unreachable!("handle_guild_emblem_changed called with a different event variant");
+        };
+
+        self.guild_emblems.invalidate(guild_id);
+
+        // Attach the flag NPC to its guild and drop the old emblem texture; the
+        // `ZC_GUILD_EMBLEM_IMG` response re-attaches the new texture.
+        let entities = self.client_state.follow_mut(client_state().entities());
+        if let Some(entity) = entities.iter_mut().find(|entity| entity.get_entity_id() == EntityId(account_id)) {
+            entity.set_guild_id(guild_id);
+            entity.set_guild_emblem(None);
+        }
+
+        let local_guild_id = self.client_state.follow(client_state().guild()).guild_id;
+        if guild_id == local_guild_id {
+            self.client_state.follow_mut(client_state().guild()).emblem_id = emblem_id;
+        }
+
+        if self.guild_emblems.request_if_needed(guild_id, Some(emblem_id)) {
+            let _ = self.networking_system.request_guild_emblem(guild_id);
         }
     }
 
@@ -255,6 +311,35 @@ impl Client {
         };
 
         self.client_state.follow_mut(client_state().guild()).menu_flags = menu_flags;
+    }
+
+    /// `NetworkEvent::CheckedName` — `ZC_CHECKNAME` result for the right-click
+    /// character info action.
+    pub(crate) fn handle_checked_name(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::CheckedName {
+            character_id: _,
+            class_id: _,
+            base_level,
+            name,
+        } = event
+        else {
+            unreachable!("handle_checked_name called with a different event variant");
+        };
+
+        self.interface.close_window_with_class(WindowClass::CharacterInfo);
+        self.interface.open_window(CharacterInfoWindow::new(name, base_level, None));
+    }
+
+    /// `NetworkEvent::GuildSkills`.
+    pub(crate) fn handle_guild_skills(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::GuildSkills { skill_points, skills } = event else {
+            unreachable!("handle_guild_skills called with a different event variant");
+        };
+
+        self.client_state
+            .follow_mut(client_state().guild())
+            .apply_skills(skill_points, &skills);
+        self.interface.invalidate_layouts();
     }
 
     /// `NetworkEvent::GuildInfo`.
@@ -284,7 +369,8 @@ impl Client {
 
             // The emblem is downloaded on demand; the guild window is a
             // second place that can learn the guild id first.
-            if self.guild_emblems.request_if_needed(guild_id) {
+            let emblem_version = self.client_state.follow(client_state().guild()).emblem_id;
+            if self.guild_emblems.request_if_needed(guild_id, Some(emblem_version)) {
                 let _ = self.networking_system.request_guild_emblem(guild_id);
             }
         }
@@ -458,7 +544,11 @@ impl Client {
         // normally a refresh of the already open window).
         if result == 0 {
             if !self.interface.is_window_with_class_open(WindowClass::Guild) {
-                self.interface.open_window(GuildWindow);
+                self.interface.open_window(GuildWindow::new(
+                    self.guild_emblems
+                        .emblem(self.client_state.follow(client_state().guild()).guild_id)
+                        .map(|emblem| emblem.texture.clone()),
+                ));
             }
 
             let _ = self.networking_system.request_guild_menu_interface();
@@ -542,9 +632,11 @@ impl Client {
         if members.is_empty() {
             party.clear();
             self.interface.close_window_with_class(WindowClass::Party);
-        } else if !was_in_party {
-            // The player just joined a party (login burst or accepted
-            // invite): show the roster like the original client.
+        } else if !was_in_party || !self.interface.is_window_with_class_open(WindowClass::Party) {
+            // The player just joined a party (login burst or accepted invite), or the
+            // roster changed while the window was closed: show it like the original
+            // client. The synthetic PE parties send ZC_ADD_MEMBER_TO_GROUP before the
+            // roster, so `was_in_party` can already be true here.
             self.open_party_window();
         }
     }

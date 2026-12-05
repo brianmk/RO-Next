@@ -41,6 +41,13 @@ impl Client {
             unreachable!("handle_input_move_skill called with a different event variant");
         };
 
+        crate::logging::log_info!(
+            "skill move: skill={} {:?} -> {:?}",
+            skill.skill_id.0,
+            source,
+            destination
+        );
+
         match (source, destination) {
             (SkillSource::SkillTree, SkillSource::Hotbar { slot }) => {
                 self.client_state
@@ -136,7 +143,18 @@ impl Client {
             unreachable!("handle_input_rotate_hotbar_rows called with a different event variant");
         };
 
-        self.client_state.follow_mut(client_state().hotbar()).rotate_rows(delta);
+        let tab = self.client_state.follow(client_state().hotbar()).active_tab();
+        let row = self.client_state.follow_mut(client_state().hotbar()).rotate_rows(delta);
+
+        // Persist the rotated row server-side (`CZ_SHORTCUTKEYBAR_ROTATE2`);
+        // the next login's ZC_SHORTCUT_KEY_LIST echo restores it.
+        if self
+            .networking_system
+            .set_hotkey_row_shift(ragnarok_packets::HotbarTab(tab as u16), row as u8)
+            .is_err()
+        {
+            crate::logging::log_debug!("hotbar: could not persist the rotated row (not connected)");
+        }
     }
 
     /// `InputEvent::BeginRebind`.
@@ -220,6 +238,10 @@ impl Client {
             unreachable!("handle_input_use_skill_in_slot called with a different event variant");
         };
 
+        // A manual skill use ends the auto-attack loop with this target;
+        // otherwise the buffered attack would be re-sent and cancel the cast.
+        *self.client_state.follow_mut(client_state().buffered_action()) = None;
+
         // Item hotkeys use the first matching inventory item, like the
         // original client uses the first stack of that item.
         if let Some(item) = self.client_state.follow(client_state().hotbar()).item_in_slot(slot) {
@@ -284,6 +306,10 @@ impl Client {
         let InputEvent::UseSkill { skill_id, level } = event else {
             unreachable!("handle_input_use_skill called with a different event variant");
         };
+
+        // A manual skill use ends the auto-attack loop with this target;
+        // otherwise the buffered attack would be re-sent and cancel the cast.
+        *self.client_state.follow_mut(client_state().buffered_action()) = None;
 
         // Double clicking a skill in the skill tree uses it, like in
         // the original client. Unlearned and passive skills are
@@ -512,16 +538,17 @@ impl Client {
                             }
                         }
                     } else {
+                        // Original behaviour: a support skill needs a real
+                        // entity target. Clicking empty ground must not turn
+                        // Blessing/Increase AGI/Heal into a self-cast.
                         crate::logging::log_debug!(
-                            "cast skill {:?}: support skill without an entity target, casting on self",
+                            "cast skill {:?}: support skill without an entity target, dropping the cast",
                             skill_id
                         );
-
-                        let _ = self.networking_system.cast_skill(
-                            skill_id,
-                            level,
-                            self.client_state.follow(this_entity().manually_asserted()).get_entity_id(),
-                        );
+                        self.push_localized_chat(client_state().localization().chat_skill_no_target(), &[(
+                            "skill",
+                            &skill_id.0.to_string(),
+                        )]);
                     }
                 }
             }

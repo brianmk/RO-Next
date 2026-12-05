@@ -6,6 +6,33 @@
 use crate::*;
 
 impl Client {
+    /// Reports a missing skill tree of the local player instead of silently
+    /// showing the fallback tree of the base class.
+    ///
+    /// The fallback is a client-data defect (the 2019 tables have no tree for
+    /// some classes, e.g. Rogue/Stalker), so it is shown once per job and also
+    /// logged at error level by [`crate::world::SkillTreeLayout::resolve`].
+    fn report_missing_skill_tree(&mut self, job_id: JobId) {
+        if crate::world::SkillTreeLayout::has_own_tree(&self.library, job_id) {
+            return;
+        }
+
+        static REPORTED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<u16>>> =
+            std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+
+        let mut reported = REPORTED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !reported.insert(job_id.0) {
+            return;
+        }
+
+        let message = format!(
+            "No skill tree data for your class (job {}). The skill window shows the fallback tree of the base class, so some skills may be missing.",
+            job_id.0
+        );
+
+        self.interface.open_window(ErrorWindow::new(message));
+    }
+
     /// `NetworkEvent::ResurrectPlayer`.
     pub(crate) fn handle_resurrect_player(&mut self, event: NetworkEvent, client_tick: ClientTick) {
         let NetworkEvent::ResurrectPlayer { entity_id } = event else {
@@ -228,6 +255,7 @@ impl Client {
         request_equipment_layers(&self.async_loader, &mut player);
 
         let layout = self.async_loader.request_skill_tree_layout_load(player.get_job_id(), client_tick);
+        self.report_missing_skill_tree(player.get_job_id());
         *self.client_state.follow_mut(client_state().skill_tree_window().selected_tab()) = layout.tabs.len().saturating_sub(1);
         *self.client_state.follow_mut(client_state().skill_tree().layout()) = layout;
         self.client_state
@@ -287,9 +315,7 @@ impl Client {
         self.effect_holder.clear();
         self.level_99_aura_entities.clear();
         self.status_aura_flags.clear();
-        if let Some(weather) = self.weather.as_mut() {
-            weather.clear();
-        }
+        self.environment.clear_weather();
         self.point_light_manager.clear();
         self.audio_engine.clear_ambient_sound();
     }
@@ -490,6 +516,7 @@ impl Client {
             .is_some_and(|player| player.get_entity_id().0 == account_id.0)
         {
             let layout = self.async_loader.request_skill_tree_layout_load(job_id, client_tick);
+            self.report_missing_skill_tree(job_id);
             *self.client_state.follow_mut(client_state().skill_tree_window().selected_tab()) = layout.tabs.len().saturating_sub(1);
             *self.client_state.follow_mut(client_state().skill_tree().layout()) = layout;
             self.client_state
@@ -614,7 +641,7 @@ impl Client {
 
     /// `NetworkEvent::SetHotkeyData`.
     pub(crate) fn handle_set_hotkey_data(&mut self, event: NetworkEvent, client_tick: ClientTick) {
-        let NetworkEvent::SetHotkeyData { tab, hotkeys } = event else {
+        let NetworkEvent::SetHotkeyData { tab, rotate, hotkeys } = event else {
             unreachable!("handle_set_hotkey_data called with a different event variant");
         };
 
@@ -628,7 +655,31 @@ impl Client {
             return;
         }
 
+        // The server also restores which row of the tab is visible first
+        // (`rotate`, saved by Ctrl+F12). It used to be discarded, so a
+        // rotated bar snapped back to row 0 on the next login.
+        self.client_state
+            .follow_mut(client_state().hotbar())
+            .set_rotation(tab_index, rotate);
+
         let job_id = self.client_state.try_follow(this_entity()).map(Entity::get_job_id);
+        if job_id.is_none() {
+            crate::logging::warn_once(
+                module_path!(),
+                "hotkeys-without-player-job",
+                format_args!(
+                    "hotkeys: received tab {} before the player entity/job was known; skill hotkeys cannot be resolved",
+                    tab.0
+                ),
+            );
+        }
+        crate::logging::log_debug!(
+            "hotkeys: tab {} rotate {} entries {} player_job {:?}",
+            tab.0,
+            rotate,
+            hotkeys.len(),
+            job_id.map(|job| job.0)
+        );
 
         for (index, hotkey) in hotkeys.into_iter().take(HOTBAR_ENTRIES_PER_TAB).enumerate() {
             match hotkey {
@@ -643,6 +694,11 @@ impl Client {
                         let mut skill = self.async_loader.request_learnable_skill_load(job_id, skill_id, client_tick);
                         skill.maximum_level.0 = hotkey.quantity_or_skill_level;
 
+                        crate::logging::log_debug!(
+                            "hotkeys: apply skill tab {tab_index} slot {index} id {} lvl {}",
+                            skill_id.0,
+                            skill.maximum_level.0
+                        );
                         self.client_state
                             .follow_mut(client_state().hotbar())
                             .apply_skill(tab_index, index, Some(skill));
@@ -663,6 +719,31 @@ impl Client {
         // Refresh the visible slots when the active tab was updated
         // (also for tabs other than 0).
         self.client_state.follow_mut(client_state().hotbar()).refresh_visible_slots();
+
+        let hotbar = self.client_state.follow(client_state().hotbar());
+        let visible: Vec<Option<u16>> = (0..crate::state::hotbar::VISIBLE_HOTBAR_SLOTS)
+            .map(|slot| {
+                hotbar
+                    .get_skill_in_slot(HotbarSlot(slot as u16))
+                    .as_ref()
+                    .map(|skill| skill.skill_id.0)
+            })
+            .collect();
+        crate::logging::log_debug!("hotkeys: visible skill slots {:?}", visible);
+
+        // The hotbar window is already open during the login burst; its layout
+        // was built while the slots were empty. The state change above does not
+        // invalidate the interface by itself, so without this the icons only
+        // appeared after an unrelated window/resize event.
+        self.interface.invalidate_layouts();
+
+        let learned_skills = self.client_state.follow(client_state().skill_tree().skills()).len();
+        let skill_hotkeys = visible.iter().filter(|skill| skill.is_some()).count();
+        if learned_skills == 0 && skill_hotkeys > 0 {
+            crate::logging::log_warn!(
+                "hotkeys: server sent {skill_hotkeys} skill hotkey(s) but the learned skill list is empty; ZC_SKILLINFO_LIST was lost or not sent"
+            );
+        }
     }
 
     /// `NetworkEvent::StatUpFailed`.

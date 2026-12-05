@@ -14,6 +14,29 @@ pub struct GuildEmblemRequestPacket {
     pub guild_id: u32,
 }
 
+/// Guild id/emblem/name update (`ZC_UPDATE_GDID`, 0x016C at PACKETVER 20190605).
+///
+/// The 2019 server sends this 43-byte packet when the guild association of a
+/// character is (re)loaded, e.g. on login. It was previously unhandled; the
+/// unknown-packet path left the remaining TCP bytes in the stream and the
+/// following `ZC_SKILLINFO_LIST` / `ZC_SHORTCUT_KEY_LIST` login burst was
+/// swallowed, which made guilded characters show an empty skill list and an
+/// empty hotbar. The client does not need the payload (guild data arrives in
+/// the dedicated guild packets), so it is registered as a no-op to consume it.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x016C)]
+#[packet_size(43)]
+pub struct GuildUpdateIdPacket {
+    pub guild_id: u32,
+    pub emblem_version: i32,
+    pub mode: u32,
+    pub is_master: u8,
+    pub inter_sid: i32,
+    #[length(24)]
+    pub guild_name: String,
+}
+
 /// Sent by the map server as a response to [`GuildEmblemRequestPacket`].
 ///
 /// The emblem data is a classic 24x24 guild emblem BMP file (the same bytes the
@@ -26,6 +49,22 @@ pub struct GuildEmblemRequestPacket {
 pub struct GuildEmblemImagePacket {
     pub guild_id: u32,
     pub emblem_id: u32,
+    #[length_remaining]
+    pub emblem_data: Vec<u8>,
+}
+
+/// Uploads a new guild emblem (CZ_REGISTER_GUILD_EMBLEM_IMG, `0x0153`).
+///
+/// The payload is the guild id followed by the emblem **BMP** file, zlib
+/// compressed; the map server inflates it, validates the BMP header and the
+/// transparency limit, stores it and broadcasts the new image to the guild
+/// members (`ZC_GUILD_EMBLEM_IMG`, `0x0152`).
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0153)]
+#[variable_length]
+pub struct GuildEmblemChangePacket {
+    pub guild_id: u32,
     #[length_remaining]
     pub emblem_data: Vec<u8>,
 }
@@ -1308,6 +1347,21 @@ mod guild_packet_tests {
     }
 
     #[test]
+    fn guild_emblem_change_packet_writes_guild_id_and_payload() {
+        // rAthena `CZ_REGISTER_GUILD_EMBLEM_IMG` (clif.cpp, packet 0x0153):
+        // <len>.W <guild id>.L <zlib compressed BMP>.?B
+        let packet = GuildEmblemChangePacket::new(7, vec![0x42, 0x4d, 0x00]);
+        let mut writer = ByteWriter::new();
+        packet.packet_to_bytes(&mut writer).unwrap();
+        let bytes = writer.as_slice();
+
+        assert_eq!(u16::from_le_bytes([bytes[0], bytes[1]]), 0x0153);
+        assert_eq!(u16::from_le_bytes([bytes[2], bytes[3]]) as usize, bytes.len());
+        assert_eq!(u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]), 7);
+        assert_eq!(&bytes[8..], &[0x42, 0x4d, 0x00]);
+    }
+
+    #[test]
     fn guild_member_info_is_34_bytes() {
         // rAthena `GUILD_MEMBER_INFO` (packets_struct.hpp:4759) at 20190605:
         // 4 + 4 + 5 * 2 + 4 + 4 + 4 + 4 = 34 bytes.
@@ -1877,3 +1931,64 @@ pub struct ChangeChatRoomRequestPacket {
 #[header(0x00E3)]
 #[packet_size(2)]
 pub struct ExitChatRoomPacket {}
+
+#[derive(Debug, Clone, ByteConvertable, FixedByteSize)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+pub struct GuildSkillEntry {
+    pub skill_id: u16,
+    pub skill_type: u32,
+    pub level: u16,
+    pub spell_point_cost: u16,
+    pub attack_range: u16,
+    #[length(24)]
+    pub name: String,
+    pub upgradable: u8,
+}
+
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0162)]
+#[variable_length]
+pub struct GuildSkillInfoPacket {
+    pub skill_points: u16,
+    #[repeating_remaining]
+    pub skills: Vec<GuildSkillEntry>,
+}
+
+/// Ask the map server to validate/look up a character name
+/// (`CZ_CHECKNAME1`, 0x0A13 at PACKETVER 20190605).
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0A13)]
+#[packet_size(26)]
+pub struct CheckNameRequestPacket {
+    #[length(24)]
+    pub name: String,
+}
+
+/// Result of [`CheckNameRequestPacket`] (`ZC_CHECKNAME`, 0x0A51).
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0A51)]
+#[packet_size(34)]
+pub struct CheckedNamePacket {
+    pub character_id: u32,
+    pub class_id: u16,
+    pub base_level: u16,
+    #[length(24)]
+    pub name: String,
+}
+
+/// Guild id/emblem change broadcast (`ZC_CHANGE_GUILD`, 0x0B1F).
+///
+/// Sent to nearby players when a guild emblem changes; the client invalidates
+/// the cached emblem and re-requests the image.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0B1F)]
+#[packet_size(14)]
+pub struct ChangeGuildPacket {
+    pub guild_id: u32,
+    pub emblem_id: u32,
+    pub account_id: u32,
+}

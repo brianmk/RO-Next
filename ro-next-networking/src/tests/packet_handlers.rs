@@ -2012,7 +2012,7 @@ fn use_item_ack_emits_the_use_item_animation_event() {
         events
             .0
             .iter()
-            .any(|event| matches!(event, NetworkEvent::ItemUsed { item_id } if item_id.0 == 501))
+            .any(|event| matches!(event, NetworkEvent::ItemUsed { item_id, .. } if item_id.0 == 501))
     );
     assert!(
         events

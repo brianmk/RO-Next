@@ -38,6 +38,10 @@ pub(crate) struct InstanceData {
     mirror: u32,
     texture_index: i32,
     flags: u32,
+    extra_light: [f32; 4],
+    screen_expansion: f32,
+    /// std430 tail padding: the shader struct is 16-byte aligned.
+    _padding: [u32; 3],
 }
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
@@ -312,6 +316,9 @@ impl Prepare for ForwardEntityDrawer {
                     // the flag is currently consumed on the CPU by the two
                     // draw ranges, but it stays available for a future shader.
                     flags: instruction.additive as u32 | (instruction.flat as u32) << 1,
+                    extra_light: instruction.extra_light.components_linear(),
+                    screen_expansion: instruction.screen_expansion,
+                    _padding: [0; 3],
                 });
             }
 
@@ -345,6 +352,9 @@ impl Prepare for ForwardEntityDrawer {
                     mirror: instruction.mirror as u32,
                     texture_index: 0,
                     flags: instruction.additive as u32 | (instruction.flat as u32) << 1,
+                    extra_light: instruction.extra_light.components_linear(),
+                    screen_expansion: instruction.screen_expansion,
+                    _padding: [0; 3],
                 });
             }
 
@@ -531,6 +541,11 @@ impl ForwardEntityDrawer {
         let constants = &[
             // PASS_MODE
             ("0", f64::from(pass_mode_constant)),
+            // ADDITIVE (1 = additive blend pipeline). The flat outline branch
+            // premultiplies by alpha in the opaque/WBOIT pipelines so a
+            // transparent texel writes no colour, but keeps the unpremultiplied
+            // colour in the additive pipeline (`SrcAlpha / One`).
+            ("1", if additive { 1.0 } else { 0.0 }),
         ];
 
         let entry_point = match (pass_mode, additive) {

@@ -6,12 +6,14 @@
 //! the classic magenta `#FF00FF` transparency marker) and caches the resulting
 //! texture per guild id.
 
-use std::io::Read;
+use std::io::{Cursor, Read, Write};
 use std::sync::Arc;
 
+use flate2::Compression;
 use flate2::read::ZlibDecoder;
+use flate2::write::ZlibEncoder;
 use hashbrown::{HashMap, HashSet};
-use image::{Rgba, RgbaImage};
+use image::{ImageFormat, Rgba, RgbaImage};
 
 use crate::graphics::Texture;
 
@@ -32,7 +34,10 @@ pub struct GuildEmblem {
 #[derive(Default)]
 pub struct GuildEmblemCache {
     emblems: HashMap<u32, GuildEmblem>,
-    requested: HashSet<u32>,
+    /// Emblem version currently cached per guild.
+    versions: HashMap<u32, u32>,
+    /// `(guild id, emblem version)` pairs already requested this session.
+    requested: HashSet<(u32, u32)>,
 }
 
 impl GuildEmblemCache {
@@ -45,22 +50,79 @@ impl GuildEmblemCache {
     /// Each guild is only requested once, even if the request fails or the
     /// guild has no emblem. A new `MapServerConnected`/reconnect clears the
     /// cache and therefore also the rate limit.
-    pub fn request_if_needed(&mut self, guild_id: u32) -> bool {
-        if self.emblems.contains_key(&guild_id) {
+    pub fn request_if_needed(&mut self, guild_id: u32, emblem_version: Option<u32>) -> bool {
+        if emblem_version.is_none() && self.emblems.contains_key(&guild_id) {
             return false;
         }
 
-        self.requested.insert(guild_id)
+        if let Some(version) = emblem_version
+            && self.versions.get(&guild_id) == Some(&version)
+        {
+            return false;
+        }
+
+        let key = (guild_id, emblem_version.unwrap_or(u32::MAX));
+        self.requested.insert(key)
     }
 
-    pub fn insert(&mut self, guild_id: u32, emblem: GuildEmblem) {
+    /// Drops a cached emblem so the next request fetches the new version.
+    pub fn invalidate(&mut self, guild_id: u32) {
+        self.emblems.remove(&guild_id);
+        self.versions.remove(&guild_id);
+    }
+
+    pub fn insert(&mut self, guild_id: u32, emblem_version: u32, emblem: GuildEmblem) {
         self.emblems.insert(guild_id, emblem);
+        self.versions.insert(guild_id, emblem_version);
     }
 
     pub fn clear(&mut self) {
         self.emblems.clear();
+        self.versions.clear();
         self.requested.clear();
     }
+}
+
+/// Encodes an emblem image for upload (`CZ_REGISTER_GUILD_EMBLEM_IMG`).
+///
+/// The official protocol sends a **24x24 24-bit BMP**, zlib compressed. The
+/// image is resized to 24x24 if necessary and pixels with alpha below 128 are
+/// written as the classic magenta `#FF00FF` transparency marker.
+pub fn encode_emblem(image: RgbaImage) -> Result<Vec<u8>, String> {
+    let image = if image.dimensions() == (24, 24) {
+        image
+    } else {
+        image::imageops::resize(&image, 24, 24, image::imageops::FilterType::Lanczos3)
+    };
+
+    let mut rgb = image::RgbImage::new(24, 24);
+
+    for (x, y, pixel) in image.enumerate_pixels() {
+        let [red, green, blue, alpha] = pixel.0;
+        let color = match alpha < 128 {
+            true => TRANSPARENT_COLOR,
+            false => [red, green, blue],
+        };
+
+        rgb.put_pixel(x, y, image::Rgb(color));
+    }
+
+    let mut bmp = Vec::new();
+    image::DynamicImage::ImageRgb8(rgb)
+        .write_to(&mut Cursor::new(&mut bmp), ImageFormat::Bmp)
+        .map_err(|error| format!("could not encode the emblem BMP: {error}"))?;
+
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(&bmp).map_err(|error| format!("could not compress the emblem BMP: {error}"))?;
+
+    encoder.finish().map_err(|error| format!("could not compress the emblem BMP: {error}"))
+}
+
+/// Loads an emblem image from disk and encodes it for upload.
+pub fn encode_emblem_file(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    let image = image::open(path).map_err(|error| format!("could not decode {}: {error}", path.display()))?;
+
+    encode_emblem(image.to_rgba8())
 }
 
 /// Decodes a guild emblem image (classic 24x24 BMP, 8-bit palette or 24-bit).
@@ -106,11 +168,37 @@ fn make_transparency_transparent(mut image: RgbaImage) -> RgbaImage {
 mod tests {
     use image::{Rgba, RgbaImage};
 
-    use super::{GuildEmblemCache, decode_emblem, make_transparency_transparent};
+    use super::{GuildEmblemCache, decode_emblem, encode_emblem, make_transparency_transparent};
 
     /// The red "Domination" guild emblem committed server-side
     /// (`sql-files/population_engine/llm_guild_emblem_red.sql`).
     const RED_EMBLEM_BMP: &[u8] = include_bytes!("test_data/guild_emblem_red.bmp");
+
+    #[test]
+    fn encoded_emblem_round_trips_through_the_decoder() {
+        use std::io::Read;
+
+        use flate2::read::ZlibDecoder;
+
+        // A 48x48 source image with a transparent quadrant has to come out as a
+        // 24x24, zlib compressed BMP that the server-side validator accepts.
+        let image = RgbaImage::from_fn(48, 48, |x, y| match x < 24 && y < 24 {
+            true => Rgba([255, 0, 255, 0]),
+            false => Rgba([200, 30, 40, 255]),
+        });
+
+        let data = encode_emblem(image).expect("encode_emblem failed");
+
+        let mut bmp = Vec::new();
+        ZlibDecoder::new(data.as_slice())
+            .read_to_end(&mut bmp)
+            .expect("upload payload must be zlib compressed");
+        assert!(bmp.len() <= 1800, "the server validator buffer is 1800 bytes, got {}", bmp.len());
+
+        let decoded = decode_emblem(&data).expect("the encoded emblem must decode again");
+        assert_eq!(decoded.dimensions(), (24, 24));
+        assert!(decoded.pixels().any(|pixel| pixel[3] == 0), "transparent areas must be magenta");
+    }
 
     #[test]
     fn decodes_red_guild_emblem_bmp() {
@@ -169,11 +257,11 @@ mod tests {
     fn requests_each_guild_emblem_only_once() {
         let mut cache = GuildEmblemCache::default();
 
-        assert!(cache.request_if_needed(1));
-        assert!(!cache.request_if_needed(1), "the same guild must not be requested twice");
-        assert!(cache.request_if_needed(2));
+        assert!(cache.request_if_needed(1, None));
+        assert!(!cache.request_if_needed(1, None), "the same guild must not be requested twice");
+        assert!(cache.request_if_needed(2, None));
 
         cache.clear();
-        assert!(cache.request_if_needed(1), "a new map session may request the emblem again");
+        assert!(cache.request_if_needed(1, None), "a new map session may request the emblem again");
     }
 }

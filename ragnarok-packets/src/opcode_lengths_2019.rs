@@ -3066,6 +3066,12 @@ pub static OPCODE_LENGTHS: &[OpcodeLengthEntry] = &[
         source: "map header",
     },
     OpcodeLengthEntry {
+        header: 0x0B1F,
+        name: "ZC_CHANGE_GUILD",
+        length: OpcodeLength::Fixed(14),
+        source: "map header",
+    },
+    OpcodeLengthEntry {
         header: 0x0B20,
         name: "ZC_SHORTCUT_KEY_LIST",
         length: OpcodeLength::Fixed(271),

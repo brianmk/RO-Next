@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use cgmath::{Matrix4, MetricSpace, Point3, SquareMatrix, Vector3};
+use cgmath::{InnerSpace, Matrix4, MetricSpace, Point3, SquareMatrix, Vector3};
 use ragnarok_formats::map::LightSource;
-use ragnarok_packets::ClientTick;
+use ragnarok_packets::{ClientTick, EntityId};
 use ro_next_collision::Sphere;
 
 #[cfg(feature = "debug")]
@@ -15,7 +15,7 @@ use crate::graphics::{
 use crate::renderer::MarkerRenderer;
 #[cfg(feature = "debug")]
 use crate::world::MarkerIdentifier;
-use crate::world::{Entity, GroundItem, Map, ObjectKey, PointShadowCamera, PointShadowEntityCamera, ResourceSetBuffer};
+use crate::world::{Entity, EntityType, GroundItem, Map, ObjectKey, PointShadowCamera, PointShadowEntityCamera, ResourceSetBuffer};
 use crate::{Camera, Color, NUMBER_OF_POINT_LIGHTS_WITH_SHADOWS};
 
 pub trait LightSourceExt {
@@ -54,6 +54,18 @@ pub struct PointLight {
     pub color: Color,
     pub range: f32,
     pub final_range: f32,
+    /// Whether this light may be promoted to a cube shadow map.
+    ///
+    /// The shadow budget is a handful of lights per frame; the character
+    /// presence lights are numerous, short ranged and not worth a cube map, so
+    /// they opt out instead of competing for the slots.
+    pub casts_shadow: bool,
+    /// Whether this is a character presence light.
+    ///
+    /// Presence lights are an accent and the shader adds them after the
+    /// stylized banding; ordinary map lights are not flagged even when they do
+    /// not cast a shadow.
+    pub accent: bool,
 }
 
 impl PointLight {
@@ -62,6 +74,10 @@ impl PointLight {
             position: self.position,
             color: self.color,
             range: self.range,
+            flags: match self.accent {
+                true => POINT_LIGHT_FLAG_ACCENT,
+                false => 0,
+            },
         });
     }
 
@@ -101,6 +117,51 @@ impl PointLight {
 const ENTITY_SHADOW_CENTER_HEIGHT: f32 = 7.0;
 /// Conservative radius of the bounding sphere of an entity used for culling.
 const ENTITY_SHADOW_RADIUS: f32 = 15.0;
+
+/// Builds the colour of a presence light.
+///
+/// The tint is authored in sRGB, so it is converted once and the intensity is
+/// applied in **linear** space: the renderer converts the light colour to
+/// linear on upload, and scaling an sRGB colour by the intensity instead makes
+/// a light this dim about thirteen times darker than intended, which is
+/// exactly the range where it stops being visible at all.
+fn presence_light_color(tint: Color, share: f32, strength: f32) -> Color {
+    let brightness = share * strength / POINT_LIGHT_SHADER_GAIN;
+    let tint = tint.components_linear();
+
+    Color::linear(tint[0] * brightness, tint[1] * brightness, tint[2] * brightness)
+}
+
+/// `PointLight::flags` bit the shader reads as "add this after the stylized
+/// banding". Mirrors `POINT_LIGHT_FLAG_ACCENT` in `forward.slang`.
+pub const POINT_LIGHT_FLAG_ACCENT: u32 = 1;
+
+/// Height above an entity's feet at which its presence light is placed, so the
+/// pool it throws lands on the ground instead of inside the sprite's legs.
+const CHARACTER_LIGHT_HEIGHT: f32 = 4.0;
+/// Radius of a player's presence light in world units (one map tile is ten).
+const PLAYER_LIGHT_RANGE: f32 = 13.0;
+/// Radius of an NPC's presence light. NPCs read as part of the scenery, so
+/// their pool is smaller and dimmer than a player's.
+const NPC_LIGHT_RANGE: f32 = 9.0;
+/// Share of the light sum a player's presence light adds at its brightest.
+///
+/// `share * user setting` is what a fragment at the feet receives, so the
+/// default setting of 0.35 gives roughly 12% of the light sum there and fades
+/// to nothing at the edge of the range. Much below that it reads as noise on
+/// a dark map.
+const PLAYER_LIGHT_SHARE: f32 = 0.35;
+/// Share of the light sum an NPC's presence light adds at its brightest.
+const NPC_LIGHT_SHARE: f32 = 0.18;
+/// The forward shader scales every point light colour by this factor before it
+/// adds it to the light sum (`intensity` in `model.slang` and `entity.slang`),
+/// so the shares above are divided by it when the colour is built.
+const POINT_LIGHT_SHADER_GAIN: f32 = 10.0;
+/// Only characters closer than this to the camera get a presence light.
+const CHARACTER_LIGHT_DISTANCE: f32 = 55.0;
+/// Upper bound of presence lights per frame, to keep the tiled light culling
+/// cheap in crowded maps.
+const MAX_CHARACTER_LIGHTS: usize = 8;
 
 pub struct PointShadowEntities<'a> {
     pub entities: &'a [Entity],
@@ -143,6 +204,8 @@ impl PointLightManager {
             color,
             range,
             final_range: range,
+            casts_shadow: true,
+            accent: false,
         });
     }
 
@@ -153,6 +216,8 @@ impl PointLightManager {
             color,
             range,
             final_range,
+            casts_shadow: true,
+            accent: false,
         });
     }
 
@@ -177,11 +242,85 @@ impl PointLightManager {
         (size * intensity) as usize + constistency_bonus
     }
 
+    /// Registers the presence light of the nearby characters.
+    ///
+    /// Every player and NPC close to the camera gets a small, shadowless point
+    /// light at chest height. It is what keeps characters readable in the dark
+    /// and, unlike the flat `moon_fill` term, it also lights the ground and the
+    /// walls around them.
+    ///
+    /// `strength` is the user setting (`0.0` disables the feature); the caller
+    /// is expected to have scaled it by how dark the scene actually is, so the
+    /// lights never appear in bright daylight.
+    pub fn register_character_lights(
+        &mut self,
+        entities: &[Entity],
+        own_entity: Option<EntityId>,
+        camera_position: Point3<f32>,
+        tint: Color,
+        strength: f32,
+    ) {
+        if strength <= 0.0 {
+            return;
+        }
+
+        // (self first, distance, position, is_player)
+        let mut candidates: Vec<(u8, f32, Point3<f32>, bool)> = Vec::new();
+
+        for entity in entities {
+            let is_player = matches!(entity, Entity::Player(_));
+
+            // Warps, pets, monsters and homunculi are left out: the presence
+            // light is for the people a player talks to.
+            if !is_player && entity.get_entity_type() != EntityType::Npc {
+                continue;
+            }
+
+            let position = entity.get_position();
+            let distance = (position - camera_position).magnitude();
+
+            if distance > CHARACTER_LIGHT_DISTANCE {
+                continue;
+            }
+
+            let is_self = own_entity == Some(entity.get_entity_id());
+            candidates.push((u8::from(!is_self), distance, position, is_player));
+        }
+
+        // The player is always lit, then the closest characters win the
+        // remaining slots, so the set stays stable while walking around.
+        candidates.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.total_cmp(&right.1)));
+        candidates.truncate(MAX_CHARACTER_LIGHTS);
+
+        for (.., position, is_player) in candidates {
+            let (range, share) = match is_player {
+                true => (PLAYER_LIGHT_RANGE, PLAYER_LIGHT_SHARE),
+                false => (NPC_LIGHT_RANGE, NPC_LIGHT_SHARE),
+            };
+
+            let color = presence_light_color(tint, share, strength);
+
+            self.point_lights.push(PointLight {
+                // Presence lights never cast a shadow, so they can share the
+                // reserved id that no map or effect light can hold.
+                id: PointLightId::new(u32::MAX),
+                position: position + Vector3::new(0.0, CHARACTER_LIGHT_HEIGHT, 0.0),
+                color,
+                range,
+                final_range: range,
+                casts_shadow: false,
+                accent: true,
+            });
+        }
+    }
+
     #[cfg_attr(feature = "debug", ro_next_debug::profile)]
     pub fn create_point_light_set(&mut self, shadow_map_count: usize) -> PointLightSet<'_> {
         for (index, point_light) in self.point_lights.iter().enumerate() {
-            self.scored_point_lights
-                .push((index, point_light.id, self.score_point_light(point_light)))
+            if point_light.casts_shadow {
+                self.scored_point_lights
+                    .push((index, point_light.id, self.score_point_light(point_light)))
+            }
         }
 
         self.have_shadows_this_frame.clear();
@@ -200,6 +339,13 @@ impl PointLightManager {
 
         for (index, ..) in scored_iterator {
             self.have_no_shadows_this_frame.push(index);
+        }
+
+        // Lights that may not cast a shadow still light the scene.
+        for (index, point_light) in self.point_lights.iter().enumerate() {
+            if !point_light.casts_shadow {
+                self.have_no_shadows_this_frame.push(index);
+            }
         }
 
         PointLightSet {
@@ -383,5 +529,63 @@ impl PointLightSet<'_> {
                 ground_item.render(instructions, &camera, client_tick);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Presence lights have to be marked, and ordinary shadowless map lights
+    /// must not be: `casts_shadow` is false for both, so it cannot be used as
+    /// the marker.
+    #[test]
+    fn presence_lights_are_flagged_as_accents() {
+        let mut manager = PointLightManager::new();
+        manager.prepare();
+
+        // A map light through the normal path (no shadow slot requested).
+        manager.register(PointLightId::new(7), Point3::new(0.0, 0.0, 0.0), Color::WHITE, 50.0);
+
+        // A presence light, as `register_character_lights` builds it.
+        manager.point_lights.push(PointLight {
+            id: PointLightId::new(u32::MAX),
+            position: Point3::new(5.0, 4.0, 0.0),
+            color: Color::WHITE,
+            range: 13.0,
+            final_range: 13.0,
+            casts_shadow: false,
+            accent: true,
+        });
+
+        let set = manager.create_point_light_set(0);
+        let mut instructions = Vec::new();
+        set.render_point_lights(&mut instructions);
+
+        assert_eq!(instructions.len(), 2);
+        let flagged = instructions.iter().filter(|i| i.flags & POINT_LIGHT_FLAG_ACCENT != 0).count();
+        assert_eq!(flagged, 1, "exactly the presence light is an accent");
+    }
+
+    /// The intensity has to survive the upload path as a linear value: the
+    /// renderer runs `components_linear` on the light colour, so an sRGB-scaled
+    /// intensity comes out roughly thirteen times too dark for these small
+    /// numbers and the presence light disappears.
+    #[test]
+    fn presence_light_keeps_its_linear_intensity() {
+        let tint = Color::rgb(0.62, 0.72, 1.0);
+        let share = PLAYER_LIGHT_SHARE;
+        let strength = 0.35;
+
+        let color = presence_light_color(tint, share, strength);
+        let linear = color.components_linear();
+
+        // The blue channel has the full tint, so it carries the whole intensity.
+        let expected = share * strength / POINT_LIGHT_SHADER_GAIN;
+        assert!((linear[2] - expected).abs() < 1e-4, "linear intensity was {}, expected {expected}", linear[2]);
+
+        // And the shader multiplies by ten again, so the light contributes the
+        // share of the light sum it was designed to.
+        assert!((linear[2] * POINT_LIGHT_SHADER_GAIN - share * strength).abs() < 1e-3);
     }
 }

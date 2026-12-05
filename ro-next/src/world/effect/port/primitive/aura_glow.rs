@@ -63,7 +63,7 @@ pub fn on_process(state: &mut EffectPrimitiveState, master: &MasterState) {
 
     if kind == 2 {
         if slot.process > 40 {
-            let alpha = slot.alpha_b as i16 + if slot.process >= 62 { -8 } else { 8 };
+            let alpha = slot.alpha_b + if slot.process >= 62 { -8 } else { 8 };
             slot.alpha_b = alpha;
 
             if alpha > 0 {
@@ -108,11 +108,7 @@ pub fn on_process(state: &mut EffectPrimitiveState, master: &MasterState) {
         }
     }
 
-    if slot.alpha_b >= 255 {
-        slot.alpha_b = 255;
-    } else if slot.alpha_b < 0 {
-        slot.alpha_b = 0;
-    }
+    slot.alpha_b = slot.alpha_b.clamp(0, 255);
 
     if slot.flag1[4] < 30 {
         slot.height[8] += 2.0;

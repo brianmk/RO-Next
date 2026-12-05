@@ -10,7 +10,7 @@ use rust_state::RustState;
 
 #[cfg(feature = "debug")]
 use crate::graphics::DebugRectangleInstruction;
-use crate::graphics::{Color, EntityInstruction};
+use crate::graphics::{Color, EntityInstruction, Texture};
 use crate::loaders::{Imf, Sprite};
 use crate::world::{ActionEvent, Actions, Camera, EntityType};
 
@@ -963,6 +963,53 @@ impl AnimationData {
         flat: bool,
         depth_boost: f32,
         y_scale: f32,
+        guild_emblem: Option<&Arc<Texture>>,
+    ) {
+        self.render_with_screen_expansion(
+            instructions,
+            camera,
+            add_to_picker,
+            entity_id,
+            entity_position,
+            animation_state,
+            direction,
+            fade_alpha,
+            tint,
+            scale,
+            imf,
+            additive,
+            flat,
+            depth_boost,
+            y_scale,
+            0.0,
+            1.0,
+            guild_emblem,
+        );
+    }
+
+    /// Same as [`Self::render`], additionally expanding the projected sprite
+    /// box by `screen_expansion` pixels on every edge.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_with_screen_expansion(
+        &self,
+        instructions: &mut Vec<EntityInstruction>,
+        camera: &dyn Camera,
+        add_to_picker: bool,
+        entity_id: EntityId,
+        entity_position: Point3<f32>,
+        animation_state: &AnimationState,
+        direction: Direction,
+        fade_alpha: f32,
+        tint: Color,
+        scale: f32,
+        imf: Option<&Imf>,
+        additive: bool,
+        flat: bool,
+        depth_boost: f32,
+        y_scale: f32,
+        screen_expansion: f32,
+        part_scale: f32,
+        guild_emblem: Option<&Arc<Texture>>,
     ) {
         let frame = self.get_frame(animation_state, camera, direction);
         let head_behind_body = imf.is_some_and(|imf| self.head_behind_body(imf, animation_state, camera, direction));
@@ -981,6 +1028,21 @@ impl AnimationData {
 
             let frame_size = Vector2::new(frame.size.x as f32, frame.size.y as f32);
 
+            // Scale this frame part about its own quad centre, not the actor
+            // origin. The official pulse outline grows each layer's screen box
+            // symmetrically; scaling the whole actor about the feet leaves the
+            // bottom edge of every part open. The vertex quad is x in [-1, 1]
+            // and y in [0, 2], so the centre is (0, 1) in x/y.
+            let frame_part_transform = if part_scale == 1.0 {
+                frame_part.affine_matrix
+            } else {
+                let centre = Vector3::new(0.0, 1.0, 1.0);
+                frame_part.affine_matrix
+                    * Matrix4::from_translation(centre)
+                    * Matrix4::from_nonuniform_scale(part_scale, part_scale, 1.0)
+                    * Matrix4::from_translation(-centre)
+            };
+
             let (texture_size, texture_position) = self.get_texture_coordinates();
             let (depth_offset, curvature) = camera.calculate_depth_offset_and_curvature(&world_matrix, SPRITE_SCALE, SPRITE_SCALE);
 
@@ -998,7 +1060,7 @@ impl AnimationData {
 
             instructions.push(EntityInstruction {
                 world: world_matrix,
-                frame_part_transform: frame_part.affine_matrix,
+                frame_part_transform,
                 texture_position,
                 texture_size,
                 frame_size,
@@ -1019,6 +1081,49 @@ impl AnimationData {
                 flat,
                 texture: texture.clone(),
                 distance,
+                extra_light: Color::TRANSPARENT,
+                screen_expansion,
+            });
+        }
+
+        // Castle flags: draw the owning guild's emblem on the banner. The
+        // body frame is the lion/eagle flag sprite; the emblem sits at the
+        // cloth centre. `world_matrix` already maps the frame's bottom centre
+        // to the entity and scales it by `frame.size`, so the transform below
+        // is in frame pixels.
+        if let Some(emblem) = guild_emblem {
+            let frame_height = frame.size.y as f32;
+            let emblem_size = (frame_height * 0.16).clamp(20.0, 40.0);
+            let center_y = frame_height * 0.42;
+            let frame_part_transform = Matrix4::from_translation(Vector3::new(0.0, center_y - emblem_size / 2.0, 0.0))
+                * Matrix4::from_nonuniform_scale(emblem_size / 2.0, emblem_size / 2.0, 1.0);
+            let (depth_offset, curvature) = camera.calculate_depth_offset_and_curvature(&world_matrix, SPRITE_SCALE, SPRITE_SCALE);
+            let position = world_matrix.transform_point(Point3::from_value(0.0));
+
+            instructions.push(EntityInstruction {
+                world: world_matrix,
+                frame_part_transform,
+                texture_position: Vector2::new(0.0, 0.0),
+                texture_size: Vector2::new(1.0, 1.0),
+                frame_size: Vector2::new(emblem_size, emblem_size),
+                depth_offset,
+                extra_depth_offset: -0.02,
+                curvature,
+                color: Color {
+                    red: tint.red,
+                    green: tint.green,
+                    blue: tint.blue,
+                    alpha: fade_alpha,
+                },
+                mirror: false,
+                entity_id,
+                add_to_picker: false,
+                additive: false,
+                flat: false,
+                texture: Arc::clone(emblem),
+                distance: camera.distance_to(position),
+                extra_light: Color::TRANSPARENT,
+                screen_expansion: 0.0,
             });
         }
     }

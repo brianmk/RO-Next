@@ -37,6 +37,9 @@ where
         maximum_health_points: packet.maximum_health_points,
     })?;
     register_ignored_noop::<_, ExchangeUndoPacket2019>(packet_handler)?;
+    // 43-byte guild association update; without a consumer the login burst
+    // after it (skill list + hotkeys) is lost for guilded characters.
+    register_ignored_noop::<_, GuildUpdateIdPacket>(packet_handler)?;
 
     packet_handler.register(|packet: UpdatePartyInvitationStatePacket| NetworkEvent::PartyConfig {
         allow_invites: packet.allowed == 0,
@@ -157,6 +160,10 @@ where
         menu_flags: packet.menu_flags,
     })?;
 
+    packet_handler.register(|packet: GuildSkillInfoPacket| NetworkEvent::GuildSkills {
+        skill_points: packet.skill_points,
+        skills: packet.skills,
+    })?;
     packet_handler.register(|packet: GuildInfoPacket| NetworkEvent::GuildInfo { information: packet })?;
 
     packet_handler.register(|packet: GuildCreateResultPacket| NetworkEvent::GuildCreateResult { result: packet.result })?;
@@ -308,6 +315,19 @@ where
             value: packet.value,
         },
     )?;
+
+    packet_handler.register(|packet: CheckedNamePacket| NetworkEvent::CheckedName {
+        character_id: packet.character_id,
+        class_id: packet.class_id,
+        base_level: packet.base_level,
+        name: packet.name,
+    })?;
+
+    packet_handler.register(|packet: ChangeGuildPacket| NetworkEvent::GuildEmblemChanged {
+        account_id: packet.account_id,
+        guild_id: packet.guild_id,
+        emblem_id: packet.emblem_id,
+    })?;
 
     Ok(())
 }

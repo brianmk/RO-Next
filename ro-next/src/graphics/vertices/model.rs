@@ -16,6 +16,14 @@ pub struct ModelVertex {
     pub color: [f32; 3],
     pub texture_index: i32,
     pub wind_affinity: f32,
+    /// Baked lightmap factor of the GND surface this vertex belongs to.
+    ///
+    /// `[1.0; 3]` means "no baked data" (every model, and ground without
+    /// lightmaps). The factor is kept separate from [`Self::color`] so the
+    /// renderer can decide at runtime how much of the baked shadowing to apply,
+    /// and so it can be faded out while the sun goes down instead of being
+    /// burned into the albedo. See `baked_light_strength` in the shaders.
+    pub baked_light: [f32; 3],
 }
 
 impl PartialEq for ModelVertex {
@@ -33,6 +41,9 @@ impl PartialEq for ModelVertex {
             && (self.color[2] - other.color[2]).abs() < Self::EPSILON
             && self.texture_index == other.texture_index
             && (self.wind_affinity - other.wind_affinity).abs() < Self::EPSILON
+            && (self.baked_light[0] - other.baked_light[0]).abs() < Self::EPSILON
+            && (self.baked_light[1] - other.baked_light[1]).abs() < Self::EPSILON
+            && (self.baked_light[2] - other.baked_light[2]).abs() < Self::EPSILON
     }
 }
 
@@ -69,6 +80,10 @@ impl Hash for ModelVertex {
         let wind_affinity = (self.wind_affinity / Self::EPSILON).round() as i32;
         wind_affinity.hash(state);
 
+        for channel in self.baked_light {
+            ((channel / Self::EPSILON).round() as i32).hash(state);
+        }
+
         self.texture_index.hash(state);
     }
 }
@@ -91,7 +106,14 @@ impl ModelVertex {
             color: [color.red, color.green, color.blue],
             texture_index,
             wind_affinity,
+            baked_light: [1.0; 3],
         }
+    }
+
+    /// Sets the baked lightmap factor, see [`Self::baked_light`].
+    pub fn with_baked_light(mut self, baked_light: [f32; 3]) -> Self {
+        self.baked_light = baked_light;
+        self
     }
 
     pub fn buffer_layout() -> VertexBufferLayout<'static> {
@@ -102,6 +124,7 @@ impl ModelVertex {
                 3 => Float32x3,
                 4 => Sint32,
                 5 => Float32,
+                6 => Float32x3,
         );
 
         VertexBufferLayout {

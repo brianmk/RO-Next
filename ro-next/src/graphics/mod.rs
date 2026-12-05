@@ -84,7 +84,7 @@ pub(crate) trait Prepare {
 }
 
 #[derive(Copy, Clone, Default, Pod, Zeroable)]
-#[repr(C)]
+#[repr(C, align(16))]
 pub(crate) struct GlobalUniforms {
     view_projection: [[f32; 4]; 4],
     view: [[f32; 4]; 4],
@@ -104,12 +104,37 @@ pub(crate) struct GlobalUniforms {
     shadow_method: u32,
     shadow_detail: u32,
     use_sdsm: u32,
+    stylized_lighting: u32,
+    /// std140 padding before the 16-byte-aligned `fog_color`.
+    _stylized_padding: [u32; 3],
     /// Scene fog colour (linear); `a == 0` disables fog.
     fog_color: [f32; 4],
     /// Scene fog distance window (`near`, `far`).
     fog_range: [f32; 2],
     _fog_padding: [f32; 2],
+    /// Character/NPC-only night fill (rgb colour, a intensity).
+    moon_fill: [f32; 4],
+    /// Procedural weather: x kind, y time, z intensity, w seed.
+    weather: [f32; 4],
+    /// Debug illumination view (`LightingView`), `0` corners the normal
+    /// shading.
+    lighting_view: u32,
+    /// std140 puts the shader's `uint3` on the next 16-byte boundary and the
+    /// following `float2` on the next 8-byte one, so `baked_light_strength`
+    /// lands on byte 592. Rust packs `[u32; _]` on a four-byte boundary and
+    /// would put it on 576, so the 28 bytes from 564 to 592 are spelled out
+    /// here; `repr(C)` never adds that padding by itself.
+    _lighting_view_padding: [u32; 7],
+    /// Baked lightmap strength: x for the ambient term, y for the sun.
+    baked_light_strength: [f32; 2],
+    _baked_light_padding: [f32; 2],
 }
+
+// The shader's std140 `GlobalUniforms` is 608 bytes and wgpu binds the whole
+// buffer, so a size mismatch here silently shifts every field after
+// `lighting_view` instead of failing loudly. Sizes and offsets were checked
+// against `spirv-dis` output of the compiled forward pass.
+const _: () = assert!(std::mem::size_of::<GlobalUniforms>() == 608);
 
 #[derive(Copy, Clone, Pod, Zeroable)]
 #[repr(C)]
@@ -301,7 +326,9 @@ pub(crate) struct PointLightData {
     color: [f32; 4],
     range: f32,
     texture_index: i32,
-    padding: [u32; 2],
+    /// `PointLight::flags`, see `POINT_LIGHT_FLAG_ACCENT`.
+    flags: u32,
+    padding: [u32; 1],
 }
 
 #[repr(C)]
@@ -488,9 +515,17 @@ impl Prepare for GlobalContext {
             shadow_method: instructions.uniforms.shadow_method.into(),
             shadow_detail: instructions.uniforms.shadow_detail.into(),
             use_sdsm: instructions.uniforms.use_sdsm as u32,
+            stylized_lighting: instructions.uniforms.stylized_lighting as u32,
+            _stylized_padding: [0; 3],
             fog_color: instructions.uniforms.fog_color.components_linear(),
             fog_range: instructions.uniforms.fog_range,
             _fog_padding: [0.0; 2],
+            moon_fill: instructions.uniforms.moon_fill.components_linear(),
+            weather: instructions.uniforms.weather,
+            lighting_view: instructions.uniforms.lighting_view.into(),
+            _lighting_view_padding: [0; 7],
+            baked_light_strength: instructions.uniforms.baked_light_strength,
+            _baked_light_padding: [0.0; 2],
         };
 
         self.directional_light_uniforms = DirectionalLightUniforms {
@@ -515,6 +550,8 @@ impl Prepare for GlobalContext {
                 color: instruction.color.components_linear(),
                 range: instruction.range,
                 texture_index: (instance_index + 1) as i32,
+                // Shadow casters are never presence lights.
+                flags: 0,
                 padding: Default::default(),
             });
         }
@@ -525,6 +562,7 @@ impl Prepare for GlobalContext {
                 color: instruction.color.components_linear(),
                 range: instruction.range,
                 texture_index: 0,
+                flags: instruction.flags,
                 padding: Default::default(),
             });
         }
@@ -1277,10 +1315,17 @@ impl GlobalContext {
         }
     }
 
-    fn update_ssaa(&mut self, device: &Device, ssaa: Ssaa) {
+    fn update_ssaa(&mut self, device: &Device, queue: &Queue, ssaa: Ssaa) {
         self.ssaa = ssaa;
-        self.forward_size = self.ssaa.calculate_size(self.screen_size);
-        self.supersampled_color_texture = Self::create_supersampled_texture(device, self.screen_size, self.ssaa);
+
+        // Changing SSAA changes `forward_size`, so every size-dependent target
+        // must be recreated together: the forward color/depth/accumulation/
+        // revealage textures, the MSAA resolve texture, the picker, the
+        // interface buffer, the light-tile buffers and the bind groups that
+        // reference them. Updating only `forward_size` left the MSAA color
+        // attachment and its resolve texture at different extents and aborted
+        // the next frame with a wgpu validation error (3840x2073 vs 7680x4146).
+        self.update_screen_size_resources(device, queue, self.screen_size);
     }
 
     fn update_screen_space_anti_aliasing(&mut self, device: &Device, queue: &Queue, screen_space_anti_aliasing: ScreenSpaceAntiAliasing) {
@@ -1566,6 +1611,35 @@ impl GlobalContext {
                         count: None,
                     },
                 ],
+            })
+        })
+    }
+
+    /// Depth buffer used by the procedural weather shader to reconstruct the
+    /// scene for the near-surface volumetric cloud deck.
+    fn weather_bind_group_layout(device: &Device, msaa: Msaa) -> &'static BindGroupLayout {
+        static LAYOUT_NO_MSAA: OnceLock<BindGroupLayout> = OnceLock::new();
+        static LAYOUT_WITH_MSAA: OnceLock<BindGroupLayout> = OnceLock::new();
+
+        let layout_lock = if msaa.multisampling_activated() {
+            &LAYOUT_WITH_MSAA
+        } else {
+            &LAYOUT_NO_MSAA
+        };
+
+        layout_lock.get_or_init(|| {
+            device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+                label: Some("weather"),
+                entries: &[BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: ShaderStages::FRAGMENT,
+                    ty: BindingType::Texture {
+                        sample_type: TextureSampleType::Depth,
+                        view_dimension: TextureViewDimension::D2,
+                        multisampled: msaa.multisampling_activated(),
+                    },
+                    count: None,
+                }],
             })
         })
     }

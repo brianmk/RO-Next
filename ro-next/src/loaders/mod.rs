@@ -33,6 +33,13 @@ pub use self::font::{
 pub use self::gamefile::*;
 pub(crate) use self::imf::Imf;
 pub use self::map::{GAT_TILE_SIZE, MapLoader};
+/// Ground LOD chunk ranges, re-exported for the map's renderer.
+pub use self::map::vertices::{CHUNK_TILES, GroundChunk, LOD_DISTANCE};
+pub use self::map::GROUND_TILE_SIZE;
+/// Mirrors `GraphicsSettings::terrain_detail` for the map loader thread.
+pub use self::map::terrain::set_detail as set_terrain_detail;
+/// Mirrors `GraphicsSettings::grass_detail` for the map loader thread.
+pub use self::map::grass::set_detail as set_grass_detail;
 pub use self::minimap_marker::{MARKER_DIRECTION_COUNT, generate_direction_markers};
 pub use self::model::*;
 pub use self::server::{ClientInfo, ClientInfoPathExt, PacketVersion, Service, ServiceId, load_client_info};

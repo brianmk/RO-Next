@@ -48,6 +48,13 @@
             relaunch: true,
             source: "official AM_STATUS_CHANGE EFST_DBARRIER -> EF_SU_STOOP (GameObject.cpp:2686-2702, LaunchEffect at :2700); re-applied by CPlayer::ReapplySkillEffects (Player.cpp:3324); the official case deletes the previous instance and launches again",
         ),
+        // EFST_SOULLINK (149) -> EF_ASURABODY: the official case only launches when the effect is absent.
+        (
+            id: 149,
+            effects: [424],
+            relaunch: false,
+            source: "official AM_STATUS_CHANGE EFST_SOULLINK -> EF_ASURABODY (GameObject.cpp:3308-3311, LaunchEffect at :3309); re-applied by CPlayer::ReapplySkillEffects (); the official case only launches when the effect is absent",
+        ),
     ],
     skills: [
         // CH_SOULCOLLECT (401) -> EF_PORTAL5 (402) on cast start.

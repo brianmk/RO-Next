@@ -246,7 +246,9 @@ pub fn aura_tier_scale(level: usize) -> f32 {
     } else if level >= 100 {
         1.15
     } else {
-        1.0
+        // Level 99 uses the base tier; trim it by 10% because the official
+        // ground rings read too wide on our camera at the minimum aura level.
+        0.9
     }
 }
 
@@ -407,14 +409,13 @@ impl Aura {
     }
 
     /// The inner ring texture for the current style, with a fallback.
-    fn inner_ring_texture(&self, style: AuraStyle) -> Option<Arc<Texture>> {
-        let preferred = match style {
-            AuraStyle::Blue | AuraStyle::Green => self.ring_blue.as_ref(),
-            AuraStyle::Gold => self.ring_red.as_ref(),
-            _ => None,
-        };
-
-        preferred.or(self.ring_liner.as_ref()).or(self.ring_blue.as_ref()).cloned()
+    ///
+    /// `ring_blue.tga` / `ring_red.tga` are vertical band textures for the
+    /// swirling cylinder (`render_swirl_bands`); using them for the flat ground
+    /// ring showed the band's square edges. The flat ring uses the radial
+    /// `ring_liner.tga` instead and is drawn as a disc.
+    fn inner_ring_texture(&self, _style: AuraStyle) -> Option<Arc<Texture>> {
+        self.ring_liner.clone().or_else(|| self.ring_blue.clone())
     }
 
     /// The texture of the official swirling bands: `ring_blue.tga`, like the
@@ -626,7 +627,55 @@ impl Aura {
                     corners,
                     texture_coordinates,
                 );
+
             }
+        }
+    }
+
+    /// Draws a textured disc as a triangle fan.
+    ///
+    /// The texture is sampled through the inscribed circle (`uv` is the
+    /// normalized position inside that circle), which hides the square corners
+    /// of radial textures such as `ring_liner.tga`.
+    #[allow(clippy::too_many_arguments)]
+    fn render_ground_disc(
+        renderer: &mut EffectRenderer,
+        camera: &dyn Camera,
+        texture: Arc<Texture>,
+        color: Color,
+        anchor: Point3<f32>,
+        radius: f32,
+        height: f32,
+        rotation: f32,
+    ) {
+        const SEGMENTS: usize = 64;
+
+        let center = anchor + Vector3::new(0.0, height, 0.0);
+        let center_uv = Vector2::new(0.5, 0.5);
+        let point = |angle: f32| {
+            let x = angle.cos();
+            let z = angle.sin();
+            (
+                anchor + Vector3::new(radius * x, height, radius * z),
+                Vector2::new(0.5 + 0.5 * x, 0.5 + 0.5 * z),
+            )
+        };
+
+        for segment in 0..SEGMENTS {
+            let start = rotation + std::f32::consts::TAU * segment as f32 / SEGMENTS as f32;
+            let end = rotation + std::f32::consts::TAU * (segment + 1) as f32 / SEGMENTS as f32;
+            let (first, first_uv) = point(start);
+            let (second, second_uv) = point(end);
+
+            renderer.render_triangle(
+                camera,
+                [center, first, second],
+                [center_uv, first_uv, second_uv],
+                color,
+                BlendFactor::One,
+                BlendFactor::One,
+                texture.clone(),
+            );
         }
     }
 
@@ -723,6 +772,19 @@ impl Aura {
                     screen_size,
                     texture.clone(),
                     tint,
+                    corners,
+                    texture_coordinates,
+                );
+
+                // The tint multiplies the texture's white core away; add a
+                // small white pass so the sparkle keeps its bright center.
+                render_world_quad(
+                    renderer,
+                    camera,
+                    anchor,
+                    screen_size,
+                    texture.clone(),
+                    Color::rgba(1.0, 1.0, 1.0, alpha * 0.35),
                     corners,
                     texture_coordinates,
                 );
@@ -870,12 +932,15 @@ impl EffectBase for Aura {
         self.render_ground_aura(renderer, camera, screen_size, anchor, scale);
 
         // Outer rotating ring.
+        //
+        // `ring_liner.tga` is a square radial texture: drawing it as a quad
+        // leaves the square border visible where the rays reach the texture
+        // edge. A triangle fan samples the same texture through an inscribed
+        // circle, so the ring ends in a clean circle.
         if let Some(texture) = self.ring_liner.clone() {
-            render_world_quad(
+            Self::render_ground_disc(
                 renderer,
                 camera,
-                anchor,
-                screen_size,
                 texture,
                 Color::rgba(
                     color.red * 0.6 * pulse,
@@ -883,22 +948,24 @@ impl EffectBase for Aura {
                     color.blue * 0.6 * pulse,
                     1.0,
                 ),
-                Self::ground_quad(anchor, radius, self.time * RING_ROTATION_SPEED, RING_HEIGHT),
-                texture_coordinates,
+                anchor,
+                radius,
+                RING_HEIGHT,
+                self.time * RING_ROTATION_SPEED,
             );
         }
 
         // Inner counter-rotating ring, slightly smaller and brighter.
         if let Some(texture) = self.inner_ring_texture(style) {
-            render_world_quad(
+            Self::render_ground_disc(
                 renderer,
                 camera,
-                anchor,
-                screen_size,
                 texture,
                 Color::rgba(color.red * 0.95 * pulse, color.green * 0.95 * pulse, color.blue * pulse, 1.0),
-                Self::ground_quad(anchor, radius * 0.62, self.time * INNER_RING_ROTATION_SPEED, RING_HEIGHT + 0.05),
-                texture_coordinates,
+                anchor,
+                radius * 0.62,
+                RING_HEIGHT + 0.05,
+                self.time * INNER_RING_ROTATION_SPEED,
             );
         }
 
@@ -934,6 +1001,7 @@ impl EffectBase for Aura {
                 let sparkle_size = (0.9 + 0.5 * (self.time * 2.1 + phase).sin().abs()) * scale;
                 let sparkle_alpha = 0.55 + 0.45 * (self.time * 3.0 + phase * 2.3).sin().abs();
 
+                let sparkle_quad = Self::ground_quad(sparkle_center, sparkle_size, angle, 0.0);
                 render_world_quad(
                     renderer,
                     camera,
@@ -946,7 +1014,19 @@ impl EffectBase for Aura {
                         (color.blue * 0.7 + 0.3) * sparkle_alpha,
                         1.0,
                     ),
-                    Self::ground_quad(sparkle_center, sparkle_size, angle, 0.0),
+                    sparkle_quad,
+                    texture_coordinates,
+                );
+
+                // Keep the white center of `pikapika2` visible through the tint.
+                render_world_quad(
+                    renderer,
+                    camera,
+                    anchor,
+                    screen_size,
+                    texture.clone(),
+                    Color::rgba(1.0, 1.0, 1.0, sparkle_alpha * 0.30),
+                    sparkle_quad,
                     texture_coordinates,
                 );
             }

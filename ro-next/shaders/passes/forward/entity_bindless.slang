@@ -8,6 +8,16 @@ import matrix;
 import transform;
 import sdsm;
 
+func grade_palette_color(color: float3) -> float3 {
+    // The original client multiplies palette texels by a single light colour;
+    // it does not tone-map or desaturate them. A mild saturation/contrast
+    // grade restores that palette pop after linear lighting.
+    let luminance = dot(color, float3(0.299, 0.587, 0.114));
+    let saturated = lerp(float3(luminance, luminance, luminance), color, 1.12);
+    return saturate((saturated - 0.5) * 1.04 + 0.5);
+}
+
+
 struct ForwardEntityBindlessVertexOutput {
     float4 position : SV_Position;
     [[vk::location(0)]] var world_position: float4;
@@ -20,6 +30,7 @@ struct ForwardEntityBindlessVertexOutput {
     [[vk::location(7)]] var texture_index: int;
     [[vk::location(9)]] var flags: uint;
     [[vk::location(8)]] var color: float4;
+    [[vk::location(10)]] var extra_light: float4;
 };
 
 [[vk::binding(0, 0)]] var global_uniforms: ConstantBuffer<GlobalUniforms>;
@@ -39,6 +50,7 @@ struct ForwardEntityBindlessVertexOutput {
 [[vk::binding(1, 2)]] var textures: Texture2D[];
 
 [[vk::constant_id(0)]] const var PASS_MODE: uint;
+[[vk::constant_id(1)]] const var ADDITIVE: uint;
 
 [[shader("vertex")]]
 func vs_main(input: EntityVertexInput) -> ForwardEntityBindlessVertexOutput {
@@ -77,6 +89,7 @@ func vs_main(input: EntityVertexInput) -> ForwardEntityBindlessVertexOutput {
     output.texture_index = instance.texture_index;
     output.color = instance.color;
     output.flags = instance.flags;
+    output.extra_light = instance.extra_light;
     return output;
 }
 
@@ -129,8 +142,22 @@ func fragment(input: ForwardEntityBindlessVertexOutput) -> ForwardEntityFragment
     // unlit instance colour, texture alpha only.
     if ((input.flags & 2u) != 0u) {
         var flat_output: ForwardEntityFragmentOutput;
-        flat_output.color = float4(input.color.rgb, alpha_channel);
-        flat_output.depth = saturate(input.position.z);
+        // Premultiply in the opaque/WBOIT pipelines so transparent texels write
+        // no colour (the old `white + dst` was the rectangular Assumptio veil);
+        // the additive pipeline keeps the unpremultiplied colour.
+        //
+        // Convert the spec constant to a value first, exactly like PASS_MODE: a
+        // direct select on ADDITIVE becomes a SPIR-V OpSpecConstantOp that naga
+        // rejects ("UnsupportedInstruction(Type, SpecConstantOp)").
+        let additive = uint(float(ADDITIVE));
+        let additive_value = float(additive);
+        let flat_scale = additive_value + (1.0 - additive_value) * alpha_channel;
+        flat_output.color = float4(input.color.rgb * flat_scale, alpha_channel);
+
+        // Same flat-outline depth fix as `entity.slang`: bias the 1-3%
+        // outline copies slightly behind the body (smaller reverse-z depth)
+        // so only their rim stays visible.
+        flat_output.depth = saturate(input.position.z - 0.001);
         return flat_output;
     }
 
@@ -167,8 +194,9 @@ func fragment(input: ForwardEntityBindlessVertexOutput) -> ForwardEntityFragment
         let clip_position = mul(global_uniforms.view_projection, adjusted_world_position);
         let frag_depth = saturate(clip_position.z / clip_position.w);
 
-        // Ambient light
-        var ambient_light_contribution = global_uniforms.ambient_color.rgb;
+        // Ambient light plus the night-only character/NPC fill.
+        var ambient_light_contribution = global_uniforms.ambient_color.rgb
+            + global_uniforms.moon_fill.rgb * global_uniforms.moon_fill.a;
 
         // Directional light
         let light_direction = normalize(-directional_light.direction.xyz);
@@ -272,12 +300,32 @@ func fragment(input: ForwardEntityBindlessVertexOutput) -> ForwardEntityFragment
         }
 
         let base_color = diffuse_color * input.color;
+
+        let lighting_view = debug_lighting_view(
+            global_uniforms.lighting_view,
+            base_color.rgb,
+            ambient_light_contribution,
+            directional_light_contribution,
+            point_light_contribution,
+            float3(1.0, 1.0, 1.0),
+            visibility,
+            light_count
+        );
+
+        if (lighting_view.active) {
+            output.color = float4(lighting_view.color, alpha_channel);
+            output.depth = frag_depth;
+            return output;
+        }
+
         let light_contributions = saturate(ambient_light_contribution + directional_light_contribution + point_light_contribution);
         var color = base_color.rgb * light_contributions;
 
         if (global_uniforms.enhanced_lighting == 0) {
             color = color_balance(color, -0.01, 0.0, 0.0);
         }
+
+        color = grade_palette_color(color);
 
         color = apply_scene_fog(
             color,
@@ -286,6 +334,17 @@ func fragment(input: ForwardEntityBindlessVertexOutput) -> ForwardEntityFragment
             global_uniforms.fog_color,
             global_uniforms.fog_range
         );
+
+        // Soul Link and similar body tints multiply the shaded character color
+        // instead of adding blue light to the ambient term (which turned the
+        // whole sprite flat blue).
+        if (input.extra_light.a > 0.0) {
+            // Soul Link is a multiply tint over the normally shaded palette.
+            // Use a light blue so the multiply keeps the character's colors
+            // instead of crushing them to a dark silhouette.
+            let tint = lerp(float3(1.0), input.extra_light.rgb, input.extra_light.a);
+            color *= tint;
+        }
 
         output.color = float4(color, alpha_channel);
         output.depth = frag_depth;

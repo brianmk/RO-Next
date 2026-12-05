@@ -15,6 +15,7 @@ struct ModelBindlessVertexInput {
     [[vk::location(3)]] var color: float3;
     [[vk::location(4)]] var texture_index: int;
     [[vk::location(5)]] var wind_affinity: float;
+    [[vk::location(6)]] var baked_light: float3;
 }
 
 struct ModelBindlessVertexOutput {
@@ -25,6 +26,7 @@ struct ModelBindlessVertexOutput {
     [[vk::location(3)]] var texture_coordinates: float2;
     [[vk::location(4)]] var color: float3;
     [[vk::location(5)]] var texture_index: int;
+    [[vk::location(6)]] var baked_light: float3;
 }
 
 [[vk::binding(0, 0)]] var global_uniforms: ConstantBuffer<GlobalUniforms>;
@@ -44,6 +46,20 @@ struct ModelBindlessVertexOutput {
 [[vk::binding(9, 1)]] var point_shadow_translucence: TextureCubeArray;
 [[vk::binding(0, 2)]] var instance_data: StructuredBuffer<ModelInstanceData>;
 [[vk::binding(0, 3)]] var textures: Texture2D[];
+/// Ground normal maps, indexed exactly like `textures`. Draws without normal
+/// maps bind a flat (0, 0, 1) 1x1 texture, so the perturbation is a no-op.
+[[vk::binding(1, 3)]] var normal_textures: Texture2D[];
+
+/// Flips the green channel if the maps ever need the DirectX convention.
+static const var NORMAL_MAP_Y_SIGN: float = 1.0;
+
+/// GND surfaces map their UVs in arbitrary directions and many tiles are
+/// mirrored. Taking the tangent frame straight from the UV derivatives mirrors
+/// the relief on exactly those tiles, which reads as "inverted normals" in
+/// patches. Aligning the frame with the world axes keeps the relief consistent
+/// everywhere; ground UVs are axis aligned, so this is a sign flip and not a
+/// rotation. Set to false to compare.
+static const var WORLD_ALIGNED_NORMAL_FRAME: bool = true;
 
 [[vk::constant_id(0)]] const var ALPHA_TO_COVERAGE_ACTIVATED: bool;
 [[vk::constant_id(1)]] const var PASS_MODE: int;
@@ -65,6 +81,7 @@ func vs_main(input: ModelBindlessVertexInput) -> ModelBindlessVertexOutput {
     output.texture_coordinates = input.texture_coordinates;
     output.color = input.color;
     output.texture_index = input.texture_index;
+    output.baked_light = input.baked_light;
     return output;
 }
 
@@ -83,6 +100,51 @@ func transparent_main(input: ModelBindlessVertexOutput) -> WboitOutput {
     output.accumulation = fragment_color * weight;
     output.revealage = fragment_color.a;
     return output;
+}
+
+/// Cotangent frame (Schueler) from screen-space derivatives, so no tangent
+/// attribute is needed anywhere in the pipeline.
+[ForceInline]
+func perturb_normal(base_normal: float3, world_position: float3, uv: float2, encoded: float3) -> float3 {
+    let tangent_normal = float3(encoded.x * 2.0 - 1.0, (encoded.y * 2.0 - 1.0) * NORMAL_MAP_Y_SIGN, encoded.z * 2.0 - 1.0);
+
+    // A flat map leaves the geometric normal untouched (cheap early out).
+    if (length(tangent_normal.xy) < 1.0e-3) {
+        return base_normal;
+    }
+
+    let dp1 = ddx(world_position);
+    let dp2 = ddy(world_position);
+    let duv1 = ddx(uv);
+    let duv2 = ddy(uv);
+
+    let dp2perp = cross(dp2, base_normal);
+    let dp1perp = cross(base_normal, dp1);
+    let tangent = dp2perp * duv1.x + dp1perp * duv2.x;
+    let bitangent = dp2perp * duv1.y + dp1perp * duv2.y;
+
+    let max_length = max(dot(tangent, tangent), dot(bitangent, bitangent));
+    if (max_length < 1.0e-12) {
+        return base_normal;
+    }
+
+    let inverse_max_length = rsqrt(max_length);
+    let t = tangent * inverse_max_length;
+    let b = bitangent * inverse_max_length;
+
+    var normal_x = tangent_normal.x;
+    var normal_y = tangent_normal.y;
+
+    if (WORLD_ALIGNED_NORMAL_FRAME) {
+        if (dot(t, float3(1.0, 0.0, 0.0)) < 0.0) {
+            normal_x = -normal_x;
+        }
+        if (dot(b, float3(0.0, 0.0, 1.0)) < 0.0) {
+            normal_y = -normal_y;
+        }
+    }
+
+    return normalize(t * normal_x + b * normal_y + base_normal * tangent_normal.z);
 }
 
 [ForceInline]
@@ -128,9 +190,19 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
             discard;
         }
 
-        let normal = normalize(input.normal);
+        let normal_sample = normal_textures[input.texture_index].Sample(texture_sampler, input.texture_coordinates);
+        let base_normal = normalize(input.normal);
+        let normal = perturb_normal(base_normal, input.world_position.xyz, input.texture_coordinates, normal_sample.rgb);
+        // Alpha carries the roughness (flat normal fallback is 1.0, so draws
+        // without a material stay fully diffuse).
+        let roughness = clamp(normal_sample.a, 0.04, 1.0);
 
-        var ambient_light_contribution = global_uniforms.ambient_color.rgb;
+        // See `model.slang`: the baked lightmap is split into the share that
+        // hides indirect light and the share that hides the sun.
+        let baked_ambient = lerp(float3(1.0, 1.0, 1.0), input.baked_light, global_uniforms.baked_light_strength.x);
+        let baked_sun = lerp(float3(1.0, 1.0, 1.0), input.baked_light, global_uniforms.baked_light_strength.y);
+
+        var ambient_light_contribution = global_uniforms.ambient_color.rgb * baked_ambient;
 
         let light_direction = normalize(-directional_light.direction.xyz);
         let light_percent = max(dot(light_direction, normal), 0.0);
@@ -186,9 +258,18 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
         let translucence = shadow_translucence.SampleLevel(linear_sampler, float3(shadow_coords.xy, partition_index), 0.0).r;
         visibility *= translucence;
 
-        let directional_light_contribution = directional_light.color.rgb * light_percent * visibility;
+        // PBR-lite specular: roughness drives the exponent and the strength, so
+        // stone gets a sheen and dirt/grass stay matte.
+        let view_direction = normalize(global_uniforms.camera_position.xyz - input.world_position.xyz);
+        let half_direction = normalize(light_direction + view_direction);
+        let shininess = clamp(2.0 / (roughness * roughness) - 2.0, 1.0, 2048.0);
+        let specular_strength = 0.12 * (1.0 - roughness);
+        let specular = pow(saturate(dot(normal, half_direction)), shininess) * specular_strength * visibility;
+
+        let directional_light_contribution = directional_light.color.rgb * (light_percent + specular) * visibility * baked_sun;
 
         var point_light_contribution = float3(0.0);
+        var accent_contribution = float3(0.0);
         for (var index = 0; index < light_count; index++) {
             let light_index = tile_light_indices[tile_index].indices[index];
             let light = point_lights[light_index];
@@ -218,12 +299,39 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
                 visibility = filter.visibility * translucence;
             }
 
+            let point_half_direction = normalize(light_direction + view_direction);
+            let point_specular = pow(saturate(dot(normal, point_half_direction)), shininess) * specular_strength;
             let intensity = 10.0;
-            point_light_contribution += (light.color.rgb * intensity) * light_percent * attenuation * visibility;
+            let contribution = (light.color.rgb * intensity) * (light_percent + point_specular) * attenuation * visibility;
+
+            if ((light.flags & POINT_LIGHT_FLAG_ACCENT) != 0) {
+                accent_contribution += contribution;
+            } else {
+                point_light_contribution += contribution;
+            }
         }
 
+        accent_contribution = min(accent_contribution, float3(PRESENCE_LIGHT_LIMIT, PRESENCE_LIGHT_LIMIT, PRESENCE_LIGHT_LIMIT));
+
         let base_color = diffuse_color.rgb * input.color;
-        let light_contributions = saturate(ambient_light_contribution + directional_light_contribution + point_light_contribution);
+
+        let lighting_view = debug_lighting_view(
+            global_uniforms.lighting_view,
+            base_color.rgb,
+            ambient_light_contribution,
+            directional_light_contribution,
+            point_light_contribution,
+            input.baked_light,
+            visibility,
+            light_count
+        );
+
+        if (lighting_view.active) {
+            fragment_color = float4(lighting_view.color, diffuse_color.a);
+            return fragment_color;
+        }
+
+        let light_contributions = saturate(ambient_light_contribution + directional_light_contribution + point_light_contribution + accent_contribution);
         var color = base_color.rgb * light_contributions;
 
         if (global_uniforms.enhanced_lighting == 0) {

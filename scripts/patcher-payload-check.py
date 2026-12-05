@@ -14,7 +14,8 @@ It compares the *sources of truth in this repo* against the published manifest:
 
     ro-next/archive/**                      -> archive/**
     ro-next/client/game_archives.ron         -> client/game_archives.ron
-    ro-next/client/interface_settings.ron    -> defaults/interface_settings.ron
+    ro-next/lua_files.7z                     -> defaults/lua_files.7z
+    defaults/**                              -> defaults/**
     <windows exe>                            -> RO-Next.exe
 
 Usage:
@@ -23,7 +24,12 @@ Usage:
 
     # against a manifest file (offline / CI)
     scripts/patcher-payload-check.py --manifest /tmp/ro_next-manifest.json \
-        --exe target/x86_64-pc-windows-msvc/release/ro-next.exe --expect-version 0.2.30
+        --exe target/x86_64-pc-windows-msvc/release/ro-next.exe \
+        --linux target/release/ro-next --expect-version 0.2.30
+
+The manifest version must equal the `ro-next/Cargo.toml` package version, so a
+build that was never published (or a payload published from a stale tree) fails
+the check instead of silently serving old code.
 
 Exit codes: 0 = payload is complete, 1 = missing/stale files or wrong version,
 2 = the manifest could not be read.
@@ -33,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import subprocess
 import json
 import ssl
 import sys
@@ -43,10 +50,9 @@ DEFAULT_API = "https://rathena.uspectr.com/patcher-server/api"
 
 #: Payload files that are *deployment-specific*: the released
 #: `client/game_archives.ron` points at `../game/*.grf` (the patcher install
-#: layout, GRFs live next to the client directory) and the seed settings file is
-#: the release default, not the developer's local one. Only their presence is
-#: required; their hashes are expected to differ from the repo copies.
-PRESENCE_ONLY = ("client/game_archives.ron", "defaults/interface_settings.ron")
+#: layout, GRFs live next to the client directory). Only its presence is
+#: required; its hash is expected to differ from the repo copy.
+PRESENCE_ONLY = ("client/game_archives.ron",)
 
 #: payload path of the Windows client (the release is built for Windows)
 EXE_PAYLOAD_PATH = "RO-Next.exe"
@@ -80,6 +86,22 @@ def load_manifest(arguments: argparse.Namespace) -> dict:
         raise SystemExit(2)
 
 
+def read_cargo_version(repo_root: Path) -> str | None:
+    """Package version of the client crate, the value releases must carry."""
+    cargo_toml = repo_root / "ro-next" / "Cargo.toml"
+    try:
+        lines = cargo_toml.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("version = "):
+            return stripped.split('"', 2)[1]
+
+    return None
+
+
 def expected_files(repo_root: Path) -> dict[str, Path]:
     files: dict[str, Path] = {}
 
@@ -91,6 +113,25 @@ def expected_files(repo_root: Path) -> dict[str, Path]:
         if path.is_file():
             files["archive/" + path.relative_to(archive).as_posix()] = path
 
+    # Release seed defaults: the patcher copies these into a fresh client
+    # (including `client/window_cache.ron`), so the payload must ship them with
+    # the exact bytes committed in this tree.
+    defaults = repo_root / "defaults"
+    if not defaults.is_dir():
+        print(f"error: defaults directory not found: {defaults}", file=sys.stderr)
+        raise SystemExit(2)
+    for path in sorted(defaults.rglob("*")):
+        if path.is_file():
+            files["defaults/" + path.relative_to(defaults).as_posix()] = path
+
+    # First-run Lua seed (generated from the game archives; the patcher only
+    # copies it into a fresh client when `lua_files.7z` is missing).
+    lua_seed = repo_root / "ro-next" / "lua_files.7z"
+    if not lua_seed.is_file():
+        print(f"error: Lua seed archive not found: {lua_seed}", file=sys.stderr)
+        raise SystemExit(2)
+    files["defaults/lua_files.7z"] = lua_seed
+
     return files
 
 
@@ -101,6 +142,10 @@ def main() -> int:
     parser.add_argument("--manifest", help="read a manifest JSON file instead of the live API")
     parser.add_argument("--repo-root", default=str(Path(__file__).resolve().parents[1]))
     parser.add_argument("--exe", help="Windows client binary to compare against RO-Next.exe")
+    parser.add_argument("--linux", help="Linux client binary to compare against the payload `ro-next`")
+    parser.add_argument("--no-cargo-version", action="store_true", help="skip the ro-next/Cargo.toml version check")
+    parser.add_argument("--hd-dir", help="HD world-texture overlay to compare against payload `hd/`")
+    parser.add_argument("--require-hd", action="store_true", help="fail unless payload game_archives.ron mounts hd/")
     parser.add_argument("--expect-version", help="fail unless the manifest version equals this")
     parser.add_argument("--quiet-extra", action="store_true", help="do not list payload-only files")
     arguments = parser.parse_args()
@@ -113,6 +158,16 @@ def main() -> int:
     version = manifest.get("version")
     if arguments.expect_version and str(version) != str(arguments.expect_version):
         problems.append(f"version: manifest says {version!r}, expected {arguments.expect_version!r}")
+
+    if not arguments.no_cargo_version:
+        cargo_version = read_cargo_version(Path(arguments.repo_root))
+        if cargo_version is None:
+            problems.append("version: could not read the package version from ro-next/Cargo.toml")
+        elif str(version) != cargo_version:
+            problems.append(
+                f"version: manifest says {version!r}, ro-next/Cargo.toml says {cargo_version!r} "
+                "(the published patch does not match this build)"
+            )
 
     repo_root = Path(arguments.repo_root)
     local = expected_files(repo_root)
@@ -147,7 +202,59 @@ def main() -> int:
                 f"(local {digest[:12]}, payload {str(entry.get('hash'))[:19]})"
             )
 
-    extra = sorted(set(published) - set(local) - set(PRESENCE_ONLY) - ({EXE_PAYLOAD_PATH} if arguments.exe else set()))
+    if arguments.hd_dir:
+        hd_dir = Path(arguments.hd_dir)
+        if not hd_dir.is_dir():
+            print(f"error: HD overlay not found: {hd_dir}", file=sys.stderr)
+            return 2
+
+        hd_files = [path for path in hd_dir.rglob("*") if path.is_file()]
+        for path in hd_files:
+            payload_path = "hd/" + path.relative_to(hd_dir).as_posix()
+            entry = published.get(payload_path)
+            if entry is None:
+                problems.append(f"missing from payload: {payload_path}")
+                continue
+            if entry.get("hash") != f"sha256:{sha256(path)}":
+                problems.append(f"stale in payload: {payload_path}")
+
+        print(f"HD overlay: {len(hd_files)} files compared")
+
+    if arguments.require_hd:
+        entry = published.get("client/game_archives.ron")
+        if entry is None:
+            problems.append("missing from payload: client/game_archives.ron")
+        else:
+            url = entry.get("url", "")
+            if url.startswith("/"):
+                url = arguments.api_base.split("/patcher-server", 1)[0] + url
+            try:
+                data = subprocess.run(["curl", "-sk", url], capture_output=True, text=True, check=True).stdout
+            except Exception as error:  # noqa: BLE001
+                problems.append(f"could not download client/game_archives.ron: {error}")
+            else:
+                if '"hd/"' not in data:
+                    problems.append("client/game_archives.ron does not mount hd/")
+
+    if arguments.linux:
+        linux = Path(arguments.linux)
+        if not linux.is_file():
+            print(f"error: Linux executable not found: {linux}", file=sys.stderr)
+            return 2
+        entry = published.get("ro-next")
+        if entry is None:
+            problems.append("missing from payload: ro-next (Linux client)")
+        elif entry.get("hash") != f"sha256:{sha256(linux)}":
+            problems.append(f"stale in payload: ro-next (Linux client, local {sha256(linux)[:12]})")
+
+    hd_payload = {path for path in published if path.startswith("hd/")}
+    extra = sorted(
+        set(published)
+        - set(local)
+        - set(PRESENCE_ONLY)
+        - hd_payload
+        - ({EXE_PAYLOAD_PATH, "ro-next"} if arguments.exe or arguments.linux else set())
+    )
     if extra and not arguments.quiet_extra:
         print(f"payload-only files (not shipped from this repo, informational): {len(extra)}")
         for path in extra:

@@ -19,7 +19,7 @@ use crate::state::theme::{InterfaceTheme, InterfaceThemeType};
 use crate::state::{ClientState, ClientStatePathExt, client_state, client_theme};
 
 /// Number of columns of the character slot grid.
-const GRID_COLUMNS: usize = 3;
+const GRID_COLUMNS: usize = 4;
 /// Width / height ratio of a character slot card.
 ///
 /// A card is slightly taller than it is wide, like the original client's
@@ -880,7 +880,7 @@ struct CharacterSelectionGridLayoutInfo {
     slots: Vec<BaseLayoutInfo>,
 }
 
-/// The responsive 3x3 grid of character slot cards.
+/// The responsive 4x3 grid of character slot cards.
 struct CharacterSelectionGrid<C, M, V, W> {
     character_slots: C,
     switch_request: M,
@@ -1143,10 +1143,10 @@ mod tests {
     }
 
     #[test]
-    fn three_by_three_grid_for_nine_slots() {
-        let layout = character_selection_layout(9, viewport(1280.0, 720.0), 1.0, menu_chrome());
+    fn four_by_three_grid_for_twelve_slots() {
+        let layout = character_selection_layout(12, viewport(1280.0, 720.0), 1.0, menu_chrome());
 
-        assert_eq!(layout.columns, 3);
+        assert_eq!(layout.columns, 4);
         assert_eq!(layout.rows, 3);
         assert!(layout.slot_width >= MIN_SLOT_WIDTH);
         assert!(layout.slot_width <= MAX_SLOT_WIDTH);
@@ -1187,7 +1187,7 @@ mod tests {
     }
 
     #[test]
-    fn slot_count_controls_the_grid_but_never_exceeds_nine_cards() {
+    fn slot_count_controls_the_grid_but_never_exceeds_twelve_cards() {
         let no_slots = character_selection_layout(0, viewport(1280.0, 720.0), 1.0, menu_chrome());
         assert_eq!((no_slots.columns, no_slots.rows), (1, 1));
 
@@ -1198,17 +1198,17 @@ mod tests {
         assert_eq!((two.columns, two.rows), (2, 1));
 
         let four = character_selection_layout(4, viewport(1280.0, 720.0), 1.0, menu_chrome());
-        assert_eq!((four.columns, four.rows), (3, 2));
+        assert_eq!((four.columns, four.rows), (4, 1));
 
         let twelve = character_selection_layout(12, viewport(1280.0, 720.0), 1.0, menu_chrome());
-        assert_eq!((twelve.columns, twelve.rows), (3, 3));
+        assert_eq!((twelve.columns, twelve.rows), (4, 3));
     }
 
     #[test]
-    fn server_slot_limits_are_clamped_to_nine() {
+    fn server_slot_limits_are_clamped_to_twelve() {
         assert_eq!(visible_character_slots(0), 0);
         assert_eq!(visible_character_slots(9), 9);
-        assert_eq!(visible_character_slots(12), 9);
+        assert_eq!(visible_character_slots(12), 12);
     }
 
     #[test]

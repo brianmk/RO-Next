@@ -455,6 +455,47 @@ impl Client {
         self.status_aura_frame = self.status_aura_frame.wrapping_add(1);
         let frame = self.status_aura_frame;
 
+        // Official `CPc::ApplyLayerEffects` enables the white pulse outline
+        // while EFST_ASSUMPTIO / EFST_ASSUMPTIO2 is active. It is a render
+        // flag, not a spawned aura; reconcile it before the glow pass so an
+        // ended status clears the outline immediately.
+        let pulse_entity_ids: HashSet<u32> = {
+            let statuses = self.client_state.follow(client_state().status_effects());
+            statuses
+                .effects()
+                .iter()
+                .filter(|status| matches!(status.status_index(), 110 | 473))
+                .map(|status| status.entity_id())
+                .collect()
+        };
+
+        // EFST_SOULLINK (149): the linked character gets the same style of
+        // character-only fill as the night moon, but stronger and blue.
+        let soul_link_entity_ids: HashSet<u32> = {
+            let statuses = self.client_state.follow(client_state().status_effects());
+            statuses
+                .effects()
+                .iter()
+                .filter(|status| status.status_index() == 149)
+                .map(|status| status.entity_id())
+                .collect()
+        };
+        {
+            let entities = self.client_state.follow_mut(client_state().entities());
+            for entity in entities.iter_mut() {
+                // The server can expose Assumptio through EFST 110/473 or
+                // the classic actor option bit 0x800 (`OPT3_ASSUMPTIO`); the
+                // official client checks the option as well.
+                let active = (pulse_entity_ids.contains(&entity.get_entity_id().0) || entity.effect_state() & 0x800 != 0)
+                    && !entity.is_dead()
+                    && !entity.is_fading();
+                entity.set_status_pulse_outline(active);
+
+                let soul_linked = soul_link_entity_ids.contains(&entity.get_entity_id().0) && !entity.is_dead() && !entity.is_fading();
+                entity.set_extra_light(soul_linked.then_some(Color::rgba(0.78, 0.88, 1.0, 0.90)));
+            }
+        }
+
         let statuses = self.client_state.follow(client_state().status_effects());
         let entities = self.client_state.follow(client_state().entities());
 
@@ -562,7 +603,11 @@ impl Client {
                         continue;
                     };
                     let offset = match anchor {
-                        crate::world::StatusVisualAnchor::Body => cgmath::Vector3::new(0.0, 0.0, 0.0),
+                        // Body auras (Maximize Power, Adrenaline, Two Hand
+                        // Quicken) are drawn from the actor's feet origin;
+                        // lift them to the middle of the body so they read as
+                        // a character aura instead of a plane on the ground.
+                        crate::world::StatusVisualAnchor::Body => cgmath::Vector3::new(0.0, 12.0, 0.0),
                         crate::world::StatusVisualAnchor::Overhead => cgmath::Vector3::new(0.0, 20.0, 0.0),
                         crate::world::StatusVisualAnchor::Ground => cgmath::Vector3::new(0.0, 1.0, 0.0),
                     };

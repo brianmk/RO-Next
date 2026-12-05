@@ -82,7 +82,7 @@ pub fn on_process(state: &mut EffectPrimitiveState, angles: &Angles, master: &Ma
 
     state.speed += state.accel;
     state.width_speed += state.width_accel;
-    state.speed = state.speed;
+    // Porting artifact: the decompiled body repeats `speed = speed` here.
     state.height_speed += state.height_accel;
     state.long_speed += state.long_accel;
     state.lati_speed += state.lati_accel;
@@ -221,17 +221,9 @@ pub fn on_process(state: &mut EffectPrimitiveState, angles: &Angles, master: &Ma
             state.red = 255;
         }
 
-        if state.green > 255 {
-            state.green = 255;
-        } else if state.green < 0 {
-            state.green = 0;
-        }
+        state.green = state.green.clamp(0, 255);
 
-        if state.blue > 255 {
-            state.blue = 255;
-        } else if state.blue < 0 {
-            state.blue = 0;
-        }
+        state.blue = state.blue.clamp(0, 255);
     }
 
     state.process_alpha(master);

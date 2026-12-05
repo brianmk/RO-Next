@@ -156,13 +156,7 @@ impl Client {
                 };
                 let item = self.async_loader.request_shop_item_metadata_load(entry.item);
 
-                VendingShopItem::new(
-                    item.item_id.0,
-                    item.metadata.name.clone(),
-                    item.price.0,
-                    stock,
-                    entry.cart_index,
-                )
+                VendingShopItem::new(item.item_id.0, item.price.0, stock, entry.cart_index, item.metadata)
             })
             .collect();
 
@@ -365,14 +359,19 @@ impl Client {
             unreachable!("handle_open_store called with a different event variant");
         };
 
-        // `ZC_OPENSTORE` after MC_VENDING: show the shop editor.
-        // The server keeps the character in the vending state until
-        // it receives CZ_REQ_OPENSTORE/2, so the editor is modal
-        // (no X close) and always offers Open/Cancel.
+        // `ZC_OPENSTORE` after MC_VENDING: show the official two-window shop
+        // editor (cart items + shop rows). The server keeps the character in
+        // the vending state until it receives CZ_REQ_OPENSTORE/2, so the
+        // editor is modal (no X close) and always offers OK/Cancel.
         self.client_state.follow_mut(client_state().vending()).open(slots);
+
+        self.interface.open_window(crate::interface::windows::VendingCartWindow::new(
+            client_state().vending(),
+            client_state().cart().items(),
+        ));
         self.interface.open_window(crate::interface::windows::VendingWindow::new(
             client_state().vending(),
-            client_state().inventory().items(),
+            client_state().cart().items(),
         ));
     }
 }

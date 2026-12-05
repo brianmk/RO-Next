@@ -10,7 +10,7 @@ use super::super::math::matrix_mult;
 use super::super::primitive::PrimitiveId;
 use super::super::runtime::{EffectRuntime, PortedEffect};
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct IncAgility {
     /// `false` = Inc Agility (`agi_up.bmp`), `true` = Inc Agi-Dex
     /// (`dex_agi_up.bmp`).
@@ -20,12 +20,6 @@ pub struct IncAgility {
 impl IncAgility {
     pub fn new(dex: bool) -> Self {
         Self { dex }
-    }
-}
-
-impl Default for IncAgility {
-    fn default() -> Self {
-        Self { dex: false }
     }
 }
 
@@ -56,8 +50,10 @@ impl PortedEffect for IncAgility {
                 state.longitude = 0.0;
                 state.speed = 1.5;
                 state.accel = -(state.speed / state.duration as f32) * 1.2;
-                state.width_size = 40.0;
-                state.height_size = 20.0;
+                // 50% larger than the official 40x20 glyph; it was hard to
+                // read at 4K next to the character.
+                state.width_size = 60.0;
+                state.height_size = 30.0;
                 state.alpha = 0.0;
                 state.max_alpha = 200.0;
                 state.alpha_speed = state.max_alpha / 15.0;
@@ -124,8 +120,8 @@ mod tests {
         let glyph = &runtime.primitives[0].state;
         assert_eq!(glyph.count, PrimitiveId::Texture2d);
         assert_eq!(glyph.duration, 100);
-        assert_eq!(glyph.width_size, 40.0);
-        assert_eq!(glyph.height_size, 20.0);
+        assert_eq!(glyph.width_size, 60.0);
+        assert_eq!(glyph.height_size, 30.0);
         // The body sets `speed = 1.5` and `accel = -(speed / duration) * 1.2`;
         // the same step's `Move2DPrimitive` then applies the acceleration
         // once (`EffectPrimitiveMotion.cpp:7784`).

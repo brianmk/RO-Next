@@ -36,6 +36,7 @@ impl PortedEffect for GrimTooth {
             let delta_x = runtime.target_offset[0] - runtime.position[0];
             let delta_z = runtime.target_offset[2] - runtime.position[2];
 
+            #[allow(clippy::approx_constant)] // official `Face` uses the 3.141592f literal
             let mut face_angle = if delta_x != 0.0 || delta_z != 0.0 {
                 ((delta_x as f64).atan2((-delta_z) as f64) as f32 / 3.141592f32) * 180.0
             } else {

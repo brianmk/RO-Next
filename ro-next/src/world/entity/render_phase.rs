@@ -163,6 +163,7 @@ pub fn outline_alpha(alpha: u8) -> f32 {
 /// literal `3.141592f` (not `PI`) and a double-precision `sin` narrowed to
 /// `f32`. The pulse ramp reads indices `90..270` only, so the positive half is
 /// the only part needed here.
+#[allow(clippy::approx_constant)]
 fn sin_table(index: usize) -> f32 {
     let angle = index as f32 / 180.0f32 * 3.141592f32;
 

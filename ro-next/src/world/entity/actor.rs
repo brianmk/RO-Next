@@ -2,6 +2,7 @@
 //! UI trait impls.
 
 use super::*;
+use crate::graphics::Texture;
 
 #[derive(Clone, StateElement)]
 /// Either a player character or an NPC.
@@ -55,6 +56,20 @@ impl Entity {
         self.get_common_mut().set_status_tint(tint);
     }
 
+    /// Snapshots the body into a fading afterimage copy (`CBlurPC`, see
+    /// [`crate::world::entity::BodyGhost`]).
+    pub fn add_body_ghost(&mut self, color: Color, alpha: f32, client_tick: ClientTick) {
+        self.get_common_mut().add_body_ghost(color, alpha, client_tick);
+    }
+
+    pub fn set_status_pulse_outline(&mut self, active: bool) {
+        self.get_common_mut().set_status_pulse_outline(active);
+    }
+
+    pub fn effect_state(&self) -> u32 {
+        self.get_common().effect_state
+    }
+
     pub fn set_weapon_blink(&mut self, blink: bool) {
         self.get_common_mut().set_weapon_blink(blink);
     }
@@ -97,6 +112,11 @@ impl Entity {
     /// kept for a future per-frame flag register.
     pub fn set_render_effect_phase(&mut self, phase: Option<i16>) {
         self.get_common_mut().set_render_effect_phase(phase);
+    }
+
+    /// Records the per-frame `render.flags` word of a ported effect body.
+    pub fn set_render_flags(&mut self, flags: u32) {
+        self.get_common_mut().set_render_flags(flags);
     }
 
     /// Records the `render.tintPhase` write of a ported effect body. Feeds
@@ -157,6 +177,12 @@ impl Entity {
 
     pub fn set_weapon_animation(&mut self, animation_data: Arc<AnimationData>) {
         self.get_common_mut().set_weapon_animation(animation_data);
+    }
+
+    /// Sets the exact weapon look (item view or item id) used to pick the
+    /// weapon sprite; `0` falls back to the server weapon type.
+    pub fn set_weapon_view(&mut self, value: u32) {
+        self.get_common_mut().set_weapon_view(value);
     }
 
     pub fn set_shield_animation(&mut self, animation_data: Arc<AnimationData>) {
@@ -225,6 +251,14 @@ impl Entity {
 
     pub fn get_entity_id(&self) -> EntityId {
         self.get_common().entity_id
+    }
+
+    pub fn extra_light(&self) -> Option<Color> {
+        self.get_common().extra_light
+    }
+
+    pub fn set_extra_light(&mut self, color: Option<Color>) {
+        self.get_common_mut().set_extra_light(color);
     }
 
     /// Character id from the entity-appear packet (`GID`), `0` for non-player
@@ -324,6 +358,9 @@ impl Entity {
 
         *fade_state = match previous_fade_state {
             FadeState::Opaque => FadeState::Opaque,
+            // A replacement actor is a fresh spawn; never inherit a stable
+            // hidden state.
+            FadeState::Invisible => FadeState::Opaque,
             FadeState::Fading { .. } => {
                 let alpha = previous_fade_state.calculate_alpha(client_tick);
                 FadeState::from_alpha(alpha, FadeDirection::In, client_tick, FADE_IN_DURATION_MS)
@@ -443,6 +480,14 @@ impl Entity {
     /// guild.
     pub fn get_guild_name(&self) -> Option<&str> {
         self.get_common().get_guild_name()
+    }
+
+    pub fn set_guild_id(&mut self, guild_id: u32) {
+        self.get_common_mut().set_guild_id(guild_id);
+    }
+
+    pub fn set_guild_emblem(&mut self, guild_emblem: Option<Arc<Texture>>) {
+        self.get_common_mut().set_guild_emblem(guild_emblem);
     }
 
     /// Cached `<guild name>` label for the name plate.
@@ -700,6 +745,21 @@ impl Entity {
 
     pub fn stopped_moving(&self) -> bool {
         self.get_common().stopped_moving
+    }
+
+    /// Whether a walk path is currently being followed.
+    pub fn is_moving(&self) -> bool {
+        self.get_common().active_movement.is_some()
+    }
+
+    /// Whether the body is currently in an attack swing.
+    pub fn is_attacking(&self) -> bool {
+        self.get_common().animation_state.is_attack()
+    }
+
+    /// Whether the body is currently in a skill cast animation.
+    pub fn is_casting(&self) -> bool {
+        self.get_common().animation_state.is_skill()
     }
 
     pub fn stop_movement(&mut self) {

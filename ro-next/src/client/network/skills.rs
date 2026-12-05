@@ -226,20 +226,6 @@ impl Client {
             self.player_camera.shake(0.65, 0.9);
         }
 
-        // Asura Strike shakes the screen for the local caster (the
-        // original client draws no full-screen lettering: the kanji
-        // are world layers of the skill effect data).
-        if skill_id == SkillId(271) {
-            let is_own_cast = self
-                .client_state
-                .try_follow(this_entity())
-                .is_some_and(|entity| entity.get_entity_id() == source_entity_id);
-
-            if is_own_cast {
-                self.player_camera.shake(0.8, 1.1);
-            }
-        }
-
         // Local player cast bars are driven by this server-confirmed
         // cast-start packet (cast_time > 0), never by local requests.
         self.start_own_cast_bar(source_entity_id, skill_id, cast_time, client_tick);
@@ -313,123 +299,148 @@ impl Client {
         // instant/complete skill. Play the full cast animation once and the
         // completion effect, so self-buffs and the blacksmith crafting loop
         // become visible.
-        if success {
-            if self.client_state.try_follow(this_entity()).map(|entity| entity.get_entity_id()) == Some(source_entity_id) {
-                self.cast_bars.clear();
-                // Pace the next action with this skill's server-side
-                // after-cast act delay instead of a global constant.
-                if let Some(delays) = skill_delays(skill_id, level as u16) {
-                    crate::logging::log_debug!(
-                        "skill delay table: skill={} level={} cast={}ms fixed={}ms aftercast_act={}ms aftercast_walk={}ms cooldown={}ms",
-                        skill_id.0,
-                        level,
-                        delays.cast_ms,
-                        delays.fixed_cast_ms,
-                        delays.aftercast_act_ms,
-                        delays.aftercast_walk_ms,
-                        delays.cooldown_ms
-                    );
-                }
-                self.apply_aftercast_act_delay(skill_id, level as u16, client_tick);
+        //
+        // The effect is intentionally not gated on `success`: rAthena fills
+        // `result` from `sc_start()` and sends 0 when the status was already
+        // active (a buff refresh) or could not be applied. Observers still saw
+        // the cast in the official client, and gating here made other players'
+        // self-buffs (Adrenaline Rush, Blessing, ...) invisible whenever the
+        // server answered 0. Only the local player's cast bookkeeping needs
+        // the successful cast.
+        if success && self.client_state.try_follow(this_entity()).map(|entity| entity.get_entity_id()) == Some(source_entity_id) {
+            self.cast_bars.clear();
+            // Pace the next action with this skill's server-side
+            // after-cast act delay instead of a global constant.
+            if let Some(delays) = skill_delays(skill_id, level as u16) {
+                crate::logging::log_debug!(
+                    "skill delay table: skill={} level={} cast={}ms fixed={}ms aftercast_act={}ms aftercast_walk={}ms cooldown={}ms",
+                    skill_id.0,
+                    level,
+                    delays.cast_ms,
+                    delays.fixed_cast_ms,
+                    delays.aftercast_act_ms,
+                    delays.aftercast_walk_ms,
+                    delays.cooldown_ms
+                );
             }
+            self.apply_aftercast_act_delay(skill_id, level as u16, client_tick);
+        }
 
-            let source_position = self
-                .client_state
+        let source_position = self
+            .client_state
+            .follow(client_state().entities())
+            .iter()
+            .find(|entity| entity.get_entity_id() == source_entity_id)
+            .map(|entity| entity.get_position());
+
+        // World position of the skill target, when the packet names
+        // one and it is not the caster. Target/`Auto` anchored
+        // success effects (for example the Heal sparkles) play
+        // there; without it they fall back to the caster.
+        let destination_position = if destination_entity_id == source_entity_id {
+            None
+        } else {
+            self.client_state
                 .follow(client_state().entities())
                 .iter()
-                .find(|entity| entity.get_entity_id() == source_entity_id)
-                .map(|entity| entity.get_position());
+                .find(|entity| entity.get_entity_id() == destination_entity_id)
+                .map(|entity| entity.get_tile_position())
+                .and_then(|tile_position| self.map.as_ref().and_then(|map| map.get_world_position(tile_position)))
+        };
 
-            // World position of the skill target, when the packet names
-            // one and it is not the caster. Target/`Auto` anchored
-            // success effects (for example the Heal sparkles) play
-            // there; without it they fall back to the caster.
-            let destination_position = if destination_entity_id == source_entity_id {
-                None
-            } else {
-                self.client_state
-                    .follow(client_state().entities())
-                    .iter()
-                    .find(|entity| entity.get_entity_id() == destination_entity_id)
-                    .map(|entity| entity.get_tile_position())
-                    .and_then(|tile_position| self.map.as_ref().and_then(|map| map.get_world_position(tile_position)))
-            };
+        let library = self.library.clone();
 
-            let library = self.library.clone();
-
-            if let Some(entity) = self
-                .client_state
-                .follow_mut(client_state().entities())
-                .iter_mut()
-                .find(|entity| entity.get_entity_id() == source_entity_id)
-            {
-                // `ReceiveSkillUse` looks the monster motion up first and
-                // skips the `GetSkillActionInfo2` switch when the official
-                // table has a row (`GameModePackets.cpp:18371-18405`).
-                let monster_action = monster_skill_action_for_entity(&library, entity, skill_id);
-                match monster_action {
-                    Some(monster_action) => {
-                        entity.set_monster_action(monster_action.action_index as usize, monster_action.looping, client_tick);
-                    }
-                    None => match use_caster_action(skill_id) {
-                        // Stance/buff skills keep the idle pose (see the
-                        // `SkillCast` arm above).
-                        CasterAction::Idle => entity.set_idle(client_tick),
-                        // Official `ST_STAND` (see the `SkillCast` arm).
-                        CasterAction::Stand => entity.set_stand(client_tick),
-                        // This packet has no cast time: play the whole ACT
-                        // skill animation once at its natural frame speed.
-                        CasterAction::Skill => entity.set_skill_cast(0, false, client_tick),
-                        // Weapon swing, with the block chosen from the
-                        // equipped weapon layer (see the `SkillCast` arm).
-                        CasterAction::Attack => entity.set_attack(INSTANT_SKILL_ANIMATION_MS, false, client_tick),
-                        CasterAction::Pickup => entity.set_pickup(client_tick),
-                        CasterAction::ReadyFight => entity.set_ready_fight(client_tick),
-                        CasterAction::Action(action_index) => entity.set_custom_skill_action(action_index as usize, 0, false, client_tick),
-                        CasterAction::Keep => {}
-                    },
+        if let Some(entity) = self
+            .client_state
+            .follow_mut(client_state().entities())
+            .iter_mut()
+            .find(|entity| entity.get_entity_id() == source_entity_id)
+        {
+            // `ReceiveSkillUse` looks the monster motion up first and
+            // skips the `GetSkillActionInfo2` switch when the official
+            // table has a row (`GameModePackets.cpp:18371-18405`).
+            let monster_action = monster_skill_action_for_entity(&library, entity, skill_id);
+            match monster_action {
+                Some(monster_action) => {
+                    entity.set_monster_action(monster_action.action_index as usize, monster_action.looping, client_tick);
                 }
-
-                // Official frame range of the skill's damage animation.
-                if monster_action.is_none()
-                    && let Some(sequence) = crate::world::frame_sequence_for_skill(skill_id)
-                {
-                    entity.set_skill_frame_sequence_with_rate(
-                        sequence.first,
-                        sequence.last,
-                        sequence.loop_to,
-                        sequence.duration_ms,
-                        sequence.step_ms(),
-                        client_tick,
-                    );
-                }
+                None => match use_caster_action(skill_id) {
+                    // Stance/buff skills keep the idle pose (see the
+                    // `SkillCast` arm above).
+                    CasterAction::Idle => entity.set_idle(client_tick),
+                    // Official `ST_STAND` (see the `SkillCast` arm).
+                    CasterAction::Stand => entity.set_stand(client_tick),
+                    // This packet has no cast time: play the whole ACT
+                    // skill animation once at its natural frame speed.
+                    CasterAction::Skill => entity.set_skill_cast(0, false, client_tick),
+                    // Weapon swing, with the block chosen from the
+                    // equipped weapon layer (see the `SkillCast` arm).
+                    CasterAction::Attack => entity.set_attack(INSTANT_SKILL_ANIMATION_MS, false, client_tick),
+                    CasterAction::Pickup => entity.set_pickup(client_tick),
+                    CasterAction::ReadyFight => entity.set_ready_fight(client_tick),
+                    CasterAction::Action(action_index) => entity.set_custom_skill_action(action_index as usize, 0, false, client_tick),
+                    CasterAction::Keep => {}
+                },
             }
 
-            self.show_skill_name_text(source_entity_id, skill_id, client_tick);
-
-            // Every layer of the `Success` phase of the unified descriptor
-            // table: hand-written layers (Blessing angel, ...) and the
-            // official layers of the same phase spawn side by side. The
-            // target entity is passed so `Target`/`Auto` anchored layers
-            // (heal columns, target buffs) follow the affected entity.
-            self.spawn_skill_effect_phase(
-                skill_id,
-                SkillPhase::Success,
-                source_entity_id,
-                (destination_entity_id != EntityId(0)).then_some(destination_entity_id),
-                destination_position,
-                client_tick,
-                0.0,
-            );
-
-            // Instant/self-buff casts (0x09CB) have no sound packet on
-            // the 2019 server either: play the mapped official sound once
-            // the server confirms that the skill completed. Instant
-            // skills claimed their cast here (the step above only
-            // recorded the acknowledgment), cast-time skills play their
-            // single sound now.
-            self.play_completion_sound(source_entity_id, skill_id, SkillPhase::Success, source_position, client_tick);
+            // Official frame range of the skill's damage animation.
+            if monster_action.is_none()
+                && let Some(sequence) = crate::world::frame_sequence_for_skill(skill_id)
+            {
+                entity.set_skill_frame_sequence_with_rate(
+                    sequence.first,
+                    sequence.last,
+                    sequence.loop_to,
+                    sequence.duration_ms,
+                    sequence.step_ms(),
+                    client_tick,
+                );
+            }
         }
+
+        self.show_skill_name_text(source_entity_id, skill_id, client_tick);
+
+        // Every layer of the `Success` phase of the unified descriptor
+        // table: hand-written layers (Blessing angel, ...) and the
+        // official layers of the same phase spawn side by side. The
+        // target entity is passed so `Target`/`Auto` anchored layers
+        // (heal columns, target buffs) follow the affected entity.
+        self.spawn_skill_effect_phase(
+            skill_id,
+            SkillPhase::Success,
+            source_entity_id,
+            (destination_entity_id != EntityId(0)).then_some(destination_entity_id),
+            destination_position,
+            client_tick,
+            0.0,
+        );
+
+        // Champion Fury (MO_EXPLOSIONSPIRITS, 270): the official
+        // dispatch shakes the screen on the Fury burst. The ported
+        // Gumgang body used to carry this `MM_QUAKE`, but Fury now uses
+        // its data-driven cylinders, so issue the shake here.
+        if skill_id == SkillId(270) {
+            self.player_camera.shake(0.75, 1.0);
+        }
+
+        // Instant/self-buff casts (0x09CB) have no sound packet on
+        // the 2019 server either: play the mapped official sound once
+        // the server confirms that the skill completed. Instant
+        // skills claimed their cast here (the step above only
+        // recorded the acknowledgment), cast-time skills play their
+        // single sound now.
+        // Buffs/support effects are owned by the affected entity (the ported
+        // visual follows it), so play the completion wave on the same entity
+        // lane. That lets the lane's duplicate window collapse the ported body
+        // repeating the same wave (Aspersio, Blessing).
+        let sound_entity_id = if destination_entity_id != EntityId(0) {
+            destination_entity_id
+        } else {
+            source_entity_id
+        };
+        let sound_position = destination_position.or(source_position);
+
+        self.play_completion_sound(sound_entity_id, skill_id, SkillPhase::Success, sound_position, client_tick);
 
         // `ZC_USE_SKILL` (0x09CB) is sent for every no-damage skill
         // and its `level` field is the skill
@@ -633,10 +644,63 @@ impl Client {
             // skill tree.
             crate::logging::log_warn!("skills: server sent an empty skill list (learned skills may be missing)");
         }
+        // Diagnostic: does every learned skill have an entry in the tree the
+        // window will draw? A mismatch is what makes levels/entries invisible.
+        {
+            let layout = self.client_state.follow(client_state().skill_tree().layout());
+            let entries: usize = layout.tabs.iter().map(|tab| tab.skills.len()).sum();
+            let matched = skill_information
+                .iter()
+                .filter(|information| {
+                    layout
+                        .tabs
+                        .iter()
+                        .any(|tab| tab.skills.values().any(|skill| skill.skill_id == information.skill_id))
+                })
+                .count();
+            let unmatched: Vec<u16> = skill_information
+                .iter()
+                .filter(|information| {
+                    !layout
+                        .tabs
+                        .iter()
+                        .any(|tab| tab.skills.values().any(|skill| skill.skill_id == information.skill_id))
+                })
+                .map(|information| information.skill_id.0)
+                .collect();
+
+            crate::logging::log_info!(
+                "skills: learned={} tree_tabs={} tree_entries={} matched={} unmatched={:?}",
+                skill_information.len(),
+                layout.tabs.len(),
+                entries,
+                matched,
+                unmatched
+            );
+        }
+
         *self.client_state.follow_mut(client_state().skill_tree().skills()) =
             skill_information.into_iter().map(LearnedSkill::new).collect();
 
         self.merge_learned_skills_into_skill_tree(client_tick);
+    }
+
+    /// `NetworkEvent::SkillLevelChanged` — legacy `ZC_SKILL_UPDATE` (0x01AC).
+    pub(crate) fn handle_skill_level_changed(&mut self, event: NetworkEvent, client_tick: ClientTick) {
+        let NetworkEvent::SkillLevelChanged { skill_id, skill_level } = event else {
+            unreachable!("handle_skill_level_changed called with a different event variant");
+        };
+
+        let skills = self.client_state.follow_mut(client_state().skill_tree().skills());
+        if let Some(skill) = skills.iter_mut().find(|skill| skill.skill_id == skill_id) {
+            skill.skill_level = skill_level;
+        } else {
+            crate::logging::log_debug!("skills: legacy level update for unknown skill {}", skill_id.0);
+            return;
+        }
+
+        self.merge_learned_skills_into_skill_tree(client_tick);
+        self.interface.invalidate_layouts();
     }
 
     /// `NetworkEvent::UpdateSkillInfo`.
@@ -738,6 +802,38 @@ impl Client {
 
             let seed = u64::from(client_tick.0) ^ (u64::from(entity_id.0) << 32) ^ (effect_id as u32 as u64);
             self.spawn_ported_effect(effect_id, world_position, Some(entity_id), None, seed);
+
+            // Use the same data-driven cylinder renderer as Safety Wall for
+            // the Warp Portal column. The old screen-quad warp renderer was
+            // depth-tested away; the SkillAura cylinder is the known-good path.
+            if matches!(unit_id, UnitId::WarpWaiting) {
+                let params = crate::world::PrimitiveParams {
+                    texture: "effect\\ring_blue.tga",
+                    seed: client_tick.0 ^ (entity_id.0 << 8),
+                    count: 1,
+                    duration_ms: 9_999_000,
+                    delay_ms: 0,
+                    size: 7.0,
+                    size_end: 7.0,
+                    spread: 0.0,
+                    height: 24.0,
+                    bottom_radius: 7.0,
+                    top_radius: 7.0,
+                    alpha: 0.65,
+                    color: Color::rgb_u8(90, 110, 255),
+                    additive: true,
+                    rotation_speed: 0.5,
+                    grow: crate::world::AuraGrow::Constant,
+                };
+
+                if let Some(aura) = crate::world::spawn_ground_aura(
+                    &self.texture_loader,
+                    crate::world::EffectCenter::Position(world_position),
+                    &params,
+                ) {
+                    self.effect_holder.add_unit(Box::new(aura), entity_id);
+                }
+            }
 
             return;
         }

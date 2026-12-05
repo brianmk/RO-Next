@@ -36,6 +36,55 @@ mod client;
 
 pub use self::client_config::checks::*;
 
+/// Prints what the library knows about the skill tree of the given jobs.
+///
+/// Diagnostic for "skill X does not show up" reports: it reads the same archive
+/// data as the client, so a missing name, icon or tree entry is visible here.
+pub fn dump_job_skills(jobs: &[u16]) {
+    use ragnarok_packets::JobId;
+
+    let loader = self::loaders::GameFileLoader::default();
+    loader.load_archives_from_settings();
+    loader.load_patched_lua_files();
+
+    let library = self::world::Library::new(&loader).expect("failed to build the library");
+
+    for job_id in jobs {
+        let job = JobId(*job_id);
+        println!("=== job {job_id}");
+
+        match self::world::SkillTreeLayout::resolve(&library, job) {
+            Some(tree) => {
+                for (tab_index, tab) in tree.tabs.iter().enumerate() {
+                    println!("  tab {tab_index}: {}", tab.name);
+
+                    let mut slots: Vec<_> = tab.skills.iter().collect();
+                    slots.sort_by_key(|(slot, _)| **slot);
+
+                    for (slot, skill_id) in slots {
+                        let info = library.get::<self::world::SkillListInformation>(*skill_id);
+                        let with_job = library.get::<self::world::SkillListRequirements>(
+                            self::world::SkillListKey::with_job(job, *skill_id),
+                        );
+                        let jobless = library.get::<self::world::SkillListRequirements>(
+                            self::world::SkillListKey::jobless(*skill_id),
+                        );
+                        println!(
+                            "    slot {slot:3} skill {:5} name={:26} icon={:22} req_job={:2} req_jobless={:2}",
+                            skill_id.0,
+                            info.name,
+                            library.skill_icon_path(*skill_id),
+                            with_job.required_skills.len(),
+                            jobless.required_skills.len(),
+                        );
+                    }
+                }
+            }
+            None => println!("  <no skill tree for this job>"),
+        }
+    }
+}
+
 mod client_config;
 mod graphics;
 mod input;
@@ -53,6 +102,7 @@ mod pincode;
 mod renderer;
 mod settings;
 mod system;
+pub mod tools;
 mod world;
 
 pub(crate) use std::collections::HashSet;
@@ -139,6 +189,10 @@ pub(crate) use winit::window::{Fullscreen, Icon, Window, WindowId};
 /// manager uses the id to decide which light renders with a shadow, so it has
 /// to be unique.
 pub use self::client::Client;
+
+/// Launch-time day/night override (`--no-day-night-cycle`), the binary sets it
+/// before the client starts and the frame loop reads it.
+pub use self::world::environment::{cycle_disabled_by_cli, set_cycle_disabled_by_cli};
 pub(crate) use self::client::*;
 pub use self::client::{SHUTDOWN_SIGNAL, init_tls_rand, log_presentation_fallback_startup_line};
 pub(crate) use crate::graphics::*;
@@ -257,7 +311,7 @@ mod tests {
     fn alias_data_is_valid() {
         let summary = super::check_aliases(None).expect("the committed alias data has to be valid");
         assert_eq!(
-            summary.job_skill_tree_fallbacks, 56,
+            summary.job_skill_tree_fallbacks, 69,
             "one fallback per server job with an empty client tree"
         );
         assert_eq!(

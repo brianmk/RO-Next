@@ -425,3 +425,92 @@ impl Client {
         }
     }
 }
+
+impl Client {
+    /// `NetworkEvent::PersonalInfo` — rates summary from 0x097B.
+    pub(crate) fn handle_personal_info(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::PersonalInfo {
+            total_experience,
+            total_death_penalty,
+            total_drop_rate,
+            details,
+        } = event
+        else {
+            unreachable!("handle_personal_info called with a different event variant");
+        };
+
+        self.client_state.follow_mut(client_state().personal_info()).apply(
+            total_experience,
+            total_death_penalty,
+            total_drop_rate,
+            details,
+        );
+        self.interface.invalidate_layouts();
+    }
+
+    /// A party member picked up an item (`ZC_ITEM_PICKUP_PARTY`, 0x02B8).
+    pub(crate) fn handle_item_pickup_party(&mut self, event: NetworkEvent, client_tick: ClientTick) {
+        let NetworkEvent::ItemPickupParty { account_id, item_id } = event else {
+            unreachable!("handle_item_pickup_party called with a different event variant");
+        };
+
+        let item_name = self
+            .client_state
+            .follow(client_state().inventory().items())
+            .iter()
+            .find(|item| item.item_id.0 == item_id)
+            .map(|item| item.metadata.name.clone())
+            .unwrap_or_else(|| format!("item #{item_id}"));
+
+        self.push_notification(
+            NotificationKind::Pickup,
+            format!("Party member {account_id:?} picked up {item_name}"),
+            client_tick,
+        );
+    }
+
+    /// The server requested a background music change (`ZC_PLAY_NPC_BGM`, 0x07FE).
+    pub(crate) fn handle_play_npc_bgm(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::PlayNpcBgm { name } = event else {
+            unreachable!("handle_play_npc_bgm called with a different event variant");
+        };
+
+        let name = name.trim_end_matches('\0');
+        crate::logging::log_debug!("npc bgm: playing `{name}`");
+        self.audio_engine.play_background_music_track(Some(name));
+    }
+
+    /// The server closed the NPC dialog because the player was idle
+    /// (`ZC_CLEAR_DIALOG`, 0x08D6).
+    pub(crate) fn handle_clear_dialog(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::ClearDialog { npc_id } = event else {
+            unreachable!("handle_clear_dialog called with a different event variant");
+        };
+
+        crate::logging::log_debug!("dialog: server cleared dialog for NPC {npc_id}");
+        self.client_state.follow_mut(client_state().dialog_window()).end();
+        self.interface.close_window_with_class(WindowClass::Dialog);
+    }
+
+    /// Localized system message with a server-chosen color (`ZC_MSG_COLOR`, 0x09CD).
+    pub(crate) fn handle_msg_color(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::MsgColor { message_id, color } = event else {
+            unreachable!("handle_msg_color called with a different event variant");
+        };
+
+        let text = self
+            .message_table
+            .as_ref()
+            .and_then(|table| table.get(message_id))
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("Message #{message_id}"));
+
+        let color = MessageColor::Rgb {
+            red: ((color >> 16) & 0xFF) as u8,
+            green: ((color >> 8) & 0xFF) as u8,
+            blue: (color & 0xFF) as u8,
+        };
+
+        self.push_chat_message(ChatMessage::new(text, color));
+    }
+}

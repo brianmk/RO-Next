@@ -58,6 +58,23 @@
           ]
         }
       ]
+    },
+    {
+      "status": "EFST_SOULLINK",
+      "status_id": 149,
+      "apply_range": [
+        3308,
+        3311
+      ],
+      "deletes_before_launch": false,
+      "effects": [
+        {
+          "effect": "EF_ASURABODY",
+          "effect_id": 424,
+          "apply_line": 3309,
+          "reapply_lines": []
+        }
+      ]
     }
   ],
   "skills": [

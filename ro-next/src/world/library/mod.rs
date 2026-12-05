@@ -15,6 +15,7 @@ mod monster_database;
 mod monster_skill_actions;
 mod monster_sprite;
 mod navigation;
+mod npc_sprite;
 mod skill_actions;
 mod skill_delays;
 mod skill_effects;
@@ -58,6 +59,7 @@ pub use self::monster_database::{MonsterDatabase, MonsterEntry};
 pub(crate) use self::monster_skill_actions::{MonsterSkillAction, action_for_name as monster_skill_action_for_name};
 use self::monster_sprite::MonsterSprites;
 pub use self::navigation::{NavigationData, NavigationDestination};
+use self::npc_sprite::NpcSprites;
 pub(crate) use self::skill_actions::{
     cast_frame_sequence_for_skill, caster_action_for_skill, default_caster_action, frame_sequence_for_skill, use_caster_action_for_skill,
 };
@@ -94,6 +96,7 @@ pub struct Library {
     skill_requirements_table: <SkillListRequirements as Table>::Storage,
     skill_tree_table: <SkillTreeLayout as Table>::Storage,
     monster_sprites: MonsterSprites,
+    npc_sprites: NpcSprites,
     navigation: Arc<NavigationData>,
     monster_database: Arc<MonsterDatabase>,
     skill_icons: SkillIcons,
@@ -119,6 +122,7 @@ impl Library {
         let skill_requirements_table = SkillListRequirements::load(game_file_loader)?;
         let skill_tree_table = SkillTreeLayout::load(game_file_loader)?;
         let monster_sprites = MonsterSprites::load(game_file_loader, &job_identity_table);
+        let npc_sprites = NpcSprites::load(game_file_loader, &job_identity_table);
         // The navigation destinations come from the official client's Lua
         // navigation tables; the monster database reuses the same rows (plus
         // the job identity table) so the data is parsed only once.
@@ -152,6 +156,7 @@ impl Library {
         // and animated opacity, shield item id -> view id and sprite suffixes).
         crate::world::robe::load(game_file_loader);
         crate::world::shield::load(game_file_loader);
+        crate::world::item_effects::load(game_file_loader);
         // The data-driven skill behaviour and procedural effect data (clouds,
         // channeling, warp target, cast circle, warp portal, level aura).
         crate::world::skills::load(game_file_loader);
@@ -165,6 +170,7 @@ impl Library {
             skill_requirements_table,
             skill_tree_table,
             monster_sprites,
+            npc_sprites,
             navigation,
             monster_database,
             skill_icons,
@@ -298,6 +304,19 @@ impl Library {
     #[inline(always)]
     pub fn monster_sprite_path(&self, job_id: JobId) -> &str {
         self.monster_sprites.path(job_id)
+    }
+
+    /// Sprite path (relative to `data\sprite\`, without extension) for an
+    /// NPC job id.
+    ///
+    /// The guild flag uses the official `guild_skill_flag` sprite because its
+    /// original client actor is a GR2 model that the sprite renderer cannot
+    /// draw; the path was verified against the game archives when the library
+    /// was loaded and is never the black `missing.spr` placeholder (see
+    /// `world/library/npc_sprite.rs`).
+    #[inline(always)]
+    pub fn npc_sprite_path(&self, job_id: JobId) -> &str {
+        self.npc_sprites.path(job_id)
     }
 
     /// Client-side navigation destination database loaded from the archives.

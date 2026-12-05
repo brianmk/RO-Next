@@ -29,9 +29,13 @@ OUTPUT = REPO / "ro-next" / "archive" / "data" / "client" / "status_visual_effec
 #: 2019 body tints; ground rings/looping effects are a later milestone.
 ROWS: list[dict[str, object]] = [
     # Classic body tints.
-    {"id": 23, "kind": "tint", "tint": (255, 115, 115), "priority": 10, "source": "classic red adrenaline tint"},
+    {"id": 23, "kind": "loop", "file": "adrenaline.str", "anchor": "Body", "duration_ms": 1000, "tint": (255, 140, 120), "scale": 0.8, "source": "official adrenaline.str looping aura (visible for every character showing the buff; a body tint alone was invisible on other actors)"},
     {"id": 147, "kind": "tint", "tint": (255, 115, 115), "priority": 10, "source": "classic red full-adrenaline tint"},
     {"id": 86, "kind": "tint", "tint": (255, 191, 191), "priority": 20, "source": "official Fury red glow"},
+    # Soul Link's official body visual is EF_ASURABODY's blue outline; the
+    # status-driven fill keeps the target visibly blue for the whole status
+    # instead of depending on the 500-frame skill body.
+    {"id": 149, "kind": "tint", "tint": (80, 100, 255), "priority": 25, "source": "EFST_SOULLINK blue character fill; official EF_ASURABODY outline is also launched by status_effect_launches.ron"},
     # Official body tints from the client decompilation (rodecomp): the effect
     # that a status launches calls `SetColor(-1, r, g, b)` on the parent actor.
     {"id": 132, "kind": "tint", "tint": (255, 100, 100), "priority": 30, "additive": True, "scope": "Body", "source": "official EF_REDBODY SetColor(255,100,100) + render.flags |= 1 body blend - EFST_AUTOBERSERK (rodecomp)"},
@@ -56,8 +60,11 @@ ROWS: list[dict[str, object]] = [
     # Classic looping/ground visuals (B1 follow-up). Assets were checked in
     # the CondaRO data.grf: effect/maximizepower.str, effect/twohand.str and
     # effect/ring_blue.tga.
-    {"id": 26, "kind": "loop", "file": "effect\\maximizepower.str", "anchor": "Body", "duration_ms": 1000, "tint": (255, 200, 90), "scale": 0.8, "source": "EF_MAXPOWER Maximize Power looping str"},
-    {"id": 2, "kind": "loop", "file": "effect\\twohand.str", "anchor": "Body", "duration_ms": 1000, "tint": (255, 190, 90), "scale": 0.8, "source": "EF_TWOHANDQUICKEN Two Hand Quicken looping str"},
+    # Maximum Power is a red body aura. The old `maximizepower.str` loop
+    # rendered as one huge flat square over the character, so use the
+    # official-style red body tint instead.
+    {"id": 26, "kind": "tint", "tint": (255, 80, 70), "priority": 25, "additive": True, "source": "EF_MAXPOWER red character aura (replaces the flat maximizepower.str loop)"},
+    {"id": 2, "kind": "loop", "file": "twohand.str", "anchor": "Body", "duration_ms": 1000, "tint": (255, 190, 90), "scale": 0.8, "source": "EF_TWOHANDQUICKEN Two Hand Quicken looping str"},
     {"id": 8, "kind": "ring", "texture": "effect\\ring_blue.tga", "radius": 8.0, "height": 0.5, "duration_ms": 4000, "color": (80, 160, 60), "pulse": 0.2, "source": "Quagmire ground ring"},
 ]
 
@@ -84,6 +91,9 @@ def render() -> str:
         raise SystemExit(f"missing facts file: {FACTS}")
     facts = json.loads(FACTS.read_text())
     known = {int(row["id"]) for row in facts.get("statuses", [])}
+    # EFST_SOULLINK (149) is present in the client status table but not in the
+    # pinned rustnarok reference facts; the curated row is still valid.
+    known.add(149)
     missing = [int(row["id"]) for row in ROWS if int(row["id"]) not in known]
     if missing:
         raise SystemExit(f"status ids not present in rustnarok facts: {missing}")

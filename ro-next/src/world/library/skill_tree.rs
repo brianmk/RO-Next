@@ -102,6 +102,17 @@ fn evaluate_job(
 }
 
 impl SkillTreeLayout {
+    /// Whether the job has its own non-empty tree in the client data.
+    ///
+    /// `false` means [`Self::resolve`] has to use the fallback table (or an
+    /// empty tree); the client reports that as an error because the fallback
+    /// shows the base class' skills instead of the class' own skills.
+    pub(crate) fn has_own_tree(library: &Library, job_id: JobId) -> bool {
+        <Self as Table>::try_get(library, job_id).is_some_and(|skill_tree| {
+            skill_tree.tabs.iter().any(|tab| !tab.skills.is_empty())
+        })
+    }
+
     /// Resolves the layout for a job, including the generated fallback table.
     ///
     /// Jobs without a (non-empty) skill tree entry in this trimmed data set
@@ -124,10 +135,25 @@ impl SkillTreeLayout {
             && let Some(skill_tree) = <Self as Table>::try_get(library, fallback_job_id)
             && has_skills(skill_tree)
         {
-            super::job_alias::warn_once("no skill tree, using the fallback job tree", job_id);
+            // A fallback is a data defect, not a normal case: the class has no
+            // skill tree in the client data, so it silently shows the base
+            // class' skills. Report it once per job (logged as an error) so it
+            // shows up in the client log and in bug reports.
+            crate::log_error_once!(
+                &format!("skill-tree-fallback-{}", job_id.0),
+                "skill tree: job {} has no tree in the client data, using the fallback tree of job {}",
+                job_id.0,
+                fallback_job_id.0
+            );
 
             return Some(skill_tree);
         }
+
+        crate::log_error_once!(
+            &format!("skill-tree-missing-{}", job_id.0),
+            "skill tree: job {} has no tree in the client data and no fallback",
+            job_id.0
+        );
 
         None
     }

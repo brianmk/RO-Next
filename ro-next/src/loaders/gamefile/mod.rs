@@ -41,6 +41,35 @@ const LOOSE_MUSIC_FOLDERS: &[&str] = &["BGM", "bgm", "data/mp3", "data/BGM", "da
 /// users.
 const GAME_FILE_DERIVE_KEY: &str = "ro-next 2025-03-09 14:17:23 game file key v1";
 
+/// Mounts a folder of replacement textures on top of everything else.
+///
+/// Prototype mode for the generated ground textures: when this variable is set
+/// the folder is mounted as the highest priority archive, so every texture it
+/// contains wins over the same path in the GRFs and the HD overlay, and the
+/// ones it does not contain fall through unchanged. That makes the whole set
+/// switchable without touching the packs on disk.
+///
+/// `1`/`on`/`true` selects the default `../game/ai/`, any other value is taken
+/// as the folder path, and `0`/`off`/`false`/unset leaves it off.
+pub const PROTOTYPE_TEXTURES_VARIABLE: &str = "RO_NEXT_PROTOTYPE_TEXTURES";
+
+/// Default folder of the prototype texture pack, relative to the client.
+pub const PROTOTYPE_TEXTURES_DEFAULT: &str = "../game/ai/";
+
+/// Folder named by [`PROTOTYPE_TEXTURES_VARIABLE`], if the mode is on.
+pub fn prototype_texture_pack(value: Option<&str>) -> Option<String> {
+    let value = value?.trim();
+    if value.is_empty() {
+        return None;
+    }
+
+    match value.to_ascii_lowercase().as_str() {
+        "0" | "off" | "false" | "no" => None,
+        "1" | "on" | "true" | "yes" => Some(PROTOTYPE_TEXTURES_DEFAULT.to_owned()),
+        _ => Some(value.to_owned()),
+    }
+}
+
 struct LoaderArchive {
     archive: Box<dyn Archive>,
     is_game_archive: bool,
@@ -147,6 +176,21 @@ impl GameFileLoader {
         });
 
         self.load_loose_music_folders(&game_archive_list.archives);
+
+        // Mounted last on purpose: `add_archive` inserts at the front, so the
+        // last archive loaded has the highest priority.
+        if let Some(pack) = prototype_texture_pack(std::env::var(PROTOTYPE_TEXTURES_VARIABLE).ok().as_deref()) {
+            let path = Path::new(&pack);
+
+            if path.is_dir() {
+                crate::logging::log_info!("prototype textures: mounting {pack}");
+                self.add_archive(Self::load_archive_from_path(&pack), false);
+            } else {
+                crate::logging::log_warn!(
+                    "prototype textures: {pack} from {PROTOTYPE_TEXTURES_VARIABLE} is not a directory, using the regular textures"
+                );
+            }
+        }
 
         #[cfg(feature = "debug")]
         timer.stop();
@@ -342,20 +386,23 @@ impl GameFileLoader {
         let archive = Box::new(SevenZipArchive::from_path(path));
 
         let Some(hash_file) = archive.get_file_by_path(HASH_FILE_PATH) else {
-            #[cfg(feature = "debug")]
-            print_debug!("Can't find game hash file. Using empty cache");
+            crate::logging::log_warn!(
+                "cache: `{CACHE_FILE_NAME}` has no `{HASH_FILE_PATH}`; ignoring it and decoding textures from the source assets"
+            );
             return;
         };
 
-        let Ok(_hash) = Hash::from_hex(hash_file) else {
-            #[cfg(feature = "debug")]
-            print_debug!("Can't read game hash file. Using empty cache");
+        let Ok(cache_hash) = Hash::from_hex(hash_file) else {
+            crate::logging::log_warn!(
+                "cache: `{CACHE_FILE_NAME}` has an unreadable `{HASH_FILE_PATH}`; ignoring it and decoding textures from the source assets"
+            );
             return;
         };
 
-        #[cfg(feature = "debug")]
-        if _hash != game_file_hash {
-            print_debug!("[{}] Cache is out of sync. Please re-sync or delete the cache", "error".red());
+        if cache_hash != game_file_hash {
+            crate::logging::log_warn!(
+                "cache: `{CACHE_FILE_NAME}` is out of sync with the game archives (cache {cache_hash}, archives {game_file_hash}); delete it to rebuild"
+            );
         }
 
         self.add_archive(archive, false);
@@ -385,4 +432,29 @@ pub fn fix_broken_texture_file_endings(path: &str) -> String {
     }
 
     path
+}
+
+#[cfg(test)]
+mod prototype_tests {
+    use super::{PROTOTYPE_TEXTURES_DEFAULT, prototype_texture_pack};
+
+    #[test]
+    fn unset_and_falsy_values_disable_the_mode() {
+        for value in [None, Some(""), Some("0"), Some("off"), Some("false"), Some(" no ")] {
+            assert_eq!(prototype_texture_pack(value), None, "{value:?} must not enable prototype mode");
+        }
+    }
+
+    #[test]
+    fn truthy_values_select_the_default_folder() {
+        for value in ["1", "on", "true", "yes", " 1 "] {
+            assert_eq!(prototype_texture_pack(Some(value)).as_deref(), Some(PROTOTYPE_TEXTURES_DEFAULT));
+        }
+    }
+
+    #[test]
+    fn any_other_value_is_the_folder() {
+        assert_eq!(prototype_texture_pack(Some("../game/ai-test/")).as_deref(), Some("../game/ai-test/"));
+        assert_eq!(prototype_texture_pack(Some("/opt/pack")).as_deref(), Some("/opt/pack"));
+    }
 }

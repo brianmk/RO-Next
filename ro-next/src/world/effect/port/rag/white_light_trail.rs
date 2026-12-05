@@ -53,9 +53,19 @@ impl PortedEffect for WhiteLightTrail {
             return true;
         }
 
+        spawn_trail(runtime, self.texture, self.kind);
+
+        true
+    }
+}
+
+/// Spawns one `WhiteLightTrail` primitive for `kind` at the current frame
+/// (already gated by the caller). Shared with `EF_PEONG`, which runs the body
+/// 30 times on frame 0 (`RagEffect.cpp:24296-24298`).
+pub(crate) fn spawn_trail(runtime: &mut EffectRuntime, texture: &'static str, kind: i8) {
+    {
         let angles = Angles::shared();
         let lifetime = runtime.lifetime;
-        let kind = self.kind;
 
         // Draw every `ClampedRandom` before borrowing the launched primitive:
         // the original's draw order is maxHeight, distance, process,
@@ -65,10 +75,10 @@ impl PortedEffect for WhiteLightTrail {
         let mut slots = [SlotSetup::default(); 4];
 
         if kind == 0 {
-            slots[0] = draw_slot(runtime, &angles, 0);
+            slots[0] = draw_slot(runtime, angles, 0);
         } else if kind == 1 {
             for slot in &mut slots {
-                *slot = draw_slot(runtime, &angles, 1);
+                *slot = draw_slot(runtime, angles, 1);
             }
         }
 
@@ -81,7 +91,7 @@ impl PortedEffect for WhiteLightTrail {
         state.duration = lifetime;
         // `state.totalTexture` keeps the constructor's 1; the body allocates the
         // texture array and loads `name` into slot 0.
-        state.texture = Some(self.texture);
+        state.texture = Some(texture);
         // `state.size = 0.0f;`
         state.size = 0.0;
 
@@ -100,14 +110,11 @@ impl PortedEffect for WhiteLightTrail {
             state.slots[0].height[0..4].copy_from_slice(&slots[0].height);
             state.slots[0].flag1[0] = 1;
 
-            return true;
+            return;
         }
 
         if kind == 1 {
-            for index in 0..4usize {
-                let setup = slots[index];
-                let slot = &mut state.slots[index];
-
+            for (slot, setup) in state.slots.iter_mut().zip(slots.iter()) {
                 slot.life = 1;
                 slot.max_height = setup.max_height;
                 slot.distance = setup.distance;
@@ -118,8 +125,6 @@ impl PortedEffect for WhiteLightTrail {
                 slot.flag1[0] = 2;
             }
         }
-
-        true
     }
 }
 

@@ -42,16 +42,15 @@ pub fn on_process(state: &mut EffectPrimitiveState, _angles: &Angles, master: &M
     state.size += state.size_speed;
 
     // `g_modeMgr.GetGameMode()->scene->terrain->Height(render.position.x, ...)`.
-    if state.grav_speed > 0.0 {
-        if let Some(terrain_height) = master.terrain_height {
-            if state.position[1] > terrain_height {
-                state.grav_speed /= -1.5;
+    if state.grav_speed > 0.0
+        && let Some(terrain_height) = master.terrain_height
+        && state.position[1] > terrain_height
+    {
+        state.grav_speed /= -1.5;
 
-                if state.play_wave_type == 1 {
-                    let coin = rng.clamped_random(3) + 1;
-                    state.pending_sounds.push(format!("effect\\EF_Coin{coin}.wav"));
-                }
-            }
+        if state.play_wave_type == 1 {
+            let coin = rng.clamped_random(3) + 1;
+            state.pending_sounds.push(format!("effect\\EF_Coin{coin}.wav"));
         }
     }
 

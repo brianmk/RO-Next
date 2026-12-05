@@ -480,12 +480,12 @@ mod tests {
     #[test]
     fn compiled_status_visuals_are_valid() {
         let count = super::validate_compiled().expect("compiled status visuals");
-        assert_eq!(count, 17, "official body tints/fades/blink/additive plus looping/ground rows");
+        assert_eq!(count, 18, "official body tints/fades/blink/additive plus looping/ground rows");
     }
 
     #[test]
     fn known_classic_tints_are_present() {
-        for id in [2, 8, 23, 26, 86, 103, 105, 107, 113, 132, 147, 360, 379, 394, 448, 453, 464] {
+        for id in [2, 8, 23, 26, 86, 103, 105, 107, 113, 132, 147, 149, 360, 379, 394, 448, 453, 464] {
             assert!(status_visual(id).is_some(), "status {id}");
         }
         assert!(status_visual(9999).is_none());
@@ -496,7 +496,6 @@ mod tests {
         use super::StatusVisualKind;
 
         for (id, expected) in [
-            (23, Color::rgb_u8(255, 115, 115)),
             (147, Color::rgb_u8(255, 115, 115)),
             (86, Color::rgb_u8(255, 191, 191)),
             (132, Color::rgb_u8(255, 100, 100)),
@@ -666,18 +665,17 @@ mod tests {
 
     #[test]
     fn looping_and_ground_rows_are_valid() {
-        use super::{StatusVisualAnchor, StatusVisualKind};
+        use super::{StatusVisualKind, StatusVisualScope};
 
-        let looping = status_visual(26).expect("Maximize Power looping effect");
+        let maximize = status_visual(26).expect("Maximize Power body tint");
         assert!(matches!(
-            looping.kind,
-            StatusVisualKind::LoopingEffect {
-                file,
-                anchor: StatusVisualAnchor::Body,
-                duration_ms: 1000,
-                loop_effect: true,
+            maximize.kind,
+            StatusVisualKind::BodyTint {
+                tint,
+                additive: true,
+                scope: StatusVisualScope::Body,
                 ..
-            } if file == "effect\\maximizepower.str"
+            } if tint == Color::rgb_u8(255, 80, 70)
         ));
 
         let ring = status_visual(8).expect("Quagmire ground ring");

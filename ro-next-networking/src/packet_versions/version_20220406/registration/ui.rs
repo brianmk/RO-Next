@@ -6,6 +6,25 @@ pub(crate) fn register_ui<Callback>(packet_handler: &mut PacketHandler<NetworkEv
 where
     Callback: PacketCallback,
 {
+    packet_handler.register(|packet: NotifyEffect3Packet| NetworkEvent::SpecialEffect {
+        entity_id: EntityId(packet.account_id),
+        effect_id: packet.effect_id,
+    })?;
+
+    packet_handler.register(|packet: ItemPickupPartyPacket| NetworkEvent::ItemPickupParty {
+        account_id: AccountId(packet.account_id),
+        item_id: packet.item_id,
+    })?;
+
+    packet_handler.register(|packet: PlayNpcBgmPacket| NetworkEvent::PlayNpcBgm { name: packet.bgm })?;
+
+    packet_handler.register(|packet: ClearDialogPacket| NetworkEvent::ClearDialog { npc_id: packet.npc_id })?;
+
+    packet_handler.register(|packet: MsgColorPacket| NetworkEvent::MsgColor {
+        message_id: packet.message_id,
+        color: packet.color,
+    })?;
+
     packet_handler.register(|packet: AchievementListPacket| NetworkEvent::AchievementList {
         achievements: packet.acheivement_data,
         total_score: packet.total_score,
@@ -125,6 +144,13 @@ where
     packet_handler.register(|packet: AchievementRewardAckPacket| NetworkEvent::AchievementRewardResult {
         achievement_id: packet.achievement_id,
         success: packet.result != 0,
+    })?;
+
+    packet_handler.register(|packet: PersonalInfoPacket| NetworkEvent::PersonalInfo {
+        total_experience: packet.total_experience,
+        total_death_penalty: packet.total_death_penalty,
+        total_drop_rate: packet.total_drop_rate,
+        details: packet.details,
     })?;
 
     Ok(())

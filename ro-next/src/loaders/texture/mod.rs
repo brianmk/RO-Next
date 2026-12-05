@@ -460,6 +460,11 @@ impl TextureLoader {
             }
         };
 
+        if std::env::var_os("RO_NEXT_TEXTURE_LOG").is_some() {
+            let size = texture.get_size();
+            crate::logging::log_info!("texture {}: {}x{}", path, size.width, size.height);
+        }
+
         let _result = self
             .cache
             .lock()
@@ -691,6 +696,36 @@ impl TextureLoader {
         lock.get(&(path.into(), image_type)).cloned()
     }
 
+    /// Whether `path` (relative to `data\texture\`) exists in the archives.
+    ///
+    /// `get_or_load` falls back to a placeholder image for missing files, so
+    /// optional maps (like the terrain normal maps) have to be probed first.
+    /// Loads a normal map: raw (non-sRGB) so the encoded vectors are not
+    /// gamma-decoded, and without mipmaps (normal maps are sampled at LOD 0
+    /// here; the ground is close enough that it matters more than aliasing).
+    pub fn load_normal(&self, path: &str) -> Option<Arc<Texture>> {
+        if !self.file_exists(path) {
+            return None;
+        }
+
+        let (image, _) = self.load_texture_data(path).ok()?;
+        let texture = self.create_raw_with_data(
+            path,
+            image.width(),
+            image.height(),
+            1,
+            wgpu::TextureFormat::Rgba8Unorm,
+            false,
+            image.as_raw(),
+        );
+
+        Some(texture)
+    }
+
+    pub fn file_exists(&self, path: &str) -> bool {
+        self.game_file_loader.file_exists(&format!("data\\texture\\{path}"))
+    }
+
     pub fn get_or_load(&self, path: &str, image_type: ImageType) -> Result<Arc<Texture>, LoadError> {
         let Some(texture) = self.cache.lock().unwrap().get(&(path.into(), image_type)).cloned() else {
             return self.load(path, image_type);
@@ -801,6 +836,8 @@ pub struct TextureSetBuilder {
     video_loader: Arc<VideoLoader>,
     name: String,
     textures: Vec<Arc<Texture>>,
+    /// Optional normal maps, parallel to `textures` (missing = flat).
+    normal_textures: Vec<Option<Arc<Texture>>>,
     videos: Vec<Video>,
     lookup: HashMap<String, i32>,
 }
@@ -812,6 +849,7 @@ impl TextureSetBuilder {
             video_loader,
             name: name.into(),
             textures: Vec::new(),
+            normal_textures: Vec::new(),
             videos: Vec::new(),
             lookup: HashMap::default(),
         }
@@ -842,8 +880,69 @@ impl TextureSetBuilder {
             self.texture_loader.max_texture_binding_array_count,
             &self.name,
             self.textures,
+            {
+                let flat = self
+                    .normal_textures
+                    .iter()
+                    .any(Option::is_none)
+                    .then(|| {
+                        self.texture_loader.create_raw_with_data(
+                            "flat normal",
+                            1,
+                            1,
+                            1,
+                            wgpu::TextureFormat::Rgba8Unorm,
+                            false,
+                            &[128, 128, 255, 255],
+                        )
+                    });
+
+                self.normal_textures
+                    .into_iter()
+                    .map(|texture| texture.or_else(|| flat.clone()).expect("flat normal fallback"))
+                    .collect::<Vec<_>>()
+            },
         );
         (set, self.videos)
+    }
+
+    /// Registers a 1x1 white texture (for vertex-coloured geometry such as the
+    /// grass blades) together with its flat normal, and returns its index.
+    pub fn register_solid_white(&mut self) -> TextureSetTexture {
+        let texture = self.texture_loader.create_raw_with_data(
+            "solid white",
+            1,
+            1,
+            1,
+            wgpu::TextureFormat::Rgba8UnormSrgb,
+            false,
+            &[255, 255, 255, 255],
+        );
+
+        let index = i32::try_from(self.textures.len()).expect("texture set is full");
+        self.textures.push(texture);
+        self.normal_textures.push(None);
+
+        TextureSetTexture {
+            index,
+            width: 1,
+            height: 1,
+            is_transparent: false,
+        }
+    }
+
+    pub fn texture_loader(&self) -> &TextureLoader {
+        &self.texture_loader
+    }
+
+    /// Registers the normal map that belongs to the previously registered
+    /// albedo. Call it once per [`Self::register`] to keep the indices aligned;
+    /// a missing file simply leaves a flat normal.
+    pub fn register_normal(&mut self, path: &str) -> bool {
+        let texture = self.texture_loader.load_normal(path);
+        let found = texture.is_some();
+        self.normal_textures.push(texture);
+        found
     }
 
     #[must_use]

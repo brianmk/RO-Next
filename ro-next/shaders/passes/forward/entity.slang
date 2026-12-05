@@ -8,6 +8,16 @@ import matrix;
 import transform;
 import sdsm;
 
+func grade_palette_color(color: float3) -> float3 {
+    // The original client multiplies palette texels by a single light colour;
+    // it does not tone-map or desaturate them. A mild saturation/contrast
+    // grade restores that palette pop after linear lighting.
+    let luminance = dot(color, float3(0.299, 0.587, 0.114));
+    let saturated = lerp(float3(luminance, luminance, luminance), color, 1.12);
+    return saturate((saturated - 0.5) * 1.04 + 0.5);
+}
+
+
 struct ForwardEntityVertexOutput {
     float4 position : SV_Position;
     [[vk::location(0)]] var world_position: float4;
@@ -19,6 +29,7 @@ struct ForwardEntityVertexOutput {
     [[vk::location(6)]] var original_curvature: float;
     [[vk::location(7)]] var color: float4;
     [[vk::location(8)]] var flags: uint;
+    [[vk::location(10)]] var extra_light: float4;
 };
 
 [[vk::binding(0, 0)]] var global_uniforms: ConstantBuffer<GlobalUniforms>;
@@ -38,6 +49,7 @@ struct ForwardEntityVertexOutput {
 [[vk::binding(0, 3)]] var texture: Texture2D;
 
 [[vk::constant_id(0)]] const var PASS_MODE: uint;
+[[vk::constant_id(1)]] const var ADDITIVE: uint;
 
 [[shader("vertex")]]
 func vs_main(input: EntityVertexInput) -> ForwardEntityVertexOutput {
@@ -48,7 +60,24 @@ func vs_main(input: EntityVertexInput) -> ForwardEntityVertexOutput {
 
     var output: ForwardEntityVertexOutput;
     output.world_position = world_position;
-    output.position = mul(global_uniforms.view_projection, world_position);
+    var clip_position = mul(global_uniforms.view_projection, world_position);
+
+    // Assumptio pulse outline: expand the projected sprite box by
+    // `screen_expansion` pixels on every edge. The official client expands
+    // the screen-space bounding box, not the world-space sprite.
+    if (instance.screen_expansion > 0.0) {
+        let center_clip = mul(global_uniforms.view_projection, mul(instance.world, float4(0.0, 0.0, 0.0, 1.0)));
+        let center_ndc = center_clip.xy / center_clip.w;
+        let ndc = clip_position.xy / clip_position.w;
+        let expansion = float2(
+            2.0 * instance.screen_expansion / global_uniforms.forward_size.x,
+            2.0 * instance.screen_expansion / global_uniforms.forward_size.y
+        );
+        let expanded = ndc + sign(ndc - center_ndc) * expansion;
+        clip_position = float4(expanded * clip_position.w, clip_position.z, clip_position.w);
+    }
+
+    output.position = clip_position;
     output.texture_coordinates = instance.texture_position + vertex.texture_coordinates * instance.texture_size;
 
     if (instance.mirror != 0) {
@@ -75,6 +104,7 @@ func vs_main(input: EntityVertexInput) -> ForwardEntityVertexOutput {
     output.original_curvature = instance.curvature;
     output.color = instance.color;
     output.flags = instance.flags;
+    output.extra_light = instance.extra_light;
     return output;
 }
 
@@ -126,8 +156,24 @@ func fragment(input: ForwardEntityVertexOutput) -> ForwardEntityFragmentOutput {
     // unlit instance colour, texture alpha only.
     if ((input.flags & 2u) != 0u) {
         var flat_output: ForwardEntityFragmentOutput;
-        flat_output.color = float4(input.color.rgb, alpha_channel);
-        flat_output.depth = saturate(input.position.z);
+        // Premultiply in the opaque/WBOIT pipelines so transparent texels write
+        // no colour (the old `white + dst` was the rectangular Assumptio veil);
+        // the additive pipeline keeps the unpremultiplied colour.
+        //
+        // Convert the spec constant to a value first, exactly like PASS_MODE: a
+        // direct select on ADDITIVE becomes a SPIR-V OpSpecConstantOp that naga
+        // rejects ("UnsupportedInstruction(Type, SpecConstantOp)").
+        let additive = uint(float(ADDITIVE));
+        let additive_value = float(additive);
+        let flat_scale = additive_value + (1.0 - additive_value) * alpha_channel;
+        flat_output.color = float4(input.color.rgb * flat_scale, alpha_channel);
+
+        // Outline copies are scaled 1-3% and must stay *behind* the body so
+        // only their rim shows. A fixed reverse-z bias is safer than the layer
+        // depth offset: equal depth let the additive copies flood the whole
+        // silhouette, and the offset's view-space sign pushed them in front
+        // (solid blue character). Farther = smaller reverse-z depth.
+        flat_output.depth = saturate(input.position.z - 0.001);
         return flat_output;
     }
 
@@ -164,8 +210,9 @@ func fragment(input: ForwardEntityVertexOutput) -> ForwardEntityFragmentOutput {
         let clip_position = mul(global_uniforms.view_projection, adjusted_world_position);
         let frag_depth = saturate(clip_position.z / clip_position.w);
 
-        // Ambient light
-        var ambient_light_contribution = global_uniforms.ambient_color.rgb;
+        // Ambient light plus the night-only character/NPC fill.
+        var ambient_light_contribution = global_uniforms.ambient_color.rgb
+            + global_uniforms.moon_fill.rgb * global_uniforms.moon_fill.a;
 
         // Directional light
         let light_direction = normalize(-directional_light.direction.xyz);
@@ -269,12 +316,32 @@ func fragment(input: ForwardEntityVertexOutput) -> ForwardEntityFragmentOutput {
         }
 
         let base_color = diffuse_color * input.color;
+
+        let lighting_view = debug_lighting_view(
+            global_uniforms.lighting_view,
+            base_color.rgb,
+            ambient_light_contribution,
+            directional_light_contribution,
+            point_light_contribution,
+            float3(1.0, 1.0, 1.0),
+            visibility,
+            light_count
+        );
+
+        if (lighting_view.active) {
+            output.color = float4(lighting_view.color, alpha_channel);
+            output.depth = frag_depth;
+            return output;
+        }
+
         let light_contributions = saturate(ambient_light_contribution + directional_light_contribution + point_light_contribution);
         var color = base_color.rgb * light_contributions;
 
         if (global_uniforms.enhanced_lighting == 0) {
             color = color_balance(color, -0.01, 0.0, 0.0);
         }
+
+        color = grade_palette_color(color);
 
         color = apply_scene_fog(
             color,
@@ -283,6 +350,17 @@ func fragment(input: ForwardEntityVertexOutput) -> ForwardEntityFragmentOutput {
             global_uniforms.fog_color,
             global_uniforms.fog_range
         );
+
+        // Soul Link and similar body tints multiply the shaded character color
+        // instead of adding blue light to the ambient term (which turned the
+        // whole sprite flat blue).
+        if (input.extra_light.a > 0.0) {
+            // Soul Link is a multiply tint over the normally shaded palette.
+            // Use a light blue so the multiply keeps the character's colors
+            // instead of crushing them to a dark silhouette.
+            let tint = lerp(float3(1.0), input.extra_light.rgb, input.extra_light.a);
+            color *= tint;
+        }
 
         output.color = float4(color, alpha_channel);
         output.depth = frag_depth;

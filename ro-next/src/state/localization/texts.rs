@@ -129,12 +129,18 @@ pub struct QolTexts {
     /// Toggle of the official in-world damage/heal/miss numbers
     /// (`GameSettings::show_damage_numbers`).
     pub damage_numbers_button_text: String,
+    /// Toggle of the outdoor day/night cycle (`GameSettings::day_night_cycle`).
+    pub day_night_cycle_button_text: String,
     pub chat_battle_mode_on: String,
     pub chat_battle_mode_off: String,
     pub keybindings_text: String,
     pub keybind_hint_text: String,
     pub keybind_press_key_text: String,
     pub keybind_reset_button_text: String,
+    /// Interface Settings button that restores the shipped window layout.
+    pub reset_window_layout_button_text: String,
+    /// Chat confirmation after the window layout was reset.
+    pub chat_window_layout_reset: String,
     pub chat_keybind_saved: String,
     pub chat_keybinds_reset: String,
     pub hotbar_bar_switch_tooltip: String,
@@ -150,12 +156,15 @@ impl Default for QolTexts {
             cooldown_numbers_button_text: "Cooldown seconds on skill slots".to_owned(),
             easy_monster_picking_button_text: "Easier monster picking".to_owned(),
             damage_numbers_button_text: "Damage numbers".to_owned(),
+            day_night_cycle_button_text: "Day/night cycle".to_owned(),
             chat_battle_mode_on: "Battle mode on: letter and number keys use the hotbar; Enter opens the chat.".to_owned(),
             chat_battle_mode_off: "Battle mode off: letter keys type into the chat.".to_owned(),
             keybindings_text: "Key bindings".to_owned(),
             keybind_hint_text: "Click a binding, then press the new key. Escape cancels.".to_owned(),
             keybind_press_key_text: "Press a key… (Esc cancels)".to_owned(),
             keybind_reset_button_text: "Reset key bindings".to_owned(),
+            reset_window_layout_button_text: "Reset window layout".to_owned(),
+            chat_window_layout_reset: "Window layout reset to the default.".to_owned(),
             chat_keybind_saved: "Bound {action} to {keys}.".to_owned(),
             chat_keybinds_reset: "Key bindings reset to their defaults.".to_owned(),
             hotbar_bar_switch_tooltip: "Switch between hotbar bar 1 and 2".to_owned(),
@@ -214,6 +223,16 @@ pub struct UiTexts {
     pub graphics_resolution_label: String,
     pub graphics_borderless_fullscreen_label: String,
     pub graphics_lighting_mode_label: String,
+    /// Slider label for `GraphicsSettings::baked_shadow_strength`.
+    pub graphics_baked_shadow_label: String,
+    /// Slider label for `GraphicsSettings::character_light_strength`.
+    pub graphics_character_light_label: String,
+    /// Dropdown label for `GraphicsSettings::terrain_detail`.
+    pub graphics_terrain_detail_label: String,
+    /// Dropdown label for `GraphicsSettings::grass_detail`.
+    pub graphics_grass_detail_label: String,
+    /// Toggle label for `GraphicsSettings::weather`.
+    pub graphics_weather_label: String,
     pub graphics_triple_buffering_label: String,
     pub graphics_vsync_label: String,
     pub graphics_max_fps_label: String,
@@ -350,6 +369,11 @@ impl Default for UiTexts {
             graphics_resolution_label: "Resolution".to_owned(),
             graphics_borderless_fullscreen_label: "Borderless fullscreen".to_owned(),
             graphics_lighting_mode_label: "Lighting mode".to_owned(),
+            graphics_baked_shadow_label: "Baked shadows".to_owned(),
+            graphics_character_light_label: "Character light".to_owned(),
+            graphics_terrain_detail_label: "Terrain detail".to_owned(),
+            graphics_grass_detail_label: "Grass detail".to_owned(),
+            graphics_weather_label: "Weather effects".to_owned(),
             graphics_triple_buffering_label: "Triple buffering".to_owned(),
             graphics_vsync_label: "Enable VSYNC".to_owned(),
             graphics_max_fps_label: "Max FPS".to_owned(),

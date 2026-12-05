@@ -8,7 +8,7 @@ use super::color::Color;
 #[cfg(feature = "debug")]
 use super::settings::RenderOptions;
 use super::vertices::ModelVertex;
-use super::{Buffer, ShadowDetail, ShadowMethod, SlugFont, Texture, TextureSet, TileVertex, WaterVertex};
+use super::{Buffer, LightingView, ShadowDetail, ShadowMethod, SlugFont, Texture, TextureSet, TileVertex, WaterVertex};
 use crate::graphics::{CornerDiameter, ScreenClip, ScreenPosition, ScreenSize, ShadowPadding};
 #[cfg(feature = "debug")]
 use crate::world::MarkerIdentifier;
@@ -68,10 +68,22 @@ pub struct Uniforms {
     pub camera_position: Vector4<f32>,
     pub animation_timer_ms: f32,
     pub ambient_light_color: Color,
+    /// Quantise the direct/ambient light into flat cel bands.
+    pub stylized_lighting: bool,
     /// Scene fog colour; `alpha == 0` disables fog.
     pub fog_color: Color,
     /// Scene fog distance window (`near`, `far`).
     pub fog_range: [f32; 2],
+    /// Character/NPC-only night fill (rgb colour, a intensity).
+    pub moon_fill: Color,
+    /// Procedural weather: x kind, y time, z intensity, w seed.
+    pub weather: [f32; 4],
+    /// Show a single lighting term instead of the shaded result.
+    pub lighting_view: LightingView,
+    /// Share of the baked GND lightmap applied to the ambient term (`x`) and
+    /// to the sun (`y`). `[1.0, 1.0]` reproduces the classic look, `[0.0, 0.0]`
+    /// makes both terms fully dynamic.
+    pub baked_light_strength: [f32; 2],
     pub enhanced_lighting: bool,
     pub shadow_method: ShadowMethod,
     pub shadow_detail: ShadowDetail,
@@ -87,8 +99,13 @@ impl Default for Uniforms {
             camera_position: Vector4::zero(),
             animation_timer_ms: 0.0,
             ambient_light_color: Color::default(),
+            stylized_lighting: false,
             fog_color: Color::TRANSPARENT,
             fog_range: [0.0, 0.0],
+            moon_fill: Color::rgba(0.0, 0.0, 0.0, 0.0),
+            weather: [0.0; 4],
+            lighting_view: LightingView::Off,
+            baked_light_strength: [1.0, 1.0],
             enhanced_lighting: false,
             shadow_method: ShadowMethod::Hard,
             shadow_detail: ShadowDetail::Low,
@@ -157,6 +174,8 @@ pub struct PointLightInstruction {
     pub position: Point3<f32>,
     pub color: Color,
     pub range: f32,
+    /// `POINT_LIGHT_FLAG_ACCENT` when this is a character presence light.
+    pub flags: u32,
 }
 
 /// Right now point light can't cast shadows of models that are not part of
@@ -318,6 +337,13 @@ pub struct EntityInstruction {
     pub flat: bool,
     pub texture: Arc<Texture>,
     pub distance: f32,
+    /// Per-entity character fill (Soul Link's blue glow).
+    pub extra_light: Color,
+    /// Expand the projected sprite box by this many screen pixels on every
+    /// edge. Used by the official Assumptio `render.flags & 8` pulse outline,
+    /// whose `400 / camera.desiredDistance * (sin(wavePhase)+3)` spread is a
+    /// screen-space box expansion, not a world scale.
+    pub screen_expansion: f32,
 }
 
 #[derive(Clone, Debug)]

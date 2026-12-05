@@ -768,3 +768,71 @@ mod unknown_packet {
         assert_eq!(unknown_packet_action(&data, 0, &handler()), UnknownPacketAction::Discard);
     }
 }
+
+/// Human-readable report of server-to-client opcodes in the 2019 registry that
+/// have no handler (neither a real handler nor a classified noop).
+///
+/// Run with `cargo test -p ro-next-networking --lib report_unregistered_server_packets -- --nocapture`.
+/// Fixed-size unhandled packets are the dangerous ones: the unknown-packet
+/// recovery deliberately cannot skip them without a reliable length, so they
+/// discard the rest of the TCP read and can swallow the login burst (the
+/// `ZC_UPDATE_GDID` 0x016C bug).
+#[test]
+fn report_unregistered_server_packets() {
+    let map_registered: std::collections::HashSet<u16> = handler(Server::Map)
+        .registered_headers()
+        .into_iter()
+        .map(|header| header.0)
+        .collect();
+    let char_registered: std::collections::HashSet<u16> = handler(Server::Character)
+        .registered_headers()
+        .into_iter()
+        .map(|header| header.0)
+        .collect();
+
+    let mut map_missing = Vec::new();
+    let mut char_missing = Vec::new();
+
+    for entry in ragnarok_packets::opcode_lengths_2019::OPCODE_LENGTHS {
+        if entry.name.starts_with("ZC_") && !map_registered.contains(&entry.header) {
+            map_missing.push((entry.header, entry.name, entry.length));
+        }
+        if entry.name.starts_with("HC_") && !char_registered.contains(&entry.header) {
+            char_missing.push((entry.header, entry.name, entry.length));
+        }
+    }
+
+    map_missing.sort_by_key(|(header, _, _)| *header);
+    char_missing.sort_by_key(|(header, _, _)| *header);
+
+    println!("map: {} ZC_ entries with no handler", map_missing.len());
+    for (header, name, length) in &map_missing {
+        let kind = match length {
+            OpcodeLength::Fixed(size) => format!("fixed {size}"),
+            OpcodeLength::Variable { base_size } => format!("variable base {base_size}"),
+        };
+        println!("  0x{header:04X} {name} ({kind})");
+    }
+
+    println!("character: {} HC_ entries with no handler", char_missing.len());
+    for (header, name, length) in &char_missing {
+        let kind = match length {
+            OpcodeLength::Fixed(size) => format!("fixed {size}"),
+            OpcodeLength::Variable { base_size } => format!("variable base {base_size}"),
+        };
+        println!("  0x{header:04X} {name} ({kind})");
+    }
+}
+
+#[test]
+fn gdid_fixed_packet_is_skipped_exactly() {
+    let handler = handler(Server::Map);
+    let mut data = vec![0u8; 43];
+    data[0..2].copy_from_slice(&0x016Cu16.to_le_bytes());
+    data.extend_from_slice(&0x00B0u16.to_le_bytes());
+    data.resize(64, 0);
+    assert_eq!(
+        crate::unknown_packet_action(&data, 0, &handler),
+        crate::UnknownPacketAction::Skip(43)
+    );
+}

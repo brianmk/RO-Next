@@ -40,10 +40,12 @@ impl<'r, 's> Iterator for ColorSpanIterator<'r, 's> {
         while let Some(color_position) = text[current_position - self.position..].find('^') {
             let absolute_color_position = current_position + color_position;
 
-            // Change the font color if the color value is valid.
-            if absolute_color_position + 7 <= self.text.len() {
-                let potential_color = &self.text[absolute_color_position + 1..absolute_color_position + 7];
-                if potential_color.chars().all(|c| c.is_ascii_hexdigit()) {
+            // Change the font color if the color value is valid. `get` keeps
+            // multibyte text safe: the six byte colour window may cut through
+            // a character of a legacy-encoded server string.
+            if absolute_color_position + 7 <= self.text.len()
+                && let Some(potential_color) = self.text.get(absolute_color_position + 1..absolute_color_position + 7)
+                && potential_color.chars().all(|c| c.is_ascii_hexdigit()) {
                     if absolute_color_position > start_position {
                         let span_text = &self.text[start_position..absolute_color_position];
                         self.position = absolute_color_position;
@@ -59,7 +61,6 @@ impl<'r, 's> Iterator for ColorSpanIterator<'r, 's> {
 
                     return self.next();
                 }
-            }
 
             // Invalid color code - continue searching.
             current_position = absolute_color_position + 1;
@@ -82,6 +83,16 @@ impl<'r, 's> Iterator for ColorSpanIterator<'r, 's> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn multibyte_text_after_a_caret_does_not_panic() {
+        // Server strings decoded from legacy encodings can contain multibyte
+        // characters; the six byte colour window must not slice through one.
+        let attributes = Attrs::new();
+        let text = "x^\u{0397}\u{0397}tail";
+        let spans: Vec<_> = ColorSpanIterator::new(text, Color::BLACK, Color::WHITE, attributes).collect();
+        assert!(!spans.is_empty());
+    }
 
     #[test]
     fn test_basic_color_change() {

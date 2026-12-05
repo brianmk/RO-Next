@@ -7,6 +7,16 @@ import matrix;
 import transform;
 import sdsm;
 
+func grade_palette_color(color: float3) -> float3 {
+    // The original client multiplies palette texels by a single light colour;
+    // it does not tone-map or desaturate them. A mild saturation/contrast
+    // grade restores that palette pop after linear lighting.
+    let luminance = dot(color, float3(0.299, 0.587, 0.114));
+    let saturated = lerp(float3(luminance, luminance, luminance), color, 1.12);
+    return saturate((saturated - 0.5) * 1.04 + 0.5);
+}
+
+
 struct ModelVertexInput {
     uint instance_index : SV_VulkanInstanceID;
     [[vk::location(0)]] var position: float3;
@@ -14,6 +24,7 @@ struct ModelVertexInput {
     [[vk::location(2)]] var texture_coordinates: float2;
     [[vk::location(3)]] var color: float3;
     [[vk::location(5)]] var wind_affinity: float;
+    [[vk::location(6)]] var baked_light: float3;
 }
 
 struct ModelVertexOutput {
@@ -23,6 +34,7 @@ struct ModelVertexOutput {
     [[vk::location(2)]] var normal: float3;
     [[vk::location(3)]] var texture_coordinates: float2;
     [[vk::location(4)]] var color: float3;
+    [[vk::location(5)]] var baked_light: float3;
 }
 
 [[vk::binding(0, 0)]] var global_uniforms: ConstantBuffer<GlobalUniforms>;
@@ -62,6 +74,7 @@ func vs_main(input: ModelVertexInput) -> ModelVertexOutput {
     output.normal = normalize(mul(instance.inv_world, float4(input.normal, 0.0)).xyz);
     output.texture_coordinates = input.texture_coordinates;
     output.color = input.color;
+    output.baked_light = input.baked_light;
     return output;
 }
 
@@ -80,6 +93,15 @@ func transparent_main(input: ModelVertexOutput) -> WboitOutput {
     output.accumulation = fragment_color * weight;
     output.revealage = fragment_color.a;
     return output;
+}
+
+[ForceInline]
+func toon_ramp(value: float, steps: float) -> float {
+    let scaled = saturate(value) * steps;
+    let lower = floor(scaled);
+    let fraction = scaled - lower;
+    let edge = smoothstep(0.35, 0.65, fraction);
+    return (lower + edge) / steps;
 }
 
 [ForceInline]
@@ -127,7 +149,14 @@ func fragment(input: ModelVertexOutput) -> float4 {
 
         let normal = normalize(input.normal);
 
-        var ambient_light_contribution = global_uniforms.ambient_color.rgb;
+        // The baked GND lightmap is split in two: the share that hides indirect
+        // light (static occlusion, always applied) and the share that hides the
+        // sun (the shadow the map editor baked in, faded out at night so no
+        // shadow survives after the sun is gone).
+        let baked_ambient = lerp(float3(1.0, 1.0, 1.0), input.baked_light, global_uniforms.baked_light_strength.x);
+        let baked_sun = lerp(float3(1.0, 1.0, 1.0), input.baked_light, global_uniforms.baked_light_strength.y);
+
+        var ambient_light_contribution = global_uniforms.ambient_color.rgb * baked_ambient;
 
         let light_direction = normalize(-directional_light.direction.xyz);
         let light_percent = max(dot(light_direction, normal), 0.0);
@@ -183,9 +212,10 @@ func fragment(input: ModelVertexOutput) -> float4 {
         let translucence = shadow_translucence.SampleLevel(linear_sampler, float3(shadow_coords.xy, partition_index), 0.0).r;
         visibility *= translucence;
 
-        let directional_light_contribution = directional_light.color.rgb * light_percent * visibility;
+        let directional_light_contribution = directional_light.color.rgb * light_percent * visibility * baked_sun;
 
         var point_light_contribution = float3(0.0);
+        var accent_contribution = float3(0.0);
         for (var index = 0; index < light_count; index++) {
             let light_index = tile_light_indices[tile_index].indices[index];
             let light = point_lights[light_index];
@@ -216,16 +246,63 @@ func fragment(input: ModelVertexOutput) -> float4 {
             }
 
             let intensity = 10.0;
-            point_light_contribution += (light.color.rgb * intensity) * light_percent * attenuation * visibility;
+            let contribution = (light.color.rgb * intensity) * light_percent * attenuation * visibility;
+
+            // Presence lights are added after the stylized banding below, so a
+            // pool that dim cannot be quantised away by the cel ramp.
+            if ((light.flags & POINT_LIGHT_FLAG_ACCENT) != 0) {
+                accent_contribution += contribution;
+            } else {
+                point_light_contribution += contribution;
+            }
         }
 
+        accent_contribution = min(accent_contribution, float3(PRESENCE_LIGHT_LIMIT, PRESENCE_LIGHT_LIMIT, PRESENCE_LIGHT_LIMIT));
+
         let base_color = diffuse_color.rgb * input.color;
-        let light_contributions = saturate(ambient_light_contribution + directional_light_contribution + point_light_contribution);
+
+        let lighting_view = debug_lighting_view(
+            global_uniforms.lighting_view,
+            base_color.rgb,
+            ambient_light_contribution,
+            directional_light_contribution,
+            point_light_contribution,
+            input.baked_light,
+            visibility,
+            light_count
+        );
+
+        if (lighting_view.active) {
+            fragment_color = float4(lighting_view.color, diffuse_color.a);
+            return fragment_color;
+        }
+
+        var light_contributions = saturate(ambient_light_contribution + directional_light_contribution + point_light_contribution);
+
+        if (global_uniforms.stylized_lighting != 0u) {
+            // Cel-style lighting: keep the hue of the lit color but collapse
+            // its luminance into a small number of hard bands. A tiny floor
+            // prevents night-side geometry from becoming pure black.
+            let luminance = dot(light_contributions, float3(0.299, 0.587, 0.114));
+            let banded = max(toon_ramp(luminance, 4.0), 0.12);
+            let scale = banded / max(luminance, 0.0001);
+            light_contributions = saturate(light_contributions * scale);
+
+            // Subtle rim light so silhouettes read against the sky.
+            let view_direction = normalize(global_uniforms.camera_position.xyz - input.world_position.xyz);
+            let rim = pow(1.0 - saturate(dot(normal, view_direction)), 4.0) * 0.08;
+            light_contributions = saturate(light_contributions + rim);
+        }
+
+        light_contributions = saturate(light_contributions + accent_contribution);
+
         var color = base_color.rgb * light_contributions;
 
         if (global_uniforms.enhanced_lighting == 0) {
             color = color_balance(color, -0.01, 0.0, 0.0);
         }
+
+        color = grade_palette_color(color);
 
         color = apply_scene_fog(
             color,

@@ -79,6 +79,11 @@ fn ported_head_anchored(skill_id: SkillId, phase: SkillPhase) -> bool {
 /// (the phase's `wav`). See [`Client::spawn_skill_effect_phase`] for the
 /// duplicated-sound caveat.
 fn descriptor_layers_suppressed(skill_id: SkillId, phase: SkillPhase, ported_enabled: bool) -> bool {
+    // Assumptio used to keep its `asum.str` descriptor layer because the
+    // mapped body was `EF_ASSUMPTIO` (the render-flag body). The skill now
+    // maps to the official `EF_ASSUMPTIO2` clip (`Assumptio2`), so the layer
+    // is suppressed like any other mapped pair; the descriptor row itself is
+    // still read by `ported_head_anchored` to lift the clip over the head.
     ported_enabled && crate::world::port::skill_map::ported_effect_for(skill_id, phase).is_some()
 }
 
@@ -141,11 +146,8 @@ fn secondary_ported_effect(skill_id: SkillId, phase: SkillPhase) -> Option<ragna
         return None;
     }
 
-    matches!(
-        skill_id.0,
-        445 | 447 | 448 | 449 | 450 | 451 | 452 | 453 | 454 | 455 | 456 | 457 | 458 | 460 | 461
-    )
-    .then_some(ragnarok_packets::EffectId::Asurabody)
+    let _ = (skill_id, phase);
+    None
 }
 
 /// Official ground-field effect of a persistent skill unit.
@@ -270,8 +272,9 @@ impl Client {
     /// Spawns a world effect (`.str`) centered on an entity, with an attached
     /// point light.
     ///
-    /// A malformed or missing effect file must not crash the client, so errors
-    /// are only logged in debug builds.
+    /// A malformed or missing effect file must not crash the client. The
+    /// failure is reported once per path (WARN, so the default verbosity shows
+    /// it) instead of being silently skipped.
     pub(crate) fn spawn_entity_effect(
         &mut self,
         effect_path: &str,
@@ -282,7 +285,11 @@ impl Client {
         light_intensity: f32,
     ) {
         let Ok(effect) = self.effect_loader.get_or_load(effect_path, &self.texture_loader) else {
-            crate::logging::log_debug!("entity effect: failed to load '{}'", effect_path);
+            crate::logging::warn_once(
+                module_path!(),
+                effect_path,
+                format_args!("entity effect: failed to load '{}'; effect skipped", effect_path),
+            );
             return;
         };
         crate::logging::log_debug!("entity effect: spawned '{}' on entity {}", effect_path, entity_id.0);
@@ -305,6 +312,48 @@ impl Client {
         )));
     }
 
+    /// Spawns an item's attached `.str` effect at the **middle of the
+    /// character** and in front of the sprite.
+    ///
+    /// The official client draws attached item effects with the
+    /// `ProcessEZ2STR(0, -80, 0)` screen offset (80 pixels above the feet) and
+    /// over the character. The classic descriptor path has no such offset, so
+    /// potion effects otherwise sit at the feet and behind the body.
+    pub(crate) fn spawn_item_attached_effect(&mut self, effect_path: &str, entity_id: EntityId, scale: f32) {
+        let Ok(effect) = self.effect_loader.get_or_load(effect_path, &self.texture_loader) else {
+            crate::logging::warn_once(
+                module_path!(),
+                effect_path,
+                format_args!("item effect: failed to load '{}'; effect skipped", effect_path),
+            );
+            return;
+        };
+        crate::logging::log_debug!("item effect: spawned '{}' on entity {}", effect_path, entity_id.0);
+        let frame_timer = effect.new_frame_timer();
+
+        self.effect_holder.add_effect(Box::new(
+            EffectWithLight::new(
+                effect,
+                frame_timer,
+                EffectCenter::Entity(entity_id, Point3::new(0.0, 0.0, 0.0)),
+                Vector3::new(0.0, 0.0, 0.0),
+                scale,
+                PointLightId::new(entity_id.0.wrapping_add(0x4000_0000)),
+                Vector3::new(0.0, 12.0, 0.0),
+                Color::WHITE,
+                0.0,
+                false,
+            )
+            // Official attached-item screen offset: 80 px up, i.e. the middle
+            // of a standing character.
+            .with_screen_offset(cgmath::Vector2::new(0.0, -80.0))
+            // Reverse-z: pull the quads just in front of the character sprite
+            // at the same world position, while real geometry between camera
+            // and effect still occludes it.
+            .with_depth_bias(1.0005),
+        ));
+    }
+
     /// Spawns a world effect (`.str`) centered on a world position.
     pub(crate) fn spawn_position_effect(
         &mut self,
@@ -316,7 +365,11 @@ impl Client {
         light_intensity: f32,
     ) {
         let Ok(effect) = self.effect_loader.get_or_load(effect_path, &self.texture_loader) else {
-            crate::logging::log_debug!("position effect: failed to load '{}'", effect_path);
+            crate::logging::warn_once(
+                module_path!(),
+                effect_path,
+                format_args!("position effect: failed to load '{}'; effect skipped", effect_path),
+            );
             return;
         };
         crate::logging::log_debug!("position effect: spawned '{}' at {:?} (scale {})", effect_path, position, scale);
@@ -428,6 +481,9 @@ impl Client {
     /// Draws the ground cast circle below an entity for `duration_ms`.
     pub(crate) fn spawn_cast_circle(&mut self, entity_id: EntityId, color: Color, duration_ms: u32) {
         let center = EffectCenter::Entity(entity_id, Point3::new(0.0, 0.0, 0.0));
+        // Repeated cast-start packets for the same caster must not stack
+        // several identical ground circles.
+        self.effect_holder.remove_cast_circle(entity_id);
         // Textures, radius and ring animation come from `skills.ron`
         // (`cast_circle` section).
         let cast_circle = crate::world::skills::cast_circle();
@@ -489,6 +545,22 @@ impl Client {
         client_tick: ClientTick,
         cast_time_ms: f32,
     ) {
+        // While the window is really hidden (minimized/occluded) the render
+        // loop is paused, and a merely unfocused window stays visible and
+        // keeps playing effects.
+        // but network packets keep arriving. Spawning visual effects here
+        // would queue them up and then play the whole backlog when the
+        // window returns. Drop only the visuals; the state/network handlers
+        // still process the packet.
+        if self.window_is_hidden() {
+            crate::logging::log_debug!(
+                "skill effect: suppressed skill {} phase {:?} while the window is hidden",
+                skill_id.0,
+                phase
+            );
+            return;
+        }
+
         let layers = crate::world::skill_effect_layers(skill_id, phase);
 
         // The ported backend is independent of the descriptor table:
@@ -691,9 +763,7 @@ impl Client {
         // screen-pixel offset from the feet. Use that world anchor and drop the
         // screen offset so the body is not drawn at torso height.
         let head_anchored = ported_head_anchored(skill_id, phase);
-        if head_anchored
-            && let Some((overhead, _)) = self.entity_effect_heights(source_entity_id)
-        {
+        if head_anchored && let Some((overhead, _)) = self.entity_effect_heights(source_entity_id) {
             position.y += overhead;
         }
 
@@ -710,7 +780,22 @@ impl Client {
         // The ported bodies record the official `PlayWave` calls; the visual
         // forwards them to the same audio engine the descriptor effects use
         // (`port/sound_sink.rs`).
-        .with_audio_engine(self.audio_engine.clone());
+        .with_audio_engine(self.audio_engine.clone())
+        .with_sound_player(self.skill_sounds.clone(), owner_entity_id, skill_id.0);
+        // Descriptor data marks entity-attached effects; their ported body
+        // must follow the owner (Blessing on an ally, caster buffs, ...)
+        // instead of staying at the position it was cast at.
+        let attached_to_owner = crate::world::skill_effect_layers(skill_id, phase)
+            .iter()
+            .any(|layer| layer.attached_entity);
+        if attached_to_owner && let Some(owner_position) = self.entity_position(owner_entity_id) {
+            visual = visual.follow_owner(owner_entity_id, [
+                position.x - owner_position.x,
+                position.y - owner_position.y,
+                position.z - owner_position.z,
+            ]);
+        }
+
         let parent_angle = self.entity_parent_angle(source_entity_id);
         {
             let runtime = visual.runtime_mut();
@@ -799,13 +884,20 @@ impl Client {
             return;
         };
 
+        // Body layers on a target (for example Soul Link's blue tint) belong
+        // to the target, not the caster.
+        let body_entity_id = match layer.anchor {
+            crate::world::LayerAnchor::Target => target_entity_id.unwrap_or(source_entity_id),
+            _ => source_entity_id,
+        };
+
         match layer.kind {
             LayerKind::BodyFlash => {
                 if let Some(entity) = self
                     .client_state
                     .follow_mut(client_state().entities())
                     .iter_mut()
-                    .find(|entity| entity.get_entity_id() == source_entity_id)
+                    .find(|entity| entity.get_entity_id() == body_entity_id)
                 {
                     entity.start_body_flash(layer.tint, layer.hold_ms, layer.fade_ms, layer.additive, client_tick);
                 }
@@ -815,7 +907,7 @@ impl Client {
                     .client_state
                     .follow_mut(client_state().entities())
                     .iter_mut()
-                    .find(|entity| entity.get_entity_id() == source_entity_id)
+                    .find(|entity| entity.get_entity_id() == body_entity_id)
                 {
                     entity.start_body_squash(layer.duration_ms, layer.amplitude, client_tick);
                 }
@@ -825,7 +917,7 @@ impl Client {
                     .client_state
                     .follow_mut(client_state().entities())
                     .iter_mut()
-                    .find(|entity| entity.get_entity_id() == source_entity_id)
+                    .find(|entity| entity.get_entity_id() == body_entity_id)
                 {
                     entity.start_body_outline(layer.tint, layer.duration_ms, client_tick);
                 }
@@ -835,7 +927,7 @@ impl Client {
                     .client_state
                     .follow_mut(client_state().entities())
                     .iter_mut()
-                    .find(|entity| entity.get_entity_id() == source_entity_id)
+                    .find(|entity| entity.get_entity_id() == body_entity_id)
                 {
                     entity.start_body_wave(layer.duration_ms, layer.amplitude, client_tick);
                 }
@@ -969,6 +1061,48 @@ impl Client {
 
                     self.effect_holder.add_effect(Box::new(sprite_effect));
                 }
+            }
+            LayerKind::Projectile => {
+                // Official `ef_arrow_projectile` family: a `.spr`/`.act` sprite
+                // travelling from the caster to the target over `duration_ms`.
+                let Some(stem) = layer.file else {
+                    return;
+                };
+                let Some(start) = source_position.or_else(|| self.entity_position(source_entity_id)) else {
+                    return;
+                };
+                let Some(end) = target_position.or_else(|| target_entity_id.and_then(|entity_id| self.entity_position(entity_id))) else {
+                    return;
+                };
+
+                let files = [stem];
+                let mut params = SpriteEffectParams::from_layer(layer);
+                params.files = &files;
+                params.offset += Vector3::new(0.0, vertical, 0.0);
+                let travel_ms = match layer.duration_ms {
+                    0 => 300.0,
+                    duration => duration as f32,
+                };
+                params.projectile = Some((start, end, travel_ms));
+
+                let Some(effect) = SpriteEffect::spawn(&self.sprite_loader, &self.action_loader, center.clone(), &params) else {
+                    crate::logging::log_debug!(
+                        "skill effect: no projectile sprite '{}' for skill {} ({:?})",
+                        stem,
+                        skill_id.0,
+                        phase
+                    );
+                    return;
+                };
+
+                crate::logging::log_debug!(
+                    "skill effect: spawned projectile '{}' for skill {} ({:?})",
+                    stem,
+                    skill_id.0,
+                    phase
+                );
+
+                self.add_skill_effect(Box::new(effect), owner);
             }
             LayerKind::Primitive => {
                 let Some(params) = PrimitiveParams::from_layer(layer) else {
@@ -1182,6 +1316,123 @@ impl Client {
         )]);
     }
 
+    /// Turns an item-effect sound name from the data table (`effect/흡기`,
+    /// `_heal_effect`, ...) into the path [`AudioEngine::load`] expects.
+    ///
+    /// The audio engine prefixes every path with `data\wav\`, so the string
+    /// must **not** include that prefix (doing so loaded
+    /// `data\wav\data\wav\...` and silently played nothing).
+    fn item_sound_path(wav: &str) -> String {
+        let mut path = wav.replace('/', "\\");
+        if !path.to_ascii_lowercase().ends_with(".wav") {
+            path.push_str(".wav");
+        }
+        path
+    }
+
+    /// Plays the official effect of a consumed item.
+    ///
+    /// The item id is resolved through `data\client\item_effects.ron`
+    /// (roBrowser's `DB/Items/ItemEffect.js`); the effect id then plays the
+    /// `.str`/`.spr` layers and sound of `data\client\item_effect_visuals.ron`
+    /// (roBrowser's `DB/Effects/EffectTable.js`). Items without a row keep the
+    /// classic `EF_EXIT` column for ids above 600.
+    pub(crate) fn spawn_item_use_effect(&mut self, entity_id: EntityId, item_id: ItemId) {
+        if let Some(layers) = crate::world::item_effects::layers_for_item(item_id) {
+            let Some(position) = self.entity_position(entity_id) else {
+                crate::logging::warn_once(
+                    module_path!(),
+                    "item-effect-missing-entity",
+                    format_args!(
+                        "item effect: entity {} for item {} is not in the entity list; effect not played",
+                        entity_id.0, item_id.0
+                    ),
+                );
+                return;
+            };
+
+            let mut played_layer_sound = false;
+
+            for layer in layers {
+                let center = match layer.attached_entity {
+                    true => EffectCenter::Entity(entity_id, position),
+                    false => EffectCenter::Position(position),
+                };
+
+                match layer.kind {
+                    crate::world::item_effects::ItemEffectKind::Str => {
+                        let path = format!("{}.str", layer.file);
+
+                        match layer.attached_entity {
+                            // Item `.str` clips are authored for the official fixed
+                            // screen scale; at the client's field of view they need a
+                            // little enlargement (3.5x) to read clearly.
+                            true => self.spawn_item_attached_effect(&path, entity_id, 3.5),
+                            false => self.spawn_position_effect(&path, position, Vector3::new(0.0, 0.0, 0.0), 3.5, Color::WHITE, 0.0),
+                        }
+                    }
+                    crate::world::item_effects::ItemEffectKind::Spr => {
+                        let sprite = format!("이팩트\\{}", layer.file);
+                        let params = SpriteEffectParams {
+                            files: &[sprite.as_str()],
+                            offset: Vector3::new(0.0, 6.0, 0.0),
+                            scale: 3.5,
+                            duration_ms: 1000,
+                            color: Color::WHITE,
+                            additive: false,
+                            projectile: None,
+                        };
+
+                        if let Some(effect) = SpriteEffect::spawn(&self.sprite_loader, &self.action_loader, center.clone(), &params) {
+                            self.effect_holder.add_effect(Box::new(effect));
+                        } else {
+                            crate::logging::warn_once(
+                                module_path!(),
+                                &sprite,
+                                format_args!(
+                                    "item effect: item {} could not load sprite effect '{}'; that layer is skipped",
+                                    item_id.0, sprite
+                                ),
+                            );
+                        }
+                    }
+                }
+
+                if let Some(wav) = &layer.wav {
+                    let path = Self::item_sound_path(wav);
+                    let sound = self.audio_engine.load(&path);
+                    self.audio_engine.play_spatial_sound_effect(sound, position, 250.0);
+                    played_layer_sound = true;
+                }
+            }
+
+            // Most potions/foods have no per-effect `wav` in the official
+            // effect table, but consuming one is still audible. Fall back to
+            // the shared heal/potion drink sound so every consumable plays
+            // exactly one sound.
+            if !played_layer_sound {
+                let sound = self.audio_engine.load(&Self::item_sound_path("_heal_effect"));
+                self.audio_engine.play_spatial_sound_effect(sound, position, 250.0);
+            }
+
+            return;
+        }
+
+        // The official client's `IsAboveItemId600` fallback.
+        if item_id.0 > 600 {
+            crate::logging::log_warn!(
+                "item effect: item {} has no official effect row; playing the classic EF_EXIT fallback",
+                item_id.0
+            );
+            self.spawn_item_exit_effect(entity_id);
+        } else {
+            crate::logging::log_debug!(
+                "item effect: item {} has no official effect row and is not above 600; no effect is played",
+                item_id.0
+            );
+        }
+    }
+
     /// Plays the official "use item" animation (effect `EF_EXIT`): a short
     /// translucent column (`effect\alpha_down.tga`), rising sparkles
     /// (`이팩트\particle1`) and the `_heal_effect.wav` sound at the user.
@@ -1189,7 +1440,7 @@ impl Client {
     /// The effect is spawned when a consumable is used successfully
     /// (`ZC_USE_ITEM_ACK` with a non-zero result). Item ids above 600 use the
     /// effect, matching the official client's `IsAboveItemId600` check.
-    pub(crate) fn spawn_item_use_effect(&mut self, entity_id: EntityId) {
+    pub(crate) fn spawn_item_exit_effect(&mut self, entity_id: EntityId) {
         let Some(position) = self
             .client_state
             .follow(client_state().entities())
@@ -1236,19 +1487,35 @@ impl Client {
             duration_ms: 600,
             color: Color::WHITE,
             additive: true,
+            projectile: None,
         };
 
         if let Some(sprite) = SpriteEffect::spawn(&self.sprite_loader, &self.action_loader, center, &sprite_params) {
             self.effect_holder.add_effect(Box::new(sprite));
         }
 
-        let sound_effect = self.audio_engine.load("data\\wav\\_heal_effect.wav");
+        let sound_effect = self.audio_engine.load(&Self::item_sound_path("_heal_effect"));
         self.audio_engine.play_spatial_sound_effect(sound_effect, position, 250.0);
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn item_sound_paths_are_relative_to_data_wav() {
+        // `AudioEngine::load` adds the `data\wav\` prefix itself; including
+        // it here produced `data\wav\data\wav\...` and played nothing.
+        assert_eq!(Client::item_sound_path("effect/흡기"), "effect\\흡기.wav");
+        assert_eq!(Client::item_sound_path("_heal_effect"), "_heal_effect.wav");
+        assert_eq!(
+            Client::item_sound_path("effect\\ac_concentration.wav"),
+            "effect\\ac_concentration.wav"
+        );
+        assert!(!Client::item_sound_path("effect/흡기").starts_with("data\\wav"));
+    }
+
     use ragnarok_packets::{SkillId, UnitId};
 
     use super::{
@@ -1275,7 +1542,7 @@ mod tests {
             crate::port::skill_map::ported_anchor_for(SkillId(461), SkillPhase::Success),
             crate::port::skill_map::PortedAnchor::Target
         );
-        assert_eq!(secondary_ported_effect(SkillId(461), SkillPhase::Success), Some(EffectId::Asurabody));
+        assert_eq!(secondary_ported_effect(SkillId(461), SkillPhase::Success), None);
         assert_eq!(secondary_ported_effect(SkillId(461), SkillPhase::Hit), None);
     }
 
@@ -1299,12 +1566,16 @@ mod tests {
     fn head_anchored_ported_effects_use_the_overhead_anchor() {
         assert!(ported_head_anchored(SkillId(33), SkillPhase::Success), "Angelus is overhead");
         assert!(ported_head_anchored(SkillId(66), SkillPhase::Success), "Impositio is overhead");
-        assert!(!ported_head_anchored(SkillId(7), SkillPhase::Success), "Magnum Break is not overhead");
+        assert!(
+            !ported_head_anchored(SkillId(7), SkillPhase::Success),
+            "Magnum Break is not overhead"
+        );
     }
 
     /// The ported backend is the default; only an explicit falsy value turns it
-    /// off, so an existing launcher that sets `RO_NEXT_PORTED_FX=1` keeps working
-    /// and one that sets `0` gets the descriptor approximations back.
+    /// off, so an existing launcher that sets `RO_NEXT_PORTED_FX=1` keeps
+    /// working and one that sets `0` gets the descriptor approximations
+    /// back.
     #[test]
     fn ported_backend_is_on_unless_explicitly_disabled() {
         assert!(ported_fx_from_env(None), "unset must enable the official bodies");

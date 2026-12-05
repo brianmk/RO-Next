@@ -296,7 +296,7 @@ impl EffectRenderer {
 /// value returned here can be used as the z component of the clip space
 /// position of an effect vertex and gets depth tested against the scene in
 /// exactly the same way as regular geometry.
-fn clip_space_depth(clip_space_position: Vector4<f32>) -> f32 {
+pub(crate) fn clip_space_depth(clip_space_position: Vector4<f32>) -> f32 {
     if clip_space_position.w > f32::EPSILON {
         clip_space_position.z / clip_space_position.w
     } else {

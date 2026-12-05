@@ -1,5 +1,7 @@
+pub mod grass;
 mod minimap;
-mod vertices;
+pub mod terrain;
+pub mod vertices;
 mod water_plane;
 
 use std::num::{NonZeroU32, NonZeroUsize};
@@ -158,7 +160,23 @@ impl MapLoader {
         #[cfg(not(feature = "debug"))]
         let (_, _, tile_picker_vertices, tile_picker_indices) = generate_tile_vertices(&mut gat_data);
 
-        let (mut model_vertices, mut model_indices, ground_textures) = ground_vertices(&ground_data, &mut texture_set_builder);
+        // Optional ground displacement (terrain prototype). Off unless
+        // `RO_NEXT_TERRAIN` is set and the height maps are installed.
+        let terrain_data = terrain::TerrainData::load(&self.game_file_loader, &texture_loader, &ground_data);
+
+        // Chunked LOD needs bindless (one draw per chunk range); the
+        // non-bindless path rebuilds sub-meshes per texture instead.
+        let ground_chunked = matches!(
+            self.bindless_support,
+            BindlessSupport::Full | BindlessSupport::Limited
+        );
+
+        let (mut model_vertices, mut model_indices, ground_textures, ground_chunks) = ground_vertices(
+            &ground_data,
+            &mut texture_set_builder,
+            terrain_data.as_ref(),
+            ground_chunked,
+        );
 
         // TODO: NHA Support reading water planes from GND files (version >= 2.6).
         let water_plane = generate_water_plane(
@@ -338,6 +356,7 @@ impl MapLoader {
             water_plane,
             gat_data.tiles,
             sub_meshes,
+            ground_chunks,
             vertex_buffer,
             index_buffer,
             texture_set,

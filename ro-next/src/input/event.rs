@@ -164,6 +164,8 @@ pub enum InputEvent {
     },
     /// Open or close the party window.
     TogglePartyWindow,
+    /// Open or close the party settings window (EXP share, item rules, leader).
+    TogglePartySettingsWindow,
     /// Create a new party with the given name.
     CreateParty {
         /// Name of the party.
@@ -340,6 +342,13 @@ pub enum InputEvent {
         destination: SkillSource,
         /// Skill to move.
         skill: LearnableSkill,
+    },
+    /// Bind an inventory item (a consumable) to a hotbar slot.
+    AssignItemToHotbar {
+        /// Visible slot to bind.
+        slot: HotbarSlot,
+        /// Item that was dropped onto the slot.
+        item: InventoryItem<ResourceMetadata>,
     },
     /// Cast a skill at the current mouse target.
     CastSkill {
@@ -553,6 +562,12 @@ pub enum InputEvent {
         /// does not have enough zeny.
         price: u32,
     },
+    /// Open the full item preview (image, description, stats) of a row in the
+    /// vending shop browse window.
+    OpenVendingShopItemInfo {
+        /// Seller cart slot from the shop list.
+        cart_index: InventoryIndex,
+    },
     /// Open or close the Rodex mailbox window. Opening also requests the inbox
     /// (`CZ_REQ_OPEN_MAILBOX2`, 0x0AC0).
     OpenMailboxWindow,
@@ -580,6 +595,10 @@ pub enum InputEvent {
     },
     /// Open or close the guild window. Only works while playing.
     ToggleGuildWindow,
+    /// Open/close the personal rates window (`ZC_PERSONAL_INFOMATION`).
+    TogglePersonalInfoWindow,
+    /// Ask the map server for the guild skill list (`CZ_REQ_GUILD_INFO` type 3).
+    RequestGuildSkills,
     /// Invite a character to the guild (`CZ_REQ_JOIN_GUILD2`, 0x0916).
     InviteToGuild {
         name: String,
@@ -598,6 +617,14 @@ pub enum InputEvent {
     /// Create a guild (`CZ_REQ_MAKE_GUILD`, 0x0165).
     CreateGuild {
         name: String,
+    },
+    /// Upload a new guild emblem (`CZ_REGISTER_GUILD_EMBLEM_IMG`, 0x0153).
+    ///
+    /// `emblem_data` is the emblem BMP, already validated/resized to 24x24 and
+    /// zlib compressed by
+    /// [`crate::world::guild_emblem::encode_emblem`].
+    ChangeGuildEmblem {
+        emblem_data: Vec<u8>,
     },
     /// Accept or decline a guild invitation (`CZ_JOIN_GUILD`, 0x016B).
     ReplyGuildInvite {
@@ -632,6 +659,8 @@ pub enum InputEvent {
     },
     /// Forget all player key binding overrides and restore the data defaults.
     ResetKeybinds,
+    /// Restore every interface window to the shipped default layout.
+    ResetWindowLayout,
     /// Turn the battle-mode keyboard routing on or off (`/bm`). `None` toggles
     /// the current value.
     ToggleBattleMode {

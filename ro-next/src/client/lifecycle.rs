@@ -62,6 +62,11 @@ impl Client {
             let input_system = InputSystem::new(picker_value.clone());
             let mut graphics_settings = GraphicsSettings::new();
 
+            // The initial/default map is loaded before the first frame, so the
+            // terrain setting has to reach the loader here already.
+            crate::loaders::set_terrain_detail(graphics_settings.terrain_detail.subdivision());
+            crate::loaders::set_grass_detail(graphics_settings.grass_detail.blades_per_tile());
+
             if graphics_settings.apply_environment_overrides() {
                 println!(
                     "[framerate] environment overrides applied: max_fps={} background_max_fps={}",
@@ -220,7 +225,7 @@ impl Client {
             let audio_engine = Arc::new(AudioEngine::new(game_file_loader.clone()));
         });
 
-        let skill_sounds = SkillSoundPlayer::new(audio_engine.clone(), game_file_loader.clone());
+        let skill_sounds = std::sync::Arc::new(SkillSoundPlayer::new(audio_engine.clone(), game_file_loader.clone()));
 
         if skill_sounds.is_muted() {
             println!("[sound] muted mode active: skill sound playback is logged, not audible");
@@ -230,6 +235,12 @@ impl Client {
             std::fs::create_dir_all(MENU_THEMES_PATH).unwrap();
             std::fs::create_dir_all(IN_GAME_THEMES_PATH).unwrap();
             std::fs::create_dir_all(WORLD_THEMES_PATH).unwrap();
+
+            crate::logging::log_info!(
+                "graphics: bindless support {:?}, max texture array elements {}",
+                capabilities.bindless_support(),
+                capabilities.get_max_texture_binding_array_count()
+            );
 
             let model_loader = Arc::new(ModelLoader::new(game_file_loader.clone(), capabilities.bindless_support()));
             let texture_loader = Arc::new(TextureLoader::new(
@@ -339,11 +350,16 @@ impl Client {
 
         time_phase!("load warp portal assets", {
             let warp_portal = WarpPortal::new(&texture_loader, &sprite_loader);
-            let weather = crate::world::Weather::new(&texture_loader);
+            let environment = crate::world::Environment::new(&texture_loader);
         });
 
         time_phase!("load spirit sphere assets", {
             let spirit_sphere_texture = texture_loader.get_or_load("effect\\thunder_center.bmp", ImageType::Color).ok();
+        });
+
+        time_phase!("load vending sign assets", {
+            let vending_sign_texture = Some(crate::renderer::vending_sign::build_vending_sign_texture(&texture_loader));
+            let vending_sign_icon_texture = texture_loader.get_or_load("유저인터페이스\\shop.bmp", ImageType::Color).ok();
         });
 
         time_phase!("create graphics engine", {
@@ -563,6 +579,7 @@ impl Client {
             mouse_cursor,
             show_interface,
             game_timer,
+            movement_prediction: None,
             #[cfg(feature = "debug")]
             debug_camera,
             start_camera,
@@ -610,8 +627,10 @@ impl Client {
             skill_completion_tracker: SkillCompletionTracker::default(),
             aftercast_act_until: None,
             warp_portal,
-            weather,
+            environment,
             spirit_sphere_texture,
+            vending_sign_texture,
+            vending_sign_icon_texture,
             teleport_vanish_sound_effect,
             recent_teleport_vanishes: Vec::new(),
             path_finder,
