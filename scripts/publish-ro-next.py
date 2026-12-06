@@ -28,9 +28,11 @@ Exit codes: 0 = published and verified, 1 = check/build/publish/verify failed.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -43,6 +45,7 @@ PACKAGE_DIR = REPO_ROOT / "ro-next"
 ARCHIVE_DIR = PACKAGE_DIR / "archive"
 DEFAULTS_DIR = REPO_ROOT / "defaults"
 LUA_ARCHIVE_PATH = PACKAGE_DIR / "lua_files.7z"
+RELEASE_LOCK_PATH = REPO_ROOT / ".git" / "ro-next-release.lock"
 API_BASE = "https://rathena.uspectr.com/patcher-server/api"
 WINDOWS_TARGET = "x86_64-pc-windows-msvc"
 EXE_PAYLOAD_PATH = "RO-Next.exe"
@@ -85,6 +88,49 @@ def version_from_cargo() -> str:
             return stripped.split('"', 2)[1]
 
     raise SystemExit("error: could not read the package version from ro-next/Cargo.toml")
+
+
+def binary_version(path: Path) -> str | None:
+    """Read the version the binary actually embeds.
+
+    `--skip-build` used to reuse whatever happened to be in `target/`, which
+    produced a manifest version that did not match the binaries when another
+    session bumped `Cargo.toml` between the build and the release.
+    """
+    try:
+        output = subprocess.run(["strings", str(path)], capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+    match = re.search(r"RO-Next\s+(\d+\.\d+\.\d+)\s+starting", output)
+    return match.group(1) if match else None
+
+
+def version_tuple(value: str) -> tuple[int, ...]:
+    try:
+        return tuple(int(part) for part in value.split("."))
+    except ValueError:
+        return ()
+
+
+def acquire_release_lock() -> object:
+    """Serialize publishers on this checkout.
+
+    The MCP and the manual `publish-ro-next.py` runs share this lock. Without
+    it, two publishers can stage/publish concurrently; the loser then waits for
+    its own version/hash in `verify()` while the winner's live manifest is
+    already visible, which looks like a hung release.
+    """
+    handle = open(RELEASE_LOCK_PATH, "w", encoding="utf-8")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        raise SystemExit(f"error: another RO-Next release is already running (lock {RELEASE_LOCK_PATH})") from None
+
+    handle.write(str(os.getpid()))
+    handle.flush()
+    return handle
 
 
 def fetch_manifest() -> dict:
@@ -249,6 +295,15 @@ def verify(exe: Path, linux: Path, version: str, timeout: float, hd_dir: Path | 
 
     while time.monotonic() < deadline:
         manifest = fetch_manifest()
+        live_version = str(manifest.get("version") or "")
+
+        # Another publisher may have shipped a newer version while this one
+        # was staging. Do not sit in the loop for the whole timeout: no amount
+        # of waiting will make the live manifest go back to `version`.
+        if live_version and live_version != version and version_tuple(live_version) > version_tuple(version):
+            raise SystemExit(
+                f"error: live version {live_version} superseded {version}; another release won the race"
+            )
 
         files = {entry["path"]: entry.get("hash", "") for entry in manifest.get("files", [])}
         if (
@@ -262,7 +317,7 @@ def verify(exe: Path, linux: Path, version: str, timeout: float, hd_dir: Path | 
     else:
         raise SystemExit(
             "error: live manifest did not match the new build "
-            f"(version {manifest.get('version')!r}, exe hash not confirmed)"
+            f"(version {manifest.get('version')!r}, wanted {version!r}, exe hash not confirmed)"
         )
 
     with tempfile.NamedTemporaryFile("w", delete=False, suffix=".json") as handle:
@@ -361,12 +416,24 @@ def main() -> int:
         print(f"dry-run: would build, stage{', HD pack from ' + str(hd_dir) if hd_dir else ''}, publish and verify")
         return 0
 
+    # Hold this for the whole stage/publish/verify sequence. It is released
+    # automatically when the process exits, including on an exception.
+    release_lock = acquire_release_lock()
+
     if arguments.skip_build:
         exe = REPO_ROOT / "target" / WINDOWS_TARGET / "release" / "ro-next.exe"
         linux = REPO_ROOT / "target" / "release" / "ro-next"
         for path in (exe, linux):
             if not path.is_file():
                 raise SystemExit(f"error: --skip-build but artifact is missing: {path}")
+
+            found = binary_version(path)
+            if found != version:
+                raise SystemExit(
+                    f"error: --skip-build artifact {path.name} reports {found!r}, expected {version}; "
+                    "rebuild or drop --skip-build"
+                )
+
         print(f"reusing {exe} ({sha256(exe)[:12]}) and {linux} ({sha256(linux)[:12]})")
     else:
         exe, linux = build(version)
