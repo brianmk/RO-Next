@@ -411,6 +411,14 @@ pub(crate) struct GlobalContext {
     pub(crate) forward_color_texture: AttachmentTexture,
     pub(crate) forward_accumulation_texture: AttachmentTexture,
     pub(crate) forward_revealage_texture: AttachmentTexture,
+    /// Screen-space ambient occlusion for the *next* frame, sampled only by the
+    /// model shader (terrain/buildings). Entity shaders never bind it.
+    pub(crate) ambient_occlusion_texture: AttachmentTexture,
+    /// The AO target for the current frame. Model draws sample
+    /// `ambient_occlusion_texture`; the AO pass writes this one, then the two
+    /// are swapped so the same texture is never sampled and written in one
+    /// command buffer.
+    pub(crate) ambient_occlusion_alternate_texture: AttachmentTexture,
     pub(crate) resolved_color_texture: Option<AttachmentTexture>,
     pub(crate) supersampled_color_texture: Option<AttachmentTexture>,
     pub(crate) interface_buffer_texture: AttachmentTexture,
@@ -457,7 +465,7 @@ pub(crate) struct GlobalContext {
 }
 
 impl Prepare for GlobalContext {
-    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction) {
+    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction) {
         self.directional_light_partitions_data.clear();
         self.point_light_data.clear();
 
@@ -529,7 +537,12 @@ impl Prepare for GlobalContext {
             _lighting_view_padding: [0; 7],
             baked_light_strength: instructions.uniforms.baked_light_strength,
             _baked_light_padding: [0.0; 2],
-            brightness: [instructions.uniforms.brightness, 0.0, 0.0, 0.0],
+            brightness: [
+                instructions.uniforms.brightness,
+                if instructions.uniforms.ambient_occlusion { 1.0 } else { 0.0 },
+                0.0,
+                0.0,
+            ],
         };
 
         self.directional_light_uniforms = DirectionalLightUniforms {
@@ -625,6 +638,7 @@ impl Prepare for GlobalContext {
                 &self.linear_sampler,
                 &self.texture_sampler,
                 &self.shadow_map_sampler,
+                &self.ambient_occlusion_texture,
             );
 
             self.light_culling_bind_group = Self::create_light_culling_bind_group(
@@ -715,6 +729,8 @@ impl GlobalContext {
         ));
         let walk_indicator_texture = texture_loader.get_or_load("grid.tga", ImageType::Color).unwrap();
         let forward_textures = Self::create_forward_textures(device, forward_size, msaa);
+        let ambient_occlusion_texture = Self::create_ambient_occlusion_texture(device, forward_size, "ambient occlusion");
+        let ambient_occlusion_alternate_texture = Self::create_ambient_occlusion_texture(device, forward_size, "ambient occlusion alternate");
         let picker_textures = Self::create_picker_textures(device, screen_size);
         let directional_shadow_map_texture = Self::create_directional_shadow_textures(device, directional_shadow_size);
         let directional_shadow_translucence_texture =
@@ -825,6 +841,7 @@ impl GlobalContext {
             &linear_sampler,
             &texture_sampler,
             &shadow_map_sampler,
+            &ambient_occlusion_texture,
         );
 
         let light_culling_bind_group = Self::create_light_culling_bind_group(
@@ -885,6 +902,8 @@ impl GlobalContext {
             forward_color_texture: forward_textures.forward_color_texture,
             forward_accumulation_texture: forward_textures.forward_accumulation_texture,
             forward_revealage_texture: forward_textures.forward_revealage_texture,
+            ambient_occlusion_texture,
+            ambient_occlusion_alternate_texture,
             resolved_color_texture,
             supersampled_color_texture,
             interface_buffer_texture,
@@ -970,6 +989,15 @@ impl GlobalContext {
             forward_revealage_texture,
             tile_light_count_texture,
         }
+    }
+
+    fn create_ambient_occlusion_texture(device: &Device, forward_size: ScreenSize, label: &str) -> AttachmentTexture {
+        let factory = AttachmentTextureFactory::new(device, forward_size, 1, None);
+        factory.new_attachment(
+            label,
+            TextureFormat::R8Unorm,
+            AttachmentTextureType::ColorAttachment,
+        )
     }
 
     fn create_picker_textures(device: &Device, screen_size: ScreenSize) -> PickerTextures {
@@ -1136,6 +1164,9 @@ impl GlobalContext {
             tile_light_count_texture,
         } = Self::create_forward_textures(device, self.forward_size, self.msaa);
 
+        let ambient_occlusion_texture = Self::create_ambient_occlusion_texture(device, self.forward_size, "ambient occlusion");
+        let ambient_occlusion_alternate_texture = Self::create_ambient_occlusion_texture(device, self.forward_size, "ambient occlusion alternate");
+
         let PickerTextures {
             picker_buffer_texture,
             picker_depth_texture,
@@ -1160,6 +1191,8 @@ impl GlobalContext {
         self.forward_depth_texture = forward_depth_texture;
         self.forward_accumulation_texture = forward_accumulation_texture;
         self.forward_revealage_texture = forward_revealage_texture;
+        self.ambient_occlusion_texture = ambient_occlusion_texture;
+        self.ambient_occlusion_alternate_texture = ambient_occlusion_alternate_texture;
         self.picker_buffer_texture = picker_buffer_texture;
         self.picker_depth_texture = picker_depth_texture;
         self.resolved_color_texture = resolved_color_texture;
@@ -1219,6 +1252,17 @@ impl GlobalContext {
                 &self.partition_data_buffer,
             );
         }
+
+        // The AO texture was recreated above; the global bind group holds it.
+        self.global_bind_group = Self::create_global_bind_group(
+            device,
+            &self.global_uniforms_buffer,
+            &self.nearest_sampler,
+            &self.linear_sampler,
+            &self.texture_sampler,
+            &self.shadow_map_sampler,
+            &self.ambient_occlusion_texture,
+        );
     }
 
     fn update_shadow_size_textures(&mut self, device: &Device, shadow_resolution: ShadowResolution) {
@@ -1272,6 +1316,7 @@ impl GlobalContext {
             &self.linear_sampler,
             &self.texture_sampler,
             &self.shadow_map_sampler,
+            &self.ambient_occlusion_texture,
         );
     }
 
@@ -1284,13 +1329,18 @@ impl GlobalContext {
             forward_accumulation_texture,
             forward_revealage_texture,
             tile_light_count_texture,
-        } = Self::create_forward_textures(device, self.screen_size, self.msaa);
+        } = Self::create_forward_textures(device, self.forward_size, self.msaa);
 
         self.forward_color_texture = forward_color_texture;
         self.forward_depth_texture = forward_depth_texture;
         self.forward_accumulation_texture = forward_accumulation_texture;
         self.forward_revealage_texture = forward_revealage_texture;
         self.tile_light_count_texture = tile_light_count_texture;
+        // Must use the same size as the forward attachments: with SSAA the
+        // forward/color attachments are larger than the window, and using
+        // `screen_size` here made the multisample resolve target a different
+        // extent than the color target (wgpu validation error when changing
+        // MSAA).
         self.resolved_color_texture = Self::create_resolved_color_texture(device, self.forward_size, self.msaa);
 
         self.sdsm_bind_group = Self::create_sdsm_bind_group(
@@ -1391,6 +1441,16 @@ impl GlobalContext {
                         binding: 4,
                         visibility: ShaderStages::FRAGMENT,
                         ty: BindingType::Sampler(SamplerBindingType::Comparison),
+                        count: None,
+                    },
+                    BindGroupLayoutEntry {
+                        binding: 5,
+                        visibility: ShaderStages::FRAGMENT,
+                        ty: BindingType::Texture {
+                            sample_type: TextureSampleType::Float { filterable: true },
+                            view_dimension: TextureViewDimension::D2,
+                            multisampled: false,
+                        },
                         count: None,
                     },
                 ],
@@ -1745,6 +1805,7 @@ impl GlobalContext {
         linear_sampler: &Sampler,
         texture_sampler: &Sampler,
         shadow_sampler: &Sampler,
+        ambient_occlusion_texture: &AttachmentTexture,
     ) -> BindGroup {
         device.create_bind_group(&BindGroupDescriptor {
             label: Some("global"),
@@ -1769,6 +1830,10 @@ impl GlobalContext {
                 BindGroupEntry {
                     binding: 4,
                     resource: BindingResource::Sampler(shadow_sampler),
+                },
+                BindGroupEntry {
+                    binding: 5,
+                    resource: BindingResource::TextureView(ambient_occlusion_texture.get_texture_view()),
                 },
             ],
         })
