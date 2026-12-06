@@ -2,8 +2,8 @@ use ro_next_interface::components::sidebar::Sidebar;
 use ro_next_interface::element::store::{ElementStore, ElementStoreMut};
 use ro_next_interface::element::{BaseLayoutInfo, Element, ElementBox};
 use ro_next_interface::event::{ClickHandler, EventQueue};
-use ro_next_interface::layout::area::Area;
-use ro_next_interface::layout::{MouseButton, Resolvers, WindowLayout, with_single_resolver};
+use ro_next_interface::layout::area::{Area, PartialArea};
+use ro_next_interface::layout::{MouseButton, Resolver, Resolvers, WindowLayout, with_single_resolver};
 use ro_next_interface::prelude::{ComputedSelector, HorizontalAlignment, VerticalAlignment};
 use ro_next_interface::skin::Slice;
 use ro_next_interface::window::{CustomWindow, Window};
@@ -83,7 +83,7 @@ where
                     InventoryTab::new(self.settings_path, ItemCategory::Equipments, "E\nq\np"),
                     InventoryTab::new(self.settings_path, ItemCategory::Misc, "E\nt\nc"),
                 ),
-                (
+                InventoryContent::new(
                     InventoryGrid::new(self.items_path, self.settings_path),
                     split! {
                         gaps: theme().window().gaps(),
@@ -344,6 +344,90 @@ where
     }
 }
 
+/// Inventory body: the item grid fills the available area above a
+/// bottom-anchored footer.
+///
+/// A plain tuple would give both children the same resolver (they would
+/// overlap), and `split` divides width rather than height. This element probes
+/// the footer height once, shrinks the grid area by that amount, and places the
+/// footer at the bottom edge so the zeny/sort/cart row stays on the margin even
+/// when the window is resized.
+struct InventoryContent<G, F> {
+    grid: G,
+    footer: F,
+}
+
+impl<G, F> InventoryContent<G, F> {
+    fn new(grid: G, footer: F) -> Self {
+        Self { grid, footer }
+    }
+}
+
+impl<G, F> Element<ClientState> for InventoryContent<G, F>
+where
+    G: Element<ClientState>,
+    F: Element<ClientState>,
+{
+    type LayoutInfo = (G::LayoutInfo, F::LayoutInfo);
+
+    fn create_layout_info(
+        &mut self,
+        state: &State<ClientState>,
+        mut store: ElementStoreMut,
+        resolvers: &mut dyn Resolvers<ClientState>,
+    ) -> Self::LayoutInfo {
+        with_single_resolver(resolvers, |resolver| {
+            let area = resolver.push_available_area();
+            let text_layouter = resolver.get_text_layouter();
+            let fallback_height = area.height.unwrap_or(0.0);
+
+            // Probe the footer with the full area to learn its natural height.
+            let mut footer_probe = Resolver::new(area, 0.0, text_layouter);
+            let _ = self
+                .footer
+                .create_layout_info(state, store.child_store(1), &mut footer_probe);
+            let footer_height = footer_probe.get_used_height().min(fallback_height);
+
+            let grid_height = (fallback_height - footer_height).max(0.0);
+            let grid_area = PartialArea {
+                left: area.left,
+                top: area.top,
+                width: area.width,
+                height: Some(grid_height),
+            };
+            let mut grid_resolver = Resolver::new(grid_area, 0.0, text_layouter);
+            let grid = self
+                .grid
+                .create_layout_info(state, store.child_store(0), &mut grid_resolver);
+
+            let footer_area = PartialArea {
+                left: area.left,
+                top: area.top + grid_height,
+                width: area.width,
+                height: Some(footer_height),
+            };
+            let mut footer_resolver = Resolver::new(footer_area, 0.0, text_layouter);
+            let footer = self
+                .footer
+                .create_layout_info(state, store.child_store(1), &mut footer_resolver);
+
+            resolver.commit_used_height(fallback_height);
+            (grid, footer)
+        })
+    }
+
+    fn lay_out<'a>(
+        &'a self,
+        state: &'a State<ClientState>,
+        store: ElementStore<'a>,
+        layout_info: &'a Self::LayoutInfo,
+        layout: &mut WindowLayout<'a, ClientState>,
+    ) {
+        self.grid.lay_out(state, store.child_store(0), &layout_info.0, layout);
+        self.footer.lay_out(state, store.child_store(1), &layout_info.1, layout);
+    }
+}
+
 /// The grid of item boxes of the selected inventory tab.
 ///
 /// The grid is rebuilt whenever the list of items shown in the selected tab
@@ -394,15 +478,14 @@ where
 
             // The inventory panel tiles `itemwin_mid.bmp` at its native 32 px
             // cell size. Keep the item boxes on that same grid: cap the cell at
-            // 32 px and reserve the footer strip below the four rows. If the
-            // window is made shorter, shrink the cells instead of letting the
-            // rows overlap the zeny/sort/cart footer.
-            const FOOTER_RESERVE: f32 = 55.0;
+            // 32 px and shrink it only when the grid area is too short for four
+            // rows. `InventoryContent` already removed the footer height from
+            // this resolver.
             let available = resolver.available_area();
-            let available_height = available.height.unwrap_or(INVENTORY_ROWS as f32 * 32.0 + FOOTER_RESERVE);
+            let available_height = available.height.unwrap_or(INVENTORY_ROWS as f32 * 32.0);
             let slot_size = (available.width / INVENTORY_COLUMNS as f32)
                 .min(32.0)
-                .min((available_height - FOOTER_RESERVE) / INVENTORY_ROWS as f32)
+                .min(available_height / INVENTORY_ROWS as f32)
                 .max(16.0)
                 .floor();
             // Do not let the row splitter distribute extra width across the ten
