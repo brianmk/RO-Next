@@ -1994,3 +1994,92 @@ pub struct ChangeGuildPacket {
     pub emblem_id: u32,
     pub account_id: u32,
 }
+
+/// `ZC_HOSKILLINFO_LIST` (0x0235): the homunculus skill list.
+///
+/// Variable length; each entry is `PACKET_ZC_HOSKILLINFO_LIST_sub` (37 bytes at
+/// PACKETVER 20190605): skill id, `inf` type flags, unknown, level, SP cost,
+/// range, name and the upgradable flag.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0235)]
+#[variable_length]
+pub struct HomunculusSkillListPacket2019 {
+    #[repeating_remaining]
+    pub skills: Vec<HomunculusSkillListEntry>,
+}
+
+/// One `ZC_HOSKILLINFO_LIST` entry.
+#[derive(Debug, Clone, ByteConvertable, FixedByteSize)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+pub struct HomunculusSkillListEntry {
+    pub skill_id: u16,
+    /// rAthena `skill_get_inf` flags (`1` attack, `2` ground, `4` self,
+    /// `16` support, `32` trap).
+    pub skill_type: u16,
+    pub unknown: u16,
+    pub level: u16,
+    pub spell_point_cost: u16,
+    pub attack_range: u16,
+    #[length(24)]
+    pub name: String,
+    pub upgradable: u8,
+}
+
+/// `ZC_HOSKILLINFO_UPDATE` (0x0239): one homunculus skill changed.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0239)]
+#[packet_size(11)]
+pub struct HomunculusSkillUpdatePacket2019 {
+    pub skill_id: u16,
+    pub level: i16,
+    pub spell_point_cost: i16,
+    pub attack_range: i16,
+    pub upgradable: u8,
+}
+
+/// `CZ_HOMUN_ATTACK` (0x0233): make the homunculus attack a target.
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0233)]
+#[packet_size(11)]
+pub struct HomunculusAttackPacket {
+    pub homunculus_id: EntityId,
+    pub target_id: EntityId,
+    /// Non-zero keeps the attack going (the server passes this to
+    /// `unit_attack` as the continuous flag).
+    pub action_type: u8,
+}
+
+/// `CZ_REQUEST_MOVETOOWNER` (0x0234): recall the homunculus to its master.
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0234)]
+#[packet_size(6)]
+pub struct HomunculusMoveToMasterPacket {
+    pub homunculus_id: EntityId,
+}
+
+/// `CZ_CHANGE_HOMUN_NAME` (0x0231): rename the local homunculus.
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0231)]
+#[packet_size(26)]
+pub struct HomunculusRenamePacket {
+    #[length(24)]
+    pub name: String,
+}
+
+/// `CZ_COMMAND_MER` (0x022D): homunculus menu command.
+///
+/// rAthena reads `<type>.W <command>.B` (5 bytes): `0` = information,
+/// `1` = feed, `2` = delete/vaporize.
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x022D)]
+#[packet_size(5)]
+pub struct HomunculusCommandPacket {
+    pub command_type: u16,
+    pub command: u8,
+}

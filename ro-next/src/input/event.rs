@@ -360,6 +360,8 @@ pub enum InputEvent {
         skill_type: SkillType,
         /// Level to cast the skill at.
         level: SkillLevel,
+        /// Whether the skill belongs to the homunculus instead of the player.
+        homunculus: bool,
     },
     /// Switch the visible hotbar tab (F11/F12 like a paging key).
     CycleHotbarTab {
@@ -373,6 +375,30 @@ pub enum InputEvent {
     UseSkillInSlot {
         /// Slot of the hotbar that the skill is bound to.
         slot: HotbarSlot,
+    },
+    /// Open the homunculus status/skill window.
+    OpenHomunculusWindow,
+    /// Use one of the homunculus skills from the homunculus window.
+    UseHomunculusSkill {
+        skill_id: SkillId,
+        skill_type: SkillType,
+        level: SkillLevel,
+    },
+    /// Recall the homunculus to the player.
+    HomunculusMoveToMaster,
+    /// Feed the homunculus from the inventory.
+    HomunculusFeed,
+    /// Vaporize/delete the homunculus.
+    HomunculusVaporize,
+    /// Rename the homunculus.
+    HomunculusRename {
+        name: String,
+    },
+    /// Arm the next world click as a homunculus attack command.
+    BeginHomunculusAttack,
+    /// Send the armed homunculus attack at the clicked entity.
+    HomunculusAttack {
+        target_entity_id: EntityId,
     },
     /// Use a learned skill directly, e.g. by double clicking it in the skill
     /// tree. Skills that require a target start a target selection, self cast

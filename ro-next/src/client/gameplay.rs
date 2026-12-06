@@ -831,11 +831,7 @@ impl Client {
     /// The server dispatches the skill by its id (`SKILL_CHK_HOMUN` in
     /// `clif_parse_UseSkillToId`), so the client sends the ordinary
     /// `CZ_USE_SKILL` packets; only the source position/range checks differ.
-    pub(crate) fn use_homunculus_skill(&mut self, skill_id: SkillId, skill_type: SkillType, level: SkillLevel, client_tick: ClientTick) {
-        if self.aftercast_act_active(client_tick) {
-            return;
-        }
-
+    pub(crate) fn use_homunculus_skill(&mut self, skill_id: SkillId, skill_type: SkillType, level: SkillLevel, _client_tick: ClientTick) {
         match skill_type {
             SkillType::Passive => self.push_localized_chat(client_state().localization().chat_skill_passive(), &[(
                 "skill",

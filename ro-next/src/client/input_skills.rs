@@ -331,10 +331,40 @@ impl Client {
             skill_id,
             skill_type,
             level,
+            homunculus,
         } = event
         else {
             unreachable!("handle_input_cast_skill called with a different event variant");
         };
+
+        if homunculus {
+            // The server routes the skill id to the homunculus; the client
+            // only has to send the same target/ground packets. No player range
+            // check applies: the homunculus can be somewhere else.
+            match skill_type {
+                SkillType::Attack | SkillType::Support => {
+                    if let PickerTarget::Entity(entity_id) = input_report.mouse_target {
+                        let _ = self.networking_system.cast_skill(skill_id, level, entity_id);
+                    }
+                }
+                SkillType::Ground | SkillType::Trap => {
+                    if let PickerTarget::Tile { x, y } = input_report.mouse_target {
+                        let _ = self.networking_system.cast_ground_skill(skill_id, level, TilePosition { x, y });
+                    }
+                }
+                SkillType::SelfCast => {
+                    if let Some(entity_id) = self.homunculus_entity_id() {
+                        let _ = self.networking_system.cast_skill(skill_id, level, entity_id);
+                    }
+                }
+                SkillType::Passive => self.push_localized_chat(client_state().localization().chat_skill_passive(), &[(
+                    "skill",
+                    &skill_id.0.to_string(),
+                )]),
+            }
+
+            return;
+        }
 
         // The skill type comes from the skill the player selected (hotbar or
         // skill tree); the learned list is only used for the range, with a

@@ -2423,3 +2423,53 @@ fn zero_damage_attack_is_a_miss_not_a_lucky_dodge() {
     assert_eq!(*damage_amount, None);
     assert!(!*lucky_dodge, "DMG_NORMAL with damage 0 is a miss");
 }
+
+#[test]
+fn homunculus_skill_list_and_update_are_parsed() {
+    let mut handler = NetworkingSystem::create_map_server_packet_handler(NoPacketCallback, SupportedPacketVersion::_20220406)
+        .unwrap_or_else(|_| panic!("could not create the map-server handler"));
+
+    let mut data = vec![0x35, 0x02];
+    data.extend_from_slice(&(4u16 + 37u16).to_le_bytes());
+    data.extend_from_slice(&8001u16.to_le_bytes());
+    data.extend_from_slice(&16u16.to_le_bytes());
+    data.extend_from_slice(&0u16.to_le_bytes());
+    data.extend_from_slice(&3u16.to_le_bytes());
+    data.extend_from_slice(&24u16.to_le_bytes());
+    data.extend_from_slice(&9u16.to_le_bytes());
+    let mut name = [0u8; 24];
+    name[..4].copy_from_slice(b"Heal");
+    data.extend_from_slice(&name);
+    data.push(1);
+
+    let events = feed(&mut handler, &data);
+    let [NetworkEvent::HomunculusSkillList { skills }] = events.0.as_slice() else {
+        panic!("homunculus skill list did not produce a skill-list event: {:?}", events.0);
+    };
+    assert_eq!(skills.len(), 1);
+    assert_eq!(skills[0].skill_id, 8001);
+    assert_eq!(skills[0].skill_type, 16);
+    assert_eq!(skills[0].level, 3);
+    assert_eq!(skills[0].spell_point_cost, 24);
+    assert_eq!(skills[0].name.trim_end_matches('\0'), "Heal");
+
+    let mut update = vec![0x39, 0x02];
+    update.extend_from_slice(&8001u16.to_le_bytes());
+    update.extend_from_slice(&4i16.to_le_bytes());
+    update.extend_from_slice(&30i16.to_le_bytes());
+    update.extend_from_slice(&10i16.to_le_bytes());
+    update.push(0);
+
+    let events = feed(&mut handler, &update);
+    let [NetworkEvent::HomunculusSkillUpdated {
+        skill_id,
+        level,
+        spell_point_cost,
+        attack_range,
+        upgradable,
+    }] = events.0.as_slice()
+    else {
+        panic!("homunculus skill update did not produce an update event: {:?}", events.0);
+    };
+    assert_eq!((*skill_id, *level, *spell_point_cost, *attack_range, *upgradable), (8001, 4, 30, 10, false));
+}

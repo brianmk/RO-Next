@@ -118,8 +118,6 @@ pub const FRAMING_NOOPS: &[(u16, &str)] = &[
     (0x01AA, "ZC_PET_ACT: pet action; no pet UI"),
     (0x022F, "ZC_FEED_MER: mercenary hunger update; no mercenary UI"),
     (0x0230, "ZC_CHANGESTATE_MER: mercenary state; no mercenary UI"),
-    (0x0235, "ZC_HOSKILLINFO_LIST: homunculus skill list; no homunculus UI"),
-    (0x0239, "ZC_HOSKILLINFO_UPDATE: homunculus skill update; no homunculus UI"),
     (0x0191, "ZC_TALKBOX_CHATCONTENTS: talkbox contents; no talkbox UI"),
     (0x019E, "ZC_START_CAPTURE: monster capture start; no capture UI"),
     (0x01A0, "ZC_TRYCAPTURE_MONSTER: monster capture attempt; no capture UI"),

@@ -26,8 +26,24 @@ impl Client {
 
         if let Some(kind) = kind {
             self.interface.close_window_with_class(WindowClass::CompanionInfo);
-            self.interface.open_window(CompanionInfoWindow::new(entity_id, kind));
+            match kind {
+                CompanionKind::Homunculus => self.interface.open_window(HomunculusWindow),
+                _ => self.interface.open_window(CompanionInfoWindow::new(entity_id, kind)),
+            }
         }
+    }
+
+    /// `InputEvent::OpenHomunculusWindow`.
+    pub(crate) fn handle_input_open_homunculus_window(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
+        let InputEvent::OpenHomunculusWindow = event else {
+            unreachable!("handle_input_open_homunculus_window called with a different event variant");
+        };
+
+        // The game menu is modal; close it before opening the window so the
+        // new window is not hidden behind it.
+        self.interface.close_window_with_class(WindowClass::Menu);
+        self.interface.close_window_with_class(WindowClass::CompanionInfo);
+        self.interface.open_window(HomunculusWindow);
     }
 
     /// `InputEvent::OpenBookPage`.

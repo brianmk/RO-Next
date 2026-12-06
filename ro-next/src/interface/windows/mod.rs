@@ -20,6 +20,7 @@ mod clan;
 #[cfg(feature = "debug")]
 mod commands;
 mod companion;
+mod homunculus;
 mod context_menu;
 mod dialog;
 mod emote_picker;
@@ -98,6 +99,7 @@ pub use self::clan::ClanWindow;
 #[cfg(feature = "debug")]
 pub use self::commands::CommandsWindow;
 pub use self::companion::{CompanionInfoWindow, CompanionKind};
+pub use self::homunculus::HomunculusWindow;
 pub use self::context_menu::{CharacterContextMenuWindow, ItemContextMenuWindow, ItemStorageAction};
 pub use self::dialog::{DialogWindow, DialogWindowState};
 pub use self::emote_picker::EmotePickerWindow;

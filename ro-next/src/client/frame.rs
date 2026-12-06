@@ -1831,6 +1831,7 @@ impl Client {
         let is_mouse_mode_default = mouse_mode.is_default();
         let last_walking_destination = mouse_mode.walk_destination();
         let skill_target = mouse_mode.skill_target();
+        let homunculus_attack = mouse_mode.is_homunculus_attack();
 
         let allocations_after_sim = crate::perf::thread_allocation_snapshot();
         let after_sim = std::time::Instant::now();
@@ -1963,7 +1964,17 @@ impl Client {
                                 shop_name,
                             });
                         }
-                    } else if let Some((_, skill_id, skill_type, level)) = skill_target {
+                    } else if homunculus_attack {
+                        interface_frame.set_mouse_mode(MouseMode::Default);
+
+                        if mouse_button == MouseButton::Left
+                            && let PickerTarget::Entity(entity_id) = input_report.mouse_target
+                        {
+                            self.input_event_buffer.push(InputEvent::HomunculusAttack {
+                                target_entity_id: entity_id,
+                            });
+                        }
+                    } else if let Some((_, skill_id, skill_type, level, homunculus)) = skill_target {
                         // A skill target is being selected. Any click ends the
                         // selection, and a left click casts the skill at whatever
                         // is under the cursor. The mode is reset here explicitly
@@ -1976,6 +1987,7 @@ impl Client {
                                 skill_id,
                                 skill_type,
                                 level,
+                                homunculus,
                             });
                         }
                     } else if mouse_button == MouseButton::Left {
@@ -2088,7 +2100,7 @@ impl Client {
             }
 
             if let Some(delta) = input_report.scroll {
-                if let Some((slot, skill_id, skill_type, level)) = skill_target {
+                if let Some((slot, skill_id, skill_type, level, homunculus)) = skill_target {
                     // While selecting a skill target the mouse wheel adjusts the
                     // cast level instead of zooming, like in the original client.
                     let maximum_level = match slot {
@@ -2098,6 +2110,12 @@ impl Client {
                             .get_skill_in_slot(slot)
                             .as_ref()
                             .map(|skill| skill.maximum_level.0)
+                            .unwrap_or(1),
+                        None if homunculus => self
+                            .client_state
+                            .follow(client_state().companion())
+                            .homunculus_skill(skill_id)
+                            .map(|skill| skill.level.0)
                             .unwrap_or(1),
                         None => self
                             .client_state
@@ -2118,6 +2136,7 @@ impl Client {
                         skill_id,
                         skill_type,
                         level,
+                        homunculus,
                     });
                 } else if is_interface_hovered {
                     interface_state_changed = true;
@@ -2172,8 +2191,8 @@ impl Client {
                 is_mouse_mode_default,
                 is_interface_hovered: interface_frame.is_interface_hovered(),
                 last_walking_destination,
-                is_targeting_ground_skill: matches!(skill_target, Some((_, _, SkillType::Ground | SkillType::Trap, _))),
-                skill_target_level: skill_target.map(|(_, _, _, level)| level),
+                is_targeting_ground_skill: matches!(skill_target, Some((_, _, SkillType::Ground | SkillType::Trap, _, _))),
+                skill_target_level: skill_target.map(|(_, _, _, level, _)| level),
                 buffered_action: *self.client_state.follow(client_state().buffered_action()),
                 #[cfg(feature = "debug")]
                 render_options: &render_options,
@@ -2320,6 +2339,7 @@ impl Client {
             animation_timer_ms,
             ambient_light_color: environment_sample.ambient_light_color,
             brightness,
+            ambient_occlusion: *self.client_state.follow(client_state().graphics_settings().ambient_occlusion()),
             stylized_lighting,
             moon_fill: environment_sample.moon_fill,
             weather: if *self.client_state.follow(client_state().graphics_settings().weather()) {

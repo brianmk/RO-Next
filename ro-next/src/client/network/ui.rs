@@ -276,6 +276,35 @@ impl Client {
             .apply_homunculus_parameter_change(parameter, value);
     }
 
+    /// `NetworkEvent::HomunculusSkillList`.
+    pub(crate) fn handle_homunculus_skill_list(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::HomunculusSkillList { skills } = event else {
+            unreachable!("handle_homunculus_skill_list called with a different event variant");
+        };
+
+        self.client_state
+            .follow_mut(client_state().companion())
+            .apply_homunculus_skill_list(skills);
+    }
+
+    /// `NetworkEvent::HomunculusSkillUpdated`.
+    pub(crate) fn handle_homunculus_skill_updated(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::HomunculusSkillUpdated {
+            skill_id,
+            level,
+            spell_point_cost,
+            attack_range,
+            upgradable,
+        } = event
+        else {
+            unreachable!("handle_homunculus_skill_updated called with a different event variant");
+        };
+
+        self.client_state
+            .follow_mut(client_state().companion())
+            .apply_homunculus_skill_update(skill_id, level, spell_point_cost, attack_range, upgradable);
+    }
+
     /// `NetworkEvent::MercenaryInfo`.
     pub(crate) fn handle_mercenary_info(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
         let NetworkEvent::MercenaryInfo { info } = event else {
