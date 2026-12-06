@@ -67,15 +67,14 @@ where
             theme: InterfaceThemeType::InGame,
             closable: true,
             // Official inventory: ten 32 pixel cells per row plus the border.
-            // The slot grid is painted into `itemwin_mid.bmp`, so the window has
-            // to keep its authored size; stretching it only stretches the
-            // background cells away from the item boxes (items then overflow
-            // into the zeny/sort/cart footer).
-            resizable: false,
+            // The grid caps the cells at 32 px so the tiled `itemwin_mid`
+            // background stays aligned when the window is widened; the cells
+            // shrink below that only when the window is too short for four
+            // rows plus the footer.
+            resizable: true,
             minimum_width: 351.0,
-            maximum_width: 351.0,
+            maximum_width: 1200.0,
             minimum_height: 183.0,
-            maximum_height: 183.0,
             elements: Sidebar::new(
                 // Vertical tab strip of the official 2019 inventory.
                 23.0,
@@ -357,6 +356,8 @@ struct InventoryGrid<A, B> {
     /// Positions in the inventory vector that are currently built into the
     /// grid.
     shown_positions: Option<Vec<usize>>,
+    /// Square cell edge used by the currently built rows.
+    slot_size: f32,
     rows: Vec<ElementBox<ClientState>>,
 }
 
@@ -366,6 +367,7 @@ impl<A, B> InventoryGrid<A, B> {
             items_path,
             settings_path,
             shown_positions: None,
+            slot_size: 32.0,
             rows: Vec::new(),
         }
     }
@@ -390,6 +392,26 @@ where
             let selected_tab = *state.follow(self.settings_path.inventory_tab());
             let items = state.follow(self.items_path);
 
+            // The inventory panel tiles `itemwin_mid.bmp` at its native 32 px
+            // cell size. Keep the item boxes on that same grid: cap the cell at
+            // 32 px and reserve the footer strip below the four rows. If the
+            // window is made shorter, shrink the cells instead of letting the
+            // rows overlap the zeny/sort/cart footer.
+            const FOOTER_RESERVE: f32 = 55.0;
+            let available = resolver.available_area();
+            let available_height = available.height.unwrap_or(INVENTORY_ROWS as f32 * 32.0 + FOOTER_RESERVE);
+            let slot_size = (available.width / INVENTORY_COLUMNS as f32)
+                .min(32.0)
+                .min((available_height - FOOTER_RESERVE) / INVENTORY_ROWS as f32)
+                .max(16.0)
+                .floor();
+            // Do not let the row splitter distribute extra width across the ten
+            // boxes: that turns the cells into rectangles and the icons no
+            // longer sit in the painted slots.
+            if available.width > slot_size * INVENTORY_COLUMNS as f32 {
+                resolver.reduce_available_width(available.width - slot_size * INVENTORY_COLUMNS as f32);
+            }
+
             let mut positions: Vec<usize> = items
                 .iter()
                 .enumerate()
@@ -407,8 +429,9 @@ where
                 positions.sort_by_key(|position| (items[*position].item_id.0, *position));
             }
 
-            if self.shown_positions.as_deref() != Some(&positions) {
+            if self.shown_positions.as_deref() != Some(&positions) || (self.slot_size - slot_size).abs() > f32::EPSILON {
                 let shown_positions = positions;
+                self.slot_size = slot_size;
                 self.rows.clear();
 
                 for row in 0..INVENTORY_ROWS {
@@ -421,7 +444,7 @@ where
                             let slot = row * INVENTORY_COLUMNS + column;
                             // Items beyond the last one of the tab render as empty boxes.
                             let position = shown_positions.get(slot).copied().unwrap_or(usize::MAX);
-                            ItemBox::component_new(items_path.index(position), ItemSource::Inventory, 32.0)
+                            ItemBox::component_new(items_path.index(position), ItemSource::Inventory, slot_size)
                                     .with_plain_style()
                                     .with_context_menu(ItemBoxContextMenu::Inventory)
                         }),

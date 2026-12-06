@@ -348,8 +348,10 @@ where
             && let Some(texture) = item.metadata.texture.as_ref()
         {
             let texture_size = match self.plain {
-                // Official cells keep a four pixel inset around the icon.
-                true => (self.size - 8.0).clamp(1.0, layout_info.area.width.min(layout_info.area.height)),
+                // Fill the square cell. The item textures carry their own
+                // transparent padding; an extra inset made them look tiny in a
+                // widened inventory.
+                true => layout_info.area.width.min(layout_info.area.height).max(1.0),
                 false => layout_info.area.width.min(layout_info.area.height),
             };
             let texture_area = Area {
