@@ -24,8 +24,8 @@
 // Icons are file names inside `data\texture\effect\`; aura textures are
 // paths relative to `data\texture\`.
 //
-// 597 client titles, 768 explicit client
-// icons and 313 classic icons were extracted; 803 statuses
+// 597 client titles, 784 explicit client
+// icons and 313 classic icons were extracted; 818 statuses
 // have presentation data and 18 of them have an aura.
 (
     provenance: "Status-effect presentation data: official client/server names, icons, categories, value labels and persistent aura specs",
@@ -1540,9 +1540,114 @@
             stack: Single,
         ),
         (
+            id: 212,
+            icon: "글로리아.tga",
+            category: Buff,
+            refresh: Replace,
+            stack: Single,
+        ),
+        (
+            id: 213,
+            icon: "글로리아.tga",
+            category: Buff,
+            refresh: Replace,
+            stack: Single,
+        ),
+        (
+            id: 214,
+            icon: "글로리아.tga",
+            category: Buff,
+            refresh: Replace,
+            stack: Single,
+        ),
+        (
+            id: 215,
+            icon: "글로리아.tga",
+            category: Buff,
+            refresh: Replace,
+            stack: Single,
+        ),
+        (
+            id: 216,
+            icon: "글로리아.tga",
+            category: Buff,
+            refresh: Replace,
+            stack: Single,
+        ),
+        (
             id: 217,
             name: "Riding Gryphon",
-            icon: "라이딩.tga",
+            icon: "글로리아.tga",
+            category: Buff,
+            refresh: Replace,
+            stack: Single,
+        ),
+        (
+            id: 218,
+            icon: "글로리아.tga",
+            category: Buff,
+            refresh: Replace,
+            stack: Single,
+        ),
+        (
+            id: 219,
+            icon: "글로리아.tga",
+            category: Buff,
+            refresh: Replace,
+            stack: Single,
+        ),
+        (
+            id: 220,
+            icon: "글로리아.tga",
+            category: Buff,
+            refresh: Replace,
+            stack: Single,
+        ),
+        (
+            id: 221,
+            icon: "글로리아.tga",
+            category: Buff,
+            refresh: Replace,
+            stack: Single,
+        ),
+        (
+            id: 222,
+            icon: "글로리아.tga",
+            category: Buff,
+            refresh: Replace,
+            stack: Single,
+        ),
+        (
+            id: 223,
+            icon: "글로리아.tga",
+            category: Buff,
+            refresh: Replace,
+            stack: Single,
+        ),
+        (
+            id: 224,
+            icon: "글로리아.tga",
+            category: Buff,
+            refresh: Replace,
+            stack: Single,
+        ),
+        (
+            id: 225,
+            icon: "글로리아.tga",
+            category: Buff,
+            refresh: Replace,
+            stack: Single,
+        ),
+        (
+            id: 226,
+            icon: "글로리아.tga",
+            category: Buff,
+            refresh: Replace,
+            stack: Single,
+        ),
+        (
+            id: 227,
+            icon: "글로리아.tga",
             category: Buff,
             refresh: Replace,
             stack: Single,

@@ -87,7 +87,16 @@ def parse_switch_icons(path: Path) -> dict[str, tuple[str, str]]:
         priority = PRIORITY_BY_TYPE[int(parts[position])]
         body = parts[position + 1]
         for match in re.finditer(r"case\s+(EFST_[A-Z0-9_]+)\s*:", body):
-            returned = re.search(r'return\s+"effect\\\\([^"]+)"', body[match.end() : match.end() + 600])
+            # Grouped case labels share the next `return` (e.g. the long
+            # EFST_PET..EFST_DA_EARPLUG group), so search the whole segment up
+            # to the next `break`/closing brace instead of an arbitrary window.
+            segment = body[match.end() :]
+            stop = len(segment)
+            for marker in ("\n      break;", "\n    }", "\n      }"):
+                position = segment.find(marker)
+                if position >= 0:
+                    stop = min(stop, position)
+            returned = re.search(r'return\s+"effect\\\\([^"]+)"', segment[:stop])
             if returned:
                 icon = returned.group(1)
                 result.setdefault(match.group(1), (icon, priority))
