@@ -164,6 +164,7 @@ impl Client {
                     match self.client_state.try_follow(this_entity()).is_none() {
                         true => {
                             // Load of main menu map
+                            self.map_name_display = None;
                             let map = self.map.insert(map);
 
                             map.set_ambient_sound_sources(&self.audio_engine);
@@ -216,6 +217,10 @@ impl Client {
                             self.session.map_assets_loaded();
                             self.current_map_name = Some(map_name.clone());
                             let map = self.map.insert(map);
+                            self.map_name_display = map.display_name.as_ref().map(|name| MapNameDisplay {
+                                name: name.clone(),
+                                started_at: std::time::Instant::now(),
+                            });
 
                             // A 0x0AC7 server move waits for the destination
                             // map to load before connecting to the new

@@ -634,6 +634,7 @@ impl Client {
             guild_emblems: GuildEmblemCache::default(),
             transient_asset_notices: TransientAssetNoticeLimiter::default(),
             current_map_name: None,
+            map_name_display: None,
             level_99_aura_style_cell: Arc::new(AtomicU8::new(AuraStyle::Auto.encode())),
             level_99_aura_entities: HashSet::new(),
             skill_sound_gate: SkillSoundGate::default(),

@@ -1349,6 +1349,33 @@ impl Client {
             );
         }
 
+        // The mapnametable display name is shown for five seconds after a map
+        // load, like the official client's map sign. The last second fades out.
+        if let Some((name, elapsed)) = self
+            .map_name_display
+            .as_ref()
+            .map(|display| (display.name.clone(), display.started_at.elapsed().as_secs_f32()))
+        {
+            if elapsed >= 5.0 {
+                self.map_name_display = None;
+            } else if self.show_interface {
+                let alpha = if elapsed > 4.0 { (5.0 - elapsed).clamp(0.0, 1.0) } else { 1.0 };
+                let window_size = self.graphics_engine.get_window_size();
+                let position = ScreenPosition {
+                    left: window_size.x as f32 * 0.5,
+                    top: window_size.y as f32 * 0.12,
+                };
+
+                self.top_interface_renderer.render_text(
+                    &name,
+                    position,
+                    Color::rgba(1.0, 1.0, 1.0, alpha),
+                    FontSize(36.0),
+                    AlignHorizontal::Center,
+                );
+            }
+        }
+
         if self.show_interface {
             self.mouse_cursor.render(
                 &self.top_interface_renderer,

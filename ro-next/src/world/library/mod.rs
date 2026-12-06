@@ -10,6 +10,7 @@ mod item_stats;
 mod item_stats_fallback;
 pub(crate) mod job_alias;
 mod job_identity;
+mod map_names;
 mod map_sky_data;
 mod monster_database;
 mod monster_skill_actions;
@@ -54,6 +55,7 @@ pub(crate) use self::item_stats::{
     validate as validate_item_stats_data, validate_compiled as validate_compiled_item_stats,
 };
 pub use self::job_identity::JobIdentity;
+pub use self::map_names::MapNames;
 pub use self::map_sky_data::MapSkyData;
 pub use self::monster_database::{MonsterDatabase, MonsterEntry};
 pub(crate) use self::monster_skill_actions::{MonsterSkillAction, action_for_name as monster_skill_action_for_name};
@@ -92,6 +94,7 @@ pub struct Library {
     item_info_table: <ItemInfo as Table>::Storage,
     item_display_names: ItemDisplayNames,
     map_sky_data_table: <MapSkyData as Table>::Storage,
+    map_names: MapNames,
     skill_information_table: <SkillListInformation as Table>::Storage,
     skill_requirements_table: <SkillListRequirements as Table>::Storage,
     skill_tree_table: <SkillTreeLayout as Table>::Storage,
@@ -106,6 +109,11 @@ pub struct Library {
 }
 
 impl Library {
+    /// Display name of a map from `data\mapnametable.txt`, if present.
+    pub fn map_display_name(&self, map: &str) -> Option<&str> {
+        self.map_names.display_name(map)
+    }
+
     pub fn new(game_file_loader: &GameFileLoader) -> mlua::Result<Self> {
         // The data-driven alias tables (job skill-tree fallbacks, monster
         // sprite aliases, skill icon aliases) are needed while the library
@@ -118,6 +126,7 @@ impl Library {
         let item_info_table = ItemInfo::load(game_file_loader)?;
         let item_display_names = ItemDisplayNames::load(game_file_loader, &item_info_table);
         let map_sky_data_table = MapSkyData::load(game_file_loader)?;
+        let map_names = MapNames::load(game_file_loader);
         let skill_information_table = SkillListInformation::load(game_file_loader)?;
         let skill_requirements_table = SkillListRequirements::load(game_file_loader)?;
         let skill_tree_table = SkillTreeLayout::load(game_file_loader)?;
@@ -166,6 +175,7 @@ impl Library {
             item_info_table,
             item_display_names,
             map_sky_data_table,
+            map_names,
             skill_information_table,
             skill_requirements_table,
             skill_tree_table,

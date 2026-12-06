@@ -147,6 +147,8 @@ pub struct Map {
     object_kdtree: KDTree<ObjectKey, AABB>,
     light_source_kdtree: KDTree<LightSourceKey, Sphere>,
     background_music_track_name: Option<String>,
+    /// Display name from `data\mapnametable.txt`, shown briefly on map entry.
+    pub display_name: Option<String>,
     videos: Mutex<Vec<Video>>,
     minimap: Option<MinimapData>,
     #[cfg(feature = "debug")]
@@ -212,6 +214,7 @@ impl Map {
             object_kdtree,
             light_source_kdtree,
             background_music_track_name,
+            display_name: None,
             videos,
             minimap: None,
             #[cfg(feature = "debug")]

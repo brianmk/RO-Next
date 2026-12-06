@@ -391,6 +391,8 @@ impl MapLoader {
             map.set_minimap(minimap);
         }
 
+        map.display_name = library.map_display_name(&resource_file).map(str::to_owned);
+
         let map = Arc::new(map);
 
         let _result = self.cache.lock().as_mut().unwrap().insert(resource_file.clone(), map.clone());

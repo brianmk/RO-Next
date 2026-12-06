@@ -39,6 +39,12 @@ use crate::*;
 
 pub(crate) static NEXT_POSITION_EFFECT_LIGHT_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x5000_0000);
 
+/// Temporary map-name banner shown after a map finishes loading.
+pub(crate) struct MapNameDisplay {
+    pub name: String,
+    pub started_at: std::time::Instant,
+}
+
 /// Packet callback used in release builds.
 ///
 /// Unknown/unparseable 2019 server packets are logged at debug verbosity
@@ -664,6 +670,8 @@ pub struct Client {
     /// move packet even when the destination is the current map, but reloading
     /// the whole map for that would hide the teleport and stall the client.
     pub(crate) current_map_name: Option<String>,
+    /// Name banner from the mapnametable, shown briefly after a map load.
+    pub(crate) map_name_display: Option<MapNameDisplay>,
 
     pub(crate) particle_holder: ParticleHolder,
     /// Lazily loaded flying-projectile sprite/action pairs, keyed by the
