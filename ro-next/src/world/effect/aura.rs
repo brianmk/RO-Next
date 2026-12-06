@@ -233,8 +233,9 @@ pub fn auto_aura_style(level: usize, transcendent: bool) -> AuraStyle {
 }
 
 /// Global size multiplier applied on top of the tier scale. The official sizes
-/// read too large on our camera, so the whole aura is scaled down by 30%.
-const AURA_SIZE_SCALE: f32 = 0.7;
+/// read too large on our camera, so the whole aura is scaled down by 30%, then
+/// another 20% to keep the ground rings closer to the character.
+const AURA_SIZE_SCALE: f32 = 0.56;
 
 /// Overall size multiplier of the aura for a base level (higher levels get the
 /// larger classic aura).
