@@ -4334,7 +4334,9 @@ fn render_soul_link_glyphs(state: &EffectPrimitiveState, facing: [i16; 2], out: 
             [centre - half, top, 0.0],
         ];
 
-        tei_toward_screen(&mut corners, facing[0], facing[1]);
+        // Keep the billboard upright; the halo rotation folds an XY quad
+        // edge-on (invisible) at the RO camera angle.
+        let _ = facing;
 
         let texture_index = slot.flag1[0] as u8 as usize;
         halo_layer_quad(
