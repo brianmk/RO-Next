@@ -197,7 +197,7 @@ pub(crate) use self::client::*;
 pub use self::client::{SHUTDOWN_SIGNAL, init_tls_rand, log_presentation_fallback_startup_line};
 pub(crate) use crate::graphics::*;
 pub(crate) use crate::input::{
-    BattleModeCommand, InputEvent, InputReport, InputSystem, parse_battle_mode_command, translate_slash_command,
+    BattleModeCommand, InputEvent, InputReport, InputSystem, parse_battle_mode_command,
 };
 pub(crate) use crate::interface::cursor::{MouseCursor, MouseCursorState};
 pub(crate) use crate::interface::resource::{ItemSource, SkillSource};

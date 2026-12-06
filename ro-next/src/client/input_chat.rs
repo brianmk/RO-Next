@@ -417,25 +417,41 @@ impl Client {
             return;
         }
 
-        // Official-client style slash commands (`/go prontera`,
-        // `/warp ...`) are translated into rAthena atcommands
-        // (`@go prontera`, ...); everything else is sent unchanged.
-        let translated_command = translate_slash_command(&text);
+        // `/sit` and `/stand` are client-side action requests, like the
+        // official client. They use RequestActionPacket and the server
+        // confirms the new state with the normal sit/stand packet.
+        if text.trim().eq_ignore_ascii_case("/sit") || text.trim().eq_ignore_ascii_case("/stand") {
+            if let Some(entity_id) = self.client_state.try_follow(this_entity()).map(|entity| entity.get_entity_id()) {
+                let _ = match text.trim().eq_ignore_ascii_case("/sit") {
+                    true => self.networking_system.player_sit(entity_id),
+                    false => self.networking_system.player_stand(entity_id),
+                };
+            }
+            return;
+        }
 
-        let outgoing_text = translated_command.as_deref().unwrap_or(&text);
+        // `/bgm` toggles the background music without opening the settings
+        // window. The normal per-frame audio settings application restarts or
+        // stops the track.
+        if text.trim().eq_ignore_ascii_case("/bgm") {
+            let muted = self.client_state.follow_mut(client_state().audio_settings().background_music_muted());
+            *muted = !*muted;
+            self.client_state.follow(client_state().audio_settings()).save();
+            return;
+        }
 
+        // Everything else is ordinary chat, including text that starts with a
+        // slash. Slash commands are not translated to rAthena atcommands: the
+        // server must receive exactly what was typed so `/...` remains a
+        // normal chat line (and the client-side commands above still win).
         let _ = self
             .networking_system
-            .send_chat_message(self.client_state.follow(client_state().player_name()), outgoing_text);
+            .send_chat_message(self.client_state.follow(client_state().player_name()), &text);
 
         // The server sends ZC_NOTIFY_CHAT (0x008D) only to the
         // surrounding players (AREA_CHAT_WOC excludes the speaker),
         // so our own speech bubble has to be created locally.
-        // Commands produce no speech: their output is sent by the
-        // server as a regular chat message instead.
-        if translated_command.is_none()
-            && let Some(entity_id) = self.client_state.try_follow(this_entity()).map(|entity| entity.get_entity_id())
-        {
+        if let Some(entity_id) = self.client_state.try_follow(this_entity()).map(|entity| entity.get_entity_id()) {
             self.chat_bubbles.push(entity_id, text, MessageColor::Broadcast, client_tick);
         }
     }

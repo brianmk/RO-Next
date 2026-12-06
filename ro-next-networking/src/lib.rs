@@ -1233,6 +1233,20 @@ where
         }
     }
 
+    /// Sits the player down (`/sit`).
+    pub fn player_sit(&mut self, entity_id: EntityId) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(RequestActionPacket::new(entity_id, Action::SitDown)),
+        }
+    }
+
+    /// Stands the player up (`/stand`).
+    pub fn player_stand(&mut self, entity_id: EntityId) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(RequestActionPacket::new(entity_id, Action::StandUp)),
+        }
+    }
+
     pub fn send_emotion(&mut self, emotion: u8) -> Result<(), NotConnectedError> {
         match self.map_server_packet_version()? {
             SupportedPacketVersion::_20220406 => self.send_map_server_packet(RequestEmotionPacket::new(emotion)),
