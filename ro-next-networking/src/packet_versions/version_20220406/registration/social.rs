@@ -36,6 +36,11 @@ where
         health_points: packet.health_points,
         maximum_health_points: packet.maximum_health_points,
     })?;
+    packet_handler.register(|packet: AuraStylePacket| NetworkEvent::AuraStyleChanged {
+        entity_id: ragnarok_packets::EntityId(packet.entity_id),
+        style_id: packet.style_id,
+    })?;
+
     register_ignored_noop::<_, ExchangeUndoPacket2019>(packet_handler)?;
     // 43-byte guild association update; without a consumer the login burst
     // after it (skill list + hotkeys) is lost for guilded characters.
@@ -306,6 +311,16 @@ where
             value: packet.value,
         },
     )?;
+
+    packet_handler.register(|packet: HomunculusSkillListPacket2019| NetworkEvent::HomunculusSkillList { skills: packet.skills })?;
+
+    packet_handler.register(|packet: HomunculusSkillUpdatePacket2019| NetworkEvent::HomunculusSkillUpdated {
+        skill_id: packet.skill_id,
+        level: packet.level,
+        spell_point_cost: packet.spell_point_cost,
+        attack_range: packet.attack_range,
+        upgradable: packet.upgradable != 0,
+    })?;
 
     packet_handler.register(|packet: MercenaryInfoPacket2019| NetworkEvent::MercenaryInfo { info: packet })?;
 

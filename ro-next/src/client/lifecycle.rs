@@ -636,6 +636,7 @@ impl Client {
             current_map_name: None,
             map_name_display: None,
             level_99_aura_style_cell: Arc::new(AtomicU8::new(AuraStyle::Auto.encode())),
+        level_99_aura_style_cells: HashMap::new(),
             level_99_aura_entities: HashSet::new(),
             skill_sound_gate: SkillSoundGate::default(),
             status_aura_flags: HashMap::new(),

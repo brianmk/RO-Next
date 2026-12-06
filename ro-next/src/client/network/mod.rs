@@ -115,6 +115,8 @@ impl Client {
                 NetworkEvent::EntityPickUpItem { .. } => self.handle_entity_pick_up_item(event, client_tick),
                 NetworkEvent::HealEffect { .. } => self.handle_heal_effect(event, client_tick),
                 NetworkEvent::ChangeDirection { .. } => self.handle_change_direction(event, client_tick),
+                NetworkEvent::AuraStyleChanged { .. } => self.handle_aura_style_changed(event, client_tick),
+
                 NetworkEvent::StateChange { .. } => self.handle_state_change(event, client_tick),
                 NetworkEvent::UpdateEntityHealth { .. } => self.handle_update_entity_health(event, client_tick),
                 NetworkEvent::UpdateStat { .. } => self.handle_update_stat(event, client_tick),
@@ -219,6 +221,8 @@ impl Client {
                 NetworkEvent::PetStateChanged { .. } => self.handle_pet_state_changed(event, client_tick),
                 NetworkEvent::HomunculusProperty { .. } => self.handle_homunculus_property(event, client_tick),
                 NetworkEvent::HomunculusParameterChanged { .. } => self.handle_homunculus_parameter_changed(event, client_tick),
+                NetworkEvent::HomunculusSkillList { .. } => self.handle_homunculus_skill_list(event, client_tick),
+                NetworkEvent::HomunculusSkillUpdated { .. } => self.handle_homunculus_skill_updated(event, client_tick),
                 NetworkEvent::MercenaryInfo { .. } => self.handle_mercenary_info(event, client_tick),
                 NetworkEvent::MercenaryParameterChanged { .. } => self.handle_mercenary_parameter_changed(event, client_tick),
                 NetworkEvent::FriendRemoved { .. } => self.handle_friend_removed(event, client_tick),

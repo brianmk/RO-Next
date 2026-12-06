@@ -253,6 +253,14 @@ impl Entity {
         self.get_common().entity_id
     }
 
+    pub fn aura_style(&self) -> Option<crate::settings::AuraStyle> {
+        self.get_common().aura_style()
+    }
+
+    pub fn set_aura_style(&mut self, style: Option<crate::settings::AuraStyle>) {
+        self.get_common_mut().set_aura_style(style);
+    }
+
     pub fn extra_light(&self) -> Option<Color> {
         self.get_common().extra_light
     }

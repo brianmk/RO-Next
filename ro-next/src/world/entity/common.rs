@@ -112,6 +112,11 @@ pub struct Common {
     /// Per-job `.imf` head/body draw order, loaded lazily for players.
     #[hidden_element]
     pub(crate) imf: Option<Arc<Imf>>,
+    /// Server-provided per-character aura style (`ZC_RO_NEXT_AURA`).
+    /// `None` means the packet was not supported/received; the client then
+    /// falls back to its local interface setting.
+    #[hidden_element]
+    pub aura_style: Option<crate::settings::AuraStyle>,
     /// The server's `EFST_PUSH_CART` status is active. Some 2019 servers do
     /// not put the cart option into the entity `effect_state`, so the status
     /// is an independent visibility source for the cart.
@@ -550,6 +555,7 @@ impl Common {
             falcon_returning: false,
             cart_animation: None,
             imf: None,
+            aura_style: None,
             cart_status_active: false,
             cart_kind: 0,
             status_tint: None,
@@ -599,6 +605,16 @@ impl Common {
             scale,
             base_scale: scale,
         }
+    }
+
+    /// Server-provided aura style, if the map server supports the custom
+    /// per-character aura packet.
+    pub fn aura_style(&self) -> Option<crate::settings::AuraStyle> {
+        self.aura_style
+    }
+
+    pub fn set_aura_style(&mut self, style: Option<crate::settings::AuraStyle>) {
+        self.aura_style = style;
     }
 
     /// Whether the entity currently has the hunter falcon option set.

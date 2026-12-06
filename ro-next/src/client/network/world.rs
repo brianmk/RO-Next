@@ -384,6 +384,7 @@ impl Client {
             // Ask the server for the entities around the new position
             // (same load-end acknowledgement as after a real map change).
             let _ = self.networking_system.map_loaded();
+            let _ = self.networking_system.request_aura_styles();
             return;
         }
 
@@ -1363,6 +1364,46 @@ impl Client {
         {
             entity.set_direction(direction);
             entity.set_head_direction(head_direction);
+        }
+    }
+
+    /// `NetworkEvent::AuraStyleChanged` (`ZC_RO_NEXT_AURA`, 0x0B61).
+    ///
+    /// Only newer RO-Next servers send this, and only after the client opted
+    /// in with `CZ_RO_NEXT_GETAURA`. An entity without a style keeps the local
+    /// interface fallback, which is what old clients use.
+    pub(crate) fn handle_aura_style_changed(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::AuraStyleChanged { entity_id, style_id } = event else {
+            unreachable!("handle_aura_style_changed called with a different event variant");
+        };
+
+        let style = u8::try_from(style_id)
+            .map(crate::settings::AuraStyle::decode)
+            .unwrap_or(crate::settings::AuraStyle::Auto);
+
+        let Some(style_cell) = self.level_99_aura_style_cells.get(&entity_id).cloned() else {
+            // The aura may not exist yet (packet arrives before the entity or
+            // before the level check); store the style on the entity so the
+            // next reconciliation creates the right cell.
+            if let Some(entity) = self
+                .client_state
+                .follow_mut(client_state().entities())
+                .iter_mut()
+                .find(|entity| entity.get_entity_id() == entity_id)
+            {
+                entity.set_aura_style(Some(style));
+            }
+            return;
+        };
+
+        style_cell.store(style.encode(), std::sync::atomic::Ordering::Relaxed);
+        if let Some(entity) = self
+            .client_state
+            .follow_mut(client_state().entities())
+            .iter_mut()
+            .find(|entity| entity.get_entity_id() == entity_id)
+        {
+            entity.set_aura_style(Some(style));
         }
     }
 

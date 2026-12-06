@@ -23,6 +23,7 @@ pub(crate) mod input_character;
 pub(crate) mod input_chat;
 pub(crate) mod input_friends;
 pub(crate) mod input_guild;
+pub(crate) mod input_homunculus;
 pub(crate) mod input_inventory;
 pub(crate) mod input_mail;
 pub(crate) mod input_map;
@@ -594,6 +595,9 @@ pub struct Client {
     pub(crate) level_99_aura_style_cell: Arc<AtomicU8>,
     /// Entities that currently have a level-99 aura effect attached.
     pub(crate) level_99_aura_entities: HashSet<EntityId>,
+    /// Per-entity style cells for server-provided aura styles, so a style
+    /// update can be applied live without recreating the effect.
+    pub(crate) level_99_aura_style_cells: HashMap<EntityId, Arc<AtomicU8>>,
 
     /// Status effects with a persistent glow
     /// ([`crate::world::status_aura_spec`]) that currently have an aura

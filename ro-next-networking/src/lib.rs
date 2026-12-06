@@ -1029,6 +1029,11 @@ where
         }
     }
 
+    /// Opt in to the RO-Next per-entity aura packets.
+    pub fn request_aura_styles(&mut self) -> Result<(), NotConnectedError> {
+        self.send_map_server_packet(AuraStyleRequestPacket::default())
+    }
+
     pub fn map_loaded(&mut self) -> Result<(), NotConnectedError> {
         match self.map_server_packet_version()? {
             SupportedPacketVersion::_20220406 => self.send_map_server_packet(MapLoadedPacket::default()),
@@ -1680,6 +1685,43 @@ where
                 item_id: ItemId(0),
                 refine: 0,
                 card: [0; 4],
+            }),
+        }
+    }
+
+    /// Makes the local homunculus attack `target_id`.
+    pub fn homunculus_attack(&mut self, homunculus_id: EntityId, target_id: EntityId) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(HomunculusAttackPacket {
+                homunculus_id,
+                target_id,
+                action_type: 1,
+            }),
+        }
+    }
+
+    /// Recalls the local homunculus to the player (`CZ_REQUEST_MOVETOOWNER`).
+    pub fn homunculus_move_to_master(&mut self, homunculus_id: EntityId) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(HomunculusMoveToMasterPacket { homunculus_id }),
+        }
+    }
+
+    /// Renames the local homunculus (`CZ_CHANGE_HOMUN_NAME`).
+    pub fn homunculus_rename(&mut self, name: String) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(HomunculusRenamePacket { name }),
+        }
+    }
+
+    /// Sends a homunculus menu command (`CZ_COMMAND_MER`).
+    ///
+    /// `command`: `0` information, `1` feed, `2` delete/vaporize.
+    pub fn homunculus_command(&mut self, command: u8) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(HomunculusCommandPacket {
+                command_type: 0,
+                command,
             }),
         }
     }

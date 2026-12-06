@@ -384,6 +384,13 @@ pub enum NetworkEvent {
         head_direction: usize,
         direction: Direction,
     },
+    /// Per-entity aura style from the RO-Next custom packet (`ZC_RO_NEXT_AURA`,
+    /// 0x0B61). Only clients that sent `CZ_RO_NEXT_GETAURA` receive it.
+    AuraStyleChanged {
+        entity_id: ragnarok_packets::EntityId,
+        style_id: u16,
+    },
+
     /// An entity's option/status state changed (`ZC_STATE_CHANGE`, 0x0229).
     ///
     /// `body_state` is the rAthena `opt1`
@@ -1406,6 +1413,18 @@ pub enum NetworkEvent {
     HomunculusParameterChanged {
         parameter: u16,
         value: i32,
+    },
+    /// `ZC_HOSKILLINFO_LIST` (0x0235): the homunculus skill list.
+    HomunculusSkillList {
+        skills: Vec<HomunculusSkillListEntry>,
+    },
+    /// `ZC_HOSKILLINFO_UPDATE` (0x0239): one homunculus skill changed.
+    HomunculusSkillUpdated {
+        skill_id: u16,
+        level: i16,
+        spell_point_cost: i16,
+        attack_range: i16,
+        upgradable: bool,
     },
     /// `ZC_MER_INIT` (0x029B): full mercenary status sheet.
     MercenaryInfo {

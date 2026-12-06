@@ -258,6 +258,7 @@ impl Client {
                             self.directional_shadow_camera.set_level_bound(map.get_level_bound());
                             self.on_navigation_map_loaded(&map_name);
                             let _ = self.networking_system.map_loaded();
+                            let _ = self.networking_system.request_aura_styles();
                         }
                     }
                 }

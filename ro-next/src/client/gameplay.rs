@@ -366,21 +366,15 @@ impl Client {
     }
 
     pub(crate) fn update_level_99_auras(&mut self) {
-        let style = *self.client_state.follow(client_state().interface_settings().level_99_aura_style());
+        let fallback_style = *self
+            .client_state
+            .follow(client_state().interface_settings().level_99_aura_style());
 
-        self.level_99_aura_style_cell.store(style.encode(), Ordering::Relaxed);
-
-        if style == AuraStyle::Off {
-            for entity_id in self.level_99_aura_entities.drain() {
-                self.effect_holder.remove_unit(entity_id);
-            }
-
-            return;
-        }
+        self.level_99_aura_style_cell.store(fallback_style.encode(), Ordering::Relaxed);
 
         let mut valid_entities = HashSet::new();
 
-        let player_ids: Vec<(EntityId, Point3<f32>, usize, bool)> = self
+        let player_ids: Vec<(EntityId, Point3<f32>, usize, bool, Option<AuraStyle>)> = self
             .client_state
             .follow(client_state().entities())
             .iter()
@@ -394,38 +388,70 @@ impl Client {
                         entity.get_position(),
                         level,
                         entity.is_transcendent_job(),
+                        entity.aura_style(),
                     )
                 })
             })
             .collect();
 
-        for (entity_id, position, level, transcendent) in player_ids {
-            valid_entities.insert(entity_id);
+        for (entity_id, position, level, transcendent, server_style) in player_ids {
+            let style = server_style.unwrap_or(fallback_style);
 
-            if self.level_99_aura_entities.contains(&entity_id) {
+            if style == AuraStyle::Off {
+                if self.level_99_aura_entities.remove(&entity_id) {
+                    self.effect_holder.remove_unit(entity_id);
+                }
+                self.level_99_aura_style_cells.remove(&entity_id);
                 continue;
             }
 
-            let Some(mut aura) = crate::world::Aura::new(self.level_99_aura_style_cell.clone(), level, transcendent, &self.texture_loader)
-            else {
+            valid_entities.insert(entity_id);
+
+            let has_server_cell = self.level_99_aura_style_cells.contains_key(&entity_id);
+            if self.level_99_aura_entities.contains(&entity_id) {
+                // A server style arriving after the aura was created with the
+                // local fallback needs a per-entity cell; drop the old effect
+                // so it is recreated below with the right one.
+                if server_style.is_some() && !has_server_cell {
+                    self.effect_holder.remove_unit(entity_id);
+                    self.level_99_aura_entities.remove(&entity_id);
+                } else {
+                    continue;
+                }
+            }
+
+            let style_cell = match server_style {
+                Some(_) => self
+                    .level_99_aura_style_cells
+                    .entry(entity_id)
+                    .or_insert_with(|| Arc::new(AtomicU8::new(style.encode())))
+                    .clone(),
+                None => self.level_99_aura_style_cell.clone(),
+            };
+            // Keep the cell in sync even when the packet arrived before the
+            // entity existed but after a cell had been created.
+            style_cell.store(style.encode(), Ordering::Relaxed);
+
+            let Some(mut aura) = crate::world::Aura::new(style_cell, level, transcendent, &self.texture_loader) else {
                 continue;
             };
 
             crate::logging::log_debug!(
-                "level-99 aura: created for entity {:?} (level {}, transcendent {})",
+                "level-99 aura: created for entity {:?} (level {}, transcendent {}, style {:?})",
                 entity_id,
                 level,
-                transcendent
+                transcendent,
+                style
             );
             aura.attach_to_entity(entity_id, position);
             self.effect_holder.add_unit(Box::new(aura), entity_id);
             self.level_99_aura_entities.insert(entity_id);
         }
 
-        // Forget auras of entities that are no longer valid (despawned, dead or
-        // below the level threshold). The effect removes itself on its next
-        // update; removing the id here only makes sure it is re-created when
-        // the entity becomes eligible again.
+        // Forget auras of entities that are no longer valid (despawned, dead,
+        // below the level threshold, or switched off). The effect removes itself
+        // on its next update; removing the id here only makes sure it is
+        // re-created when the entity becomes eligible again.
         let stale = self
             .level_99_aura_entities
             .iter()
@@ -434,6 +460,7 @@ impl Client {
             .collect::<Vec<_>>();
         for entity_id in stale {
             self.level_99_aura_entities.remove(&entity_id);
+            self.level_99_aura_style_cells.remove(&entity_id);
         }
     }
 
@@ -793,9 +820,54 @@ impl Client {
                     skill_id,
                     skill_type,
                     level,
+                    homunculus: false,
                 },
             }),
         }
+    }
+
+    /// Uses a homunculus skill selected in the homunculus window.
+    ///
+    /// The server dispatches the skill by its id (`SKILL_CHK_HOMUN` in
+    /// `clif_parse_UseSkillToId`), so the client sends the ordinary
+    /// `CZ_USE_SKILL` packets; only the source position/range checks differ.
+    pub(crate) fn use_homunculus_skill(&mut self, skill_id: SkillId, skill_type: SkillType, level: SkillLevel, client_tick: ClientTick) {
+        if self.aftercast_act_active(client_tick) {
+            return;
+        }
+
+        match skill_type {
+            SkillType::Passive => self.push_localized_chat(client_state().localization().chat_skill_passive(), &[(
+                "skill",
+                &skill_id.0.to_string(),
+            )]),
+            SkillType::SelfCast => {
+                if let Some(entity_id) = self.homunculus_entity_id() {
+                    let _ = self.networking_system.cast_skill(skill_id, level, entity_id);
+                }
+            }
+            skill_type => self.interface.set_mouse_mode(MouseMode::Custom {
+                mode: MouseInputMode::TargetSkill {
+                    slot: None,
+                    skill_id,
+                    skill_type,
+                    level,
+                    homunculus: true,
+                },
+            }),
+        }
+    }
+
+    /// Finds the local homunculus actor by the name from `ZC_PROPERTY_HOMUN`.
+    pub(crate) fn homunculus_entity_id(&self) -> Option<EntityId> {
+        let name = &self.client_state.follow(client_state().companion()).homunculus.as_ref()?.name;
+        self.client_state
+            .follow(client_state().entities())
+            .iter()
+            .find(|entity| {
+                entity.get_entity_type() == EntityType::Homunculus && entity.get_details().map(String::as_str) == Some(name.as_str())
+            })
+            .map(|entity| entity.get_entity_id())
     }
 
     /// Casts a self-cast skill at the local player.
