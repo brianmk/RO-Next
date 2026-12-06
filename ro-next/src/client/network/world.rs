@@ -440,11 +440,29 @@ impl Client {
         // statuses of other entities are dropped with the old session.
         self.entity_lifecycle.on_warp();
         self.asset_retries.clear();
-        let own_entity_id = self.client_state.try_follow(this_entity()).map(|entity| entity.get_entity_id().0);
+        //
+        // The local entity can be missing here on the first map entry: the
+        // map server may send the saved status list (`ZC_MSG_STATE_CHANGE3`
+        // for every status restored from `sc_data`) before the client has
+        // created the player entity. Falling back to the login account id
+        // (which is the entity id the server uses for the player) keeps that
+        // login replay instead of clearing the whole buff bar. The buff bar
+        // hides itself while no player entity exists and shows the retained
+        // statuses as soon as the player is there.
+        let own_entity_id = self
+            .client_state
+            .try_follow(this_entity())
+            .map(|entity| entity.get_entity_id().0)
+            .or_else(|| self.saved_login_data.as_ref().map(|login_data| login_data.account_id.0));
         if let Some(own_entity_id) = own_entity_id {
-            self.client_state
-                .follow_mut(client_state().status_effects())
-                .retain_for_entity(own_entity_id);
+            let status_effects = self.client_state.follow_mut(client_state().status_effects());
+            status_effects.retain_for_entity(own_entity_id);
+            let retained = status_effects.effects().len();
+            if retained > 0 {
+                crate::logging::log_debug!(
+                    "status effects: kept {retained} recovered status effect(s) for entity {own_entity_id} across the map entry"
+                );
+            }
         } else {
             self.client_state.follow_mut(client_state().status_effects()).clear();
         }

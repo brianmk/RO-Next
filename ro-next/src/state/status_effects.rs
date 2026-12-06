@@ -517,6 +517,43 @@ mod tests {
     }
 
     #[test]
+    fn recovered_login_statuses_survive_the_map_entry() {
+        // rAthena restores the saved `sc_data` rows as ordinary status packets
+        // before the player acknowledges the map load. The map-entry handler
+        // must keep exactly those statuses for the local account and drop the
+        // ones that belong to old entities of the previous map session.
+        let mut effects = StatusEffects::default();
+        for status_index in [3_u16, 10, 12] {
+            let definition = status_effect_definition(status_index);
+            effects.apply(
+                20000019,
+                status_index,
+                true,
+                180_000,
+                180_000,
+                [1, 0, 0],
+                0,
+                definition.name.to_owned(),
+                None,
+            );
+        }
+        let other = status_effect_definition(110);
+        effects.apply(95041004, 110, true, 60_000, 60_000, [0; 3], 0, other.name.to_owned(), None);
+
+        effects.retain_for_entity(20000019);
+
+        let recovered: Vec<u16> = effects.effects().iter().map(|effect| effect.status_index()).collect();
+        assert_eq!(recovered, vec![3, 10, 12]);
+        assert!(effects.effects().iter().all(|effect| effect.entity_id() == 20000019));
+        assert!(
+            effects
+                .effects()
+                .iter()
+                .all(|effect| effect.remaining_in_seconds(30_000) == Some(150))
+        );
+    }
+
+    #[test]
     fn retain_for_entity_keeps_only_the_local_statuses() {
         let mut effects = StatusEffects::default();
         let definition = status_effect_definition(110);
