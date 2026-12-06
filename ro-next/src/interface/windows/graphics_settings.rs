@@ -90,6 +90,17 @@ where
             split! {
                 children: (
                     text! {
+                        text: client_state().localization().ui().graphics_brightness_label(),
+                        overflow_behavior: OverflowBehavior::Shrink,
+                    },
+                    slider! {
+                        value: self.settings_path.brightness(),
+                    }
+                )
+            },
+            split! {
+                children: (
+                    text! {
                         text: client_state().localization().ui().graphics_terrain_detail_label(),
                         overflow_behavior: OverflowBehavior::Shrink,
                     },

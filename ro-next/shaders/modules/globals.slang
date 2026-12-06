@@ -39,4 +39,7 @@ public struct GlobalUniforms {
     // `0.0` ignores it (fully dynamic lighting).
     public var baked_light_strength: float2;
     public var _baked_light_padding: float2;
+    // Final-image brightness multiplier (x = 1.0 = unchanged), applied by the
+    // screen blit after the interface has been composited.
+    public var brightness: float4;
 };

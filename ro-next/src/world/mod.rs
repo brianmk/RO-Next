@@ -30,6 +30,7 @@ pub(crate) use self::library::{
     validate_status_visual_data,
 };
 mod light;
+mod lucky_effect;
 mod map;
 mod model;
 mod object;
@@ -67,6 +68,7 @@ pub use self::item_details::*;
 pub use self::jobs::AppearanceAudit;
 pub use self::library::*;
 pub use self::light::*;
+pub use self::lucky_effect::*;
 pub use self::map::*;
 pub use self::model::*;
 pub use self::object::*;

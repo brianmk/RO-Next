@@ -227,6 +227,8 @@ pub struct UiTexts {
     pub graphics_baked_shadow_label: String,
     /// Slider label for `GraphicsSettings::character_light_strength`.
     pub graphics_character_light_label: String,
+    /// Slider label for `GraphicsSettings::brightness`.
+    pub graphics_brightness_label: String,
     /// Dropdown label for `GraphicsSettings::terrain_detail`.
     pub graphics_terrain_detail_label: String,
     /// Dropdown label for `GraphicsSettings::grass_detail`.
@@ -371,6 +373,7 @@ impl Default for UiTexts {
             graphics_lighting_mode_label: "Lighting mode".to_owned(),
             graphics_baked_shadow_label: "Baked shadows".to_owned(),
             graphics_character_light_label: "Character light".to_owned(),
+            graphics_brightness_label: "Brightness".to_owned(),
             graphics_terrain_detail_label: "Terrain detail".to_owned(),
             graphics_grass_detail_label: "Grass detail".to_owned(),
             graphics_weather_label: "Weather effects".to_owned(),

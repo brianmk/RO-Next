@@ -75,18 +75,36 @@
         hundred_million_marker: 11,
     ),
     // `SpawnDamageMsgEffect` uses `g_session.damageSpriteName` for misses
-    // (WorldObjects.cpp:963-983); `data\sprite\이팩트\miss.spr` is in data.grf.
+    // (WorldObjects.cpp:963-983), i.e. the damage-skin message sprite
+    // (`이팩트\msg`). `msg.act` action 0 motion 0 holds the `Miss` word
+    // at 0.6 cell zoom and 0xF5 cell alpha; `MET_MISS` keeps curMotion 0
+    // and only rises/fades (MsgEffect.cpp:321-331).
     miss: (
-        sprite: "이팩트\\miss",
-        action: "이팩트\\miss",
+        sprite: "이팩트\\msg",
+        action: "이팩트\\msg",
         image: 0,
         cell_x: 0,
-        cell_y: -129,
-        cell_scale_x: 0.3,
-        cell_scale_y: 0.3,
-        width: 101,
-        height: 85,
-        cell_alpha: 101,
+        cell_y: 0,
+        cell_scale_x: 0.6,
+        cell_scale_y: 0.6,
+        width: 49,
+        height: 16,
+        cell_alpha: 245,
+    ),
+    // `MET_LUCKY_EFFECT` (type 17): the lucky-dodge clover. A lucky dodge
+    // (`DMG_LUCY_DODGE`, 11) sends `AM_MAKE_LUCKY` to the defender
+    // (GameObject.cpp:1726-1733), which spawns `MAKETYPE_LUCKY_EFFECT`
+    // (WorldObjects.cpp:1193-1198): the damage-skin sprite (`이팩트\msg`),
+    // ACT action 3, `position.y -= 20` (`AM_SETPOS` default,
+    // MsgEffect.cpp:1861-1866). The action plays its 28 motions once at the
+    // ACT speed (1 frame per motion) and is removed (`MsgEffect.cpp:419-440`):
+    // image 4 is the clover backdrop, image 5 the `Lucky` word from motion 2.
+    // It does not fade and is not gated by the damage-number option.
+    lucky: (
+        sprite: "이팩트\\msg",
+        action: "이팩트\\msg",
+        action_index: 3,
+        spawn_offset: 20.0,
     ),
     // `MET_CRITICAL_EFFECT` (type 15): the sprite drawn *behind* a critical
     // number. `AM_MAKE_CRITICAL_EFFECT` (GameObject.cpp:1632-1636) is only

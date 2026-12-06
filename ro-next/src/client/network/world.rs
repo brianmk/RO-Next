@@ -291,6 +291,36 @@ impl Client {
         }
     }
 
+    /// `NetworkEvent::ServerMove`.
+    pub(crate) fn handle_server_move(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::ServerMove {
+            map_name,
+            position,
+            server_ip,
+            server_port,
+        } = event
+        else {
+            unreachable!("handle_server_move called with a different event variant");
+        };
+
+        let Some(mut login_data) = self.saved_map_login_data else {
+            return;
+        };
+        let Some(saved_login_data) = self.saved_login_data.as_ref().copied() else {
+            return;
+        };
+
+        login_data.server_ip = std::net::IpAddr::V4(server_ip);
+        login_data.server_port = server_port;
+        let _ = saved_login_data;
+
+        // Load the destination map first. The backend connection is opened by
+        // the map-load completion handler, so B's spawn packets arrive after
+        // the client has a map and can create the local player.
+        self.pending_server_move = Some(login_data);
+        self.handle_change_map(NetworkEvent::ChangeMap { map_name, position }, _client_tick);
+    }
+
     /// `NetworkEvent::ChangeMap`.
     pub(crate) fn handle_change_map(&mut self, event: NetworkEvent, client_tick: ClientTick) {
         let NetworkEvent::ChangeMap { map_name, position } = event else {
@@ -813,6 +843,7 @@ impl Client {
             blue_damage,
             skill_id,
             skill_start_tick: _,
+            lucky_dodge,
         } = event
         else {
             unreachable!("handle_damage_effect called with a different event variant");
@@ -1052,6 +1083,22 @@ impl Client {
                 .map(TargetSnapshot::from_entity),
         );
 
+        // The miss sprite is not spawned on the damaged actor: the official
+        // client sends `AM_MAKE_MISS` to the **attacker**
+        // (`GameObject.cpp:1768-1777`), exactly like robrowser's
+        // `target = pkt.damage ? dstEntity : srcEntity`. The dying attacker can
+        // already be in `dead_entities`, so resolve it the same way as the
+        // target; when the client has never seen it, the miss is dropped like
+        // the official `attacker == nullptr` case.
+        let source = resolve_target(
+            source_entity_id,
+            self.client_state
+                .follow(client_state().entities())
+                .iter()
+                .chain(self.client_state.follow(client_state().dead_entities()).iter())
+                .map(TargetSnapshot::from_entity),
+        );
+
         if let Some(target) = target {
             if !self
                 .client_state
@@ -1083,6 +1130,9 @@ impl Client {
             // `g_msgEffectShowSpecial` gates every number type in
             // `CMsgEffect::Render` (`MsgEffect.cpp:1586-1602`), including the
             // miss sprite. The hit feedback and the damage pose are unaffected.
+            // `MET_LUCKY_EFFECT` is deliberately absent from that switch
+            // (`:1586-1602`), so the clover still shows with damage numbers
+            // off.
             let show_damage_numbers = *self.client_state.follow(client_state().game_settings().show_damage_numbers());
             let target_is_player =
                 self.client_state.try_follow(this_entity()).map(|player| player.get_entity_id()) == Some(destination_entity_id);
@@ -1092,19 +1142,34 @@ impl Client {
             // job-based `IsPlayerJob(GetEffectiveJob(-1))` test the official
             // branch uses.
             let monster_target = !target.is_player;
-            // `AM_MAKE_MISS` uses white for monster attackers and red for
-            // players (`GameObject.cpp:1774-1779`).
-            let source_is_monster = self
-                .client_state
-                .follow(client_state().entities())
-                .iter()
-                .find(|entity| entity.get_entity_id() == source_entity_id)
-                .is_some_and(|entity| entity.get_entity_type() == EntityType::Monster);
 
             let direction = target.direction;
             let position = target.position;
 
-            if show_damage_numbers {
+            if lucky_dodge {
+                // `AM_ATTACKED_LUCKY` (id 94) sends `AM_MAKE_LUCKY` on the
+                // defender itself (`RenderObject.cpp:3722-3725`,
+                // `GameObject.cpp:1338-1344`): `MET_LUCKY_EFFECT` (type 17),
+                // `msg.act` action 3, one shot, no fade. There is no miss
+                // number and no hit feedback (`GameObject.cpp:1768`).
+                match crate::world::damage_font::damage_font().and_then(|font| font.lucky_assets()) {
+                    Some(lucky) => {
+                        let spawn_offset = crate::world::damage_number::data().lucky.spawn_offset;
+                        self.particle_holder.spawn_particle(Box::new(crate::world::LuckyEffect::new(
+                            destination_entity_id,
+                            position,
+                            lucky.sprite.clone(),
+                            lucky.actions.clone(),
+                            lucky.action_index,
+                            spawn_offset,
+                        )));
+                    }
+                    None => crate::logging::log_debug!(
+                        "damage feedback: lucky dodge by {} has no msg.act action 3, skipping the clover",
+                        destination_entity_id.0
+                    ),
+                }
+            } else if show_damage_numbers {
                 match damage_amount {
                     Some(amount) => {
                         // `damage /= hitCount` (`RenderObject.cpp:5368`), one
@@ -1127,16 +1192,32 @@ impl Client {
                         }
                     }
                     None => {
-                        let color = match source_is_monster {
-                            true => DamageColor::White,
-                            false => DamageColor::PlayerRed,
-                        };
-                        self.particle_holder.spawn_particle(Box::new(DamageNumber::miss(
-                            destination_entity_id,
-                            position,
-                            color,
-                            direction,
-                        )));
+                        // The miss number is spawned on the attacker, not on
+                        // the defender: `attacker->SendMsg(AM_MAKE_MISS)`
+                        // (`GameObject.cpp:1768-1777`). Its colour is white
+                        // for monster/NPC attackers and red for players
+                        // (`:1774-1779`).
+                        if let Some(source) = source {
+                            let source_is_monster = matches!(
+                                EntityType::from(source.job_id),
+                                EntityType::Monster | EntityType::Npc | EntityType::Warp | EntityType::Hidden
+                            );
+                            let color = match source_is_monster {
+                                true => DamageColor::White,
+                                false => DamageColor::PlayerRed,
+                            };
+                            self.particle_holder.spawn_particle(Box::new(DamageNumber::miss(
+                                source_entity_id,
+                                source.position,
+                                color,
+                                source.direction,
+                            )));
+                        } else {
+                            crate::logging::log_debug!(
+                                "damage feedback: attacker {} is not tracked, skipping the miss number",
+                                source_entity_id.0
+                            );
+                        }
                     }
                 }
 

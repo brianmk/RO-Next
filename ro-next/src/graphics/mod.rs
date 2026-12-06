@@ -128,13 +128,16 @@ pub(crate) struct GlobalUniforms {
     /// Baked lightmap strength: x for the ambient term, y for the sun.
     baked_light_strength: [f32; 2],
     _baked_light_padding: [f32; 2],
+    /// Final-image brightness multiplier (`x` = 1.0 = unchanged), applied by
+    /// the screen blit.
+    brightness: [f32; 4],
 }
 
 // The shader's std140 `GlobalUniforms` is 608 bytes and wgpu binds the whole
 // buffer, so a size mismatch here silently shifts every field after
 // `lighting_view` instead of failing loudly. Sizes and offsets were checked
 // against `spirv-dis` output of the compiled forward pass.
-const _: () = assert!(std::mem::size_of::<GlobalUniforms>() == 608);
+const _: () = assert!(std::mem::size_of::<GlobalUniforms>() == 624);
 
 #[derive(Copy, Clone, Pod, Zeroable)]
 #[repr(C)]
@@ -526,6 +529,7 @@ impl Prepare for GlobalContext {
             _lighting_view_padding: [0; 7],
             baked_light_strength: instructions.uniforms.baked_light_strength,
             _baked_light_padding: [0.0; 2],
+            brightness: [instructions.uniforms.brightness, 0.0, 0.0, 0.0],
         };
 
         self.directional_light_uniforms = DirectionalLightUniforms {

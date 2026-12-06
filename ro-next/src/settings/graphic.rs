@@ -105,13 +105,21 @@ pub struct GraphicsSettings {
     /// `1.0` so that it keeps reproducing the original client.
     #[serde(default = "default_baked_shadow_strength")]
     pub baked_shadow_strength: f32,
-    /// Strength of the light every nearby character throws around itself,
-    /// `0.0..=1.0` (`0.0` disables it).
+    /// Extra strength of the light every nearby character throws around
+    /// itself, `0.0..=1.0` on top of the former maximum.
     ///
-    /// The light only appears when the scene is dark, so this is a taste knob
-    /// and not a day/night switch: at noon it does nothing at all.
+    /// The renderer adds `1.0`, so the **minimum** (`0.0`) is the former
+    /// maximum and the slider can only make the character light stronger.
+    /// The light is active at all times, not only when the scene is dark.
     #[serde(default = "default_character_light_strength")]
     pub character_light_strength: f32,
+    /// Extra brightness applied to the final image, `0.0..=1.0`.
+    ///
+    /// The renderer adds `1.0`, so `0.0` is the normal image and `1.0` doubles
+    /// the final linear colour. It is applied in the screen blit, after the
+    /// interface has been composited, so it brightens the whole client.
+    #[serde(default)]
+    pub brightness: f32,
     pub sdsm: bool,
     pub high_quality_interface: bool,
     /// The resolution of the game window. This is applied while the client is
@@ -133,7 +141,7 @@ fn default_baked_shadow_strength() -> f32 {
 }
 
 fn default_character_light_strength() -> f32 {
-    0.35
+    0.0
 }
 
 fn default_window_resolution() -> WindowResolution {
@@ -160,6 +168,7 @@ impl Default for GraphicsSettings {
             weather: default_weather_enabled(),
             baked_shadow_strength: default_baked_shadow_strength(),
             character_light_strength: default_character_light_strength(),
+            brightness: 0.0,
             sdsm: true,
             high_quality_interface: true,
             window_resolution: default_window_resolution(),

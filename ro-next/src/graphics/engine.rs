@@ -184,6 +184,10 @@ impl GraphicsEngine {
         screen_space_anti_aliasing: ScreenSpaceAntiAliasing,
         high_quality_interface: bool,
     ) {
+        // Defensive clamp: the settings are clamped at startup, but a surface
+        // can be recreated after a settings change or an adapter reset.
+        let msaa = self.capabilities.clamp_msaa(msaa);
+
         if self.surface.is_none() {
             time_phase!("create surface", {
                 let screen_size: ScreenSize = window.inner_size().max(PhysicalSize::new(1, 1)).into();
@@ -612,6 +616,7 @@ impl GraphicsEngine {
     }
 
     pub fn set_msaa(&mut self, msaa: Msaa) {
+        let msaa = self.capabilities.clamp_msaa(msaa);
         if let Some(engine_context) = self.engine_context.as_mut() {
             engine_context.global_context.update_msaa(&self.device, msaa);
 

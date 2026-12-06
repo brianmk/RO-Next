@@ -69,7 +69,7 @@ where
             // Official inventory: ten 32 pixel cells per row plus the border.
             minimum_width: 351.0,
             maximum_width: 351.0,
-            minimum_height: 174.0,
+            minimum_height: 183.0,
             elements: Sidebar::new(
                 // Vertical tab strip of the official 2019 inventory.
                 23.0,

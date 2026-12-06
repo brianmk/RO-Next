@@ -772,11 +772,11 @@ mod unknown_packet {
 /// Human-readable report of server-to-client opcodes in the 2019 registry that
 /// have no handler (neither a real handler nor a classified noop).
 ///
-/// Run with `cargo test -p ro-next-networking --lib report_unregistered_server_packets -- --nocapture`.
-/// Fixed-size unhandled packets are the dangerous ones: the unknown-packet
-/// recovery deliberately cannot skip them without a reliable length, so they
-/// discard the rest of the TCP read and can swallow the login burst (the
-/// `ZC_UPDATE_GDID` 0x016C bug).
+/// Run with `cargo test -p ro-next-networking --lib
+/// report_unregistered_server_packets -- --nocapture`. Fixed-size unhandled
+/// packets are the dangerous ones: the unknown-packet recovery deliberately
+/// cannot skip them without a reliable length, so they discard the rest of the
+/// TCP read and can swallow the login burst (the `ZC_UPDATE_GDID` 0x016C bug).
 #[test]
 fn report_unregistered_server_packets() {
     let map_registered: std::collections::HashSet<u16> = handler(Server::Map)
@@ -802,8 +802,8 @@ fn report_unregistered_server_packets() {
         }
     }
 
-    map_missing.sort_by_key(|(header, _, _)| *header);
-    char_missing.sort_by_key(|(header, _, _)| *header);
+    map_missing.sort_by_key(|(header, ..)| *header);
+    char_missing.sort_by_key(|(header, ..)| *header);
 
     println!("map: {} ZC_ entries with no handler", map_missing.len());
     for (header, name, length) in &map_missing {

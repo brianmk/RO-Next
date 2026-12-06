@@ -353,16 +353,17 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
         // Vending vendors use plain black letters, matching the shop sign. The
         // outlined white/blue name label was hard to read under the sign.
         if entity.get_vending_shop_name().is_some() {
-            self.middle_interface_renderer.render_text(
+            self.middle_interface_renderer
+                .render_text(name, position, Color::BLACK, name_font_size, AlignHorizontal::Center);
+        } else {
+            self.middle_interface_renderer.render_outlined_text(
                 name,
                 position,
+                color,
                 Color::BLACK,
                 name_font_size,
                 AlignHorizontal::Center,
             );
-        } else {
-            self.middle_interface_renderer
-                .render_outlined_text(name, position, color, Color::BLACK, name_font_size, AlignHorizontal::Center);
         }
 
         // Lines below the name are stacked by measuring the text above them, so
@@ -423,7 +424,6 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
                 }
             }
         }
-
     }
 
     /// Draws the classic blue-white spirit spheres around entities with an
@@ -554,7 +554,8 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
                     }
                 }
             }
-        }    }
+        }
+    }
 
     #[inline(always)]
     #[cfg_attr(feature = "debug", ro_next_debug::profile)]

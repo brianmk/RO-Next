@@ -552,6 +552,11 @@ pub struct Client {
     // TODO: Move or remove this.
     pub(crate) saved_login_data: Option<LoginServerLoginData>,
     // TODO: Move or remove this.
+    pub(crate) saved_map_login_data: Option<CharacterServerLoginData>,
+    /// Set when a server move is waiting for the destination map to finish
+    /// loading before the new map-server connection is opened.
+    pub(crate) pending_server_move: Option<CharacterServerLoginData>,
+    // TODO: Move or remove this.
     pub(crate) saved_character_server: Option<CharacterServerInformation>,
     // TODO: Move or remove this.
     pub(crate) saved_login_server_address: Option<SocketAddr>,

@@ -213,6 +213,9 @@ fn skill_damage_event(packet: DisplaySkillEffectAndDamagePacket) -> NetworkEvent
         blue_damage: false,
         skill_id: (packet.skill_id.0 != 0).then_some(packet.skill_id),
         skill_start_tick: Some(packet.start_time),
+        // `ZC_NOTIFY_SKILL` carries no lucky-dodge type; only the attack
+        // packets can report `DMG_LUCY_DODGE`.
+        lucky_dodge: false,
     }
 }
 
@@ -331,6 +334,7 @@ mod tests {
             blue_damage,
             skill_id,
             skill_start_tick,
+            lucky_dodge,
         } = event
         else {
             panic!("expected DamageEffect");
@@ -346,6 +350,7 @@ mod tests {
         assert!(!blue_damage);
         assert_eq!(skill_id.map(|skill_id| skill_id.0), Some(56));
         assert_eq!(skill_start_tick.map(|tick| tick.0), Some(12_345));
+        assert!(!lucky_dodge, "ZC_NOTIFY_SKILL cannot report a lucky dodge");
     }
 
     #[test]

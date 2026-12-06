@@ -51,6 +51,13 @@ where
         NetworkEvent::ChangeMap { map_name, position }
     })?;
 
+    packet_handler.register(|packet: ServerMovePacket| NetworkEvent::ServerMove {
+        map_name: packet.map_name.replace(".gat", ""),
+        position: packet.position,
+        server_ip: packet.server_ip.into(),
+        server_port: packet.server_port,
+    })?;
+
     packet_handler.register(|packet: EntityAppearPacket| NetworkEvent::AddEntity {
         entity_data: packet.into(),
     })?;

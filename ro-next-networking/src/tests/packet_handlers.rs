@@ -2339,3 +2339,87 @@ fn chat_room_packets_emit_room_events() {
         name,
     }] if name == "Guest"));
 }
+
+/// rAthena reports a lucky dodge as `DMG_LUCY_DODGE` (11) in `ZC_NOTIFY_ACT3`
+/// (0x08C8) with `damage == 0`. It must not be dropped: the attack animation
+/// still plays and the defender's clover is driven by the event's
+/// `lucky_dodge` flag, not by a miss (`RenderObject.cpp:3722-3725`,
+/// `GameObject.cpp:1338-1344`).
+#[test]
+fn lucky_dodge_attack_reaches_the_client_as_a_non_damage_event() {
+    let mut handler = NetworkingSystem::create_map_server_packet_handler(NoPacketCallback, SupportedPacketVersion::_20220406).unwrap();
+
+    // 08C8 <src>.L <dst>.L <tick>.L <attackMT>.L <attackedMT>.L <damage>.L
+    //      <isSPDamage>.B <div>.W <type>.B <damage2>.L
+    let mut data = vec![0xC8, 0x08];
+    data.extend_from_slice(&20000076u32.to_le_bytes()); // source
+    data.extend_from_slice(&1002u32.to_le_bytes()); // destination
+    data.extend_from_slice(&123_456u32.to_le_bytes()); // client tick
+    data.extend_from_slice(&480u32.to_le_bytes()); // attack duration
+    data.extend_from_slice(&480u32.to_le_bytes()); // damage delay
+    data.extend_from_slice(&0u32.to_le_bytes()); // damage
+    data.push(0); // isSPDamage
+    data.extend_from_slice(&1u16.to_le_bytes()); // hit count
+    data.push(11); // DMG_LUCY_DODGE
+    data.extend_from_slice(&0u32.to_le_bytes()); // off-hand damage
+
+    let events = feed(&mut handler, &data);
+    let [
+        NetworkEvent::DamageEffect {
+            source_entity_id,
+            destination_entity_id,
+            damage_amount,
+            damage_amount_2,
+            is_critical,
+            skill_id,
+            lucky_dodge,
+            ..
+        },
+    ] = events.0.as_slice()
+    else {
+        panic!("lucky dodge did not produce a damage event: {:?}", events.0);
+    };
+
+    assert_eq!(*source_entity_id, EntityId(20000076));
+    assert_eq!(*destination_entity_id, EntityId(1002));
+    assert_eq!(*damage_amount, None, "a lucky dodge carries no damage");
+    assert_eq!(*damage_amount_2, None);
+    assert!(!*is_critical);
+    assert_eq!(*skill_id, None, "lucky dodge is an auto-attack result");
+    assert!(*lucky_dodge, "the clover is selected by this flag");
+}
+
+/// A plain zero-damage attack (`DMG_NORMAL`, 0) is the official miss: it keeps
+/// `lucky_dodge == false`, so the client spawns `AM_MAKE_MISS` on the attacker
+/// instead of the lucky clover (`GameObject.cpp:1768-1777`).
+#[test]
+fn zero_damage_attack_is_a_miss_not_a_lucky_dodge() {
+    let mut handler = NetworkingSystem::create_map_server_packet_handler(NoPacketCallback, SupportedPacketVersion::_20220406).unwrap();
+
+    let mut data = vec![0xC8, 0x08];
+    data.extend_from_slice(&20000076u32.to_le_bytes());
+    data.extend_from_slice(&1002u32.to_le_bytes());
+    data.extend_from_slice(&123_456u32.to_le_bytes());
+    data.extend_from_slice(&480u32.to_le_bytes());
+    data.extend_from_slice(&480u32.to_le_bytes());
+    data.extend_from_slice(&0u32.to_le_bytes()); // miss
+    data.push(0);
+    data.extend_from_slice(&1u16.to_le_bytes());
+    data.push(0); // DMG_NORMAL
+    data.extend_from_slice(&0u32.to_le_bytes());
+
+    let events = feed(&mut handler, &data);
+    let [
+        NetworkEvent::DamageEffect {
+            damage_amount,
+            lucky_dodge,
+            ..
+        },
+    ] = events.0.as_slice()
+    else {
+        panic!("miss did not produce a damage event: {:?}", events.0);
+    };
+
+    assert_eq!(*damage_amount, None);
+    assert!(!*lucky_dodge, "DMG_NORMAL with damage 0 is a miss");
+}

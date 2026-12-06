@@ -144,8 +144,8 @@ pub(crate) use ro_next_interface::{Interface, MouseMode, take_layout_profile};
 pub(crate) use ro_next_loaders::FileLoader;
 pub(crate) use ro_next_messages::{MessageDomain, format_message};
 pub(crate) use ro_next_networking::{
-    DisconnectReason, HotkeyState, ItemQuantity, LoginServerLoginData, MessageColor, NetworkEvent, NetworkEventBuffer, NetworkingSystem,
-    SellItem, SupportedPacketVersion,
+    CharacterServerLoginData, DisconnectReason, HotkeyState, ItemQuantity, LoginServerLoginData, MessageColor, NetworkEvent,
+    NetworkEventBuffer, NetworkingSystem, SellItem, SupportedPacketVersion,
 };
 pub(crate) use rust_state::{ManuallyAssertExt, State};
 #[cfg(feature = "debug")]

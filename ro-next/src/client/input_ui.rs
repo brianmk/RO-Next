@@ -197,7 +197,12 @@ impl Client {
     }
 
     /// `InputEvent::TogglePersonalInfoWindow`.
-    pub(crate) fn handle_input_toggle_personal_info_window(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
+    pub(crate) fn handle_input_toggle_personal_info_window(
+        &mut self,
+        event: InputEvent,
+        _input_report: &InputReport,
+        _client_tick: ClientTick,
+    ) {
         let InputEvent::TogglePersonalInfoWindow = event else {
             unreachable!("handle_input_toggle_personal_info_window called with a different event variant");
         };
@@ -213,12 +218,7 @@ impl Client {
     ///
     /// Restores the shipped default window layout, persists it as the new
     /// personal layout and moves every already-open window immediately.
-    pub(crate) fn handle_input_reset_window_layout(
-        &mut self,
-        event: InputEvent,
-        _input_report: &InputReport,
-        _client_tick: ClientTick,
-    ) {
+    pub(crate) fn handle_input_reset_window_layout(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
         let InputEvent::ResetWindowLayout = event else {
             unreachable!("handle_input_reset_window_layout called with a different event variant");
         };

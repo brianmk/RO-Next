@@ -217,6 +217,21 @@ impl Client {
                             self.current_map_name = Some(map_name.clone());
                             let map = self.map.insert(map);
 
+                            // A 0x0AC7 server move waits for the destination
+                            // map to load before connecting to the new
+                            // map-server, so its spawn packets create the
+                            // local player in a ready map.
+                            if let Some(login_data) = self.pending_server_move.take() {
+                                if let Some(saved_login_data) = self.saved_login_data.as_ref().copied() {
+                                    self.networking_system.disconnect_from_map_server();
+                                    self.networking_system.connect_to_map_server(
+                                        self.saved_packet_version,
+                                        &saved_login_data,
+                                        login_data,
+                                    );
+                                }
+                            }
+
                             map.set_ambient_sound_sources(&self.audio_engine);
                             self.audio_engine.play_background_music_track(map.background_music_track_name());
 

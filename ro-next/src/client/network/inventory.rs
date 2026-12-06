@@ -39,11 +39,7 @@ impl Client {
             .unwrap_or(0);
 
         if let Some(entity) = self.client_state.try_follow_mut(this_entity()) {
-            crate::logging::log_debug!(
-                "local weapon view: {} (server type {})",
-                equipped_weapon,
-                entity.get_weapon()
-            );
+            crate::logging::log_debug!("local weapon view: {} (server type {})", equipped_weapon, entity.get_weapon());
             entity.set_weapon_view(equipped_weapon);
         }
     }

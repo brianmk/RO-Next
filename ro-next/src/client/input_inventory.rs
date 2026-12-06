@@ -556,12 +556,7 @@ impl Client {
     }
 
     /// `InputEvent::AssignItemToHotbar`.
-    pub(crate) fn handle_input_assign_item_to_hotbar(
-        &mut self,
-        event: InputEvent,
-        _input_report: &InputReport,
-        _client_tick: ClientTick,
-    ) {
+    pub(crate) fn handle_input_assign_item_to_hotbar(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
         let InputEvent::AssignItemToHotbar { slot, item } = event else {
             unreachable!("handle_input_assign_item_to_hotbar called with a different event variant");
         };

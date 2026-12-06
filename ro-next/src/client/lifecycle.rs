@@ -34,7 +34,11 @@ impl Client {
         // bodies).
         crate::logging::log_info!(
             "client: ported effect backend {}",
-            if crate::client::effects::ported_effects_enabled() { "enabled" } else { "disabled (RO_NEXT_PORTED_FX=0)" }
+            if crate::client::effects::ported_effects_enabled() {
+                "enabled"
+            } else {
+                "disabled (RO_NEXT_PORTED_FX=0)"
+            }
         );
 
         // Check if ro-next is in the correct working directory and if not, try to
@@ -102,7 +106,11 @@ impl Client {
             // Native Windows defaults to DX12. `WGPU_BACKEND` still overrides
             // this (for example `WGPU_BACKEND=vulkan`), but an unset
             // environment no longer lets wgpu pick Vulkan first on NVIDIA.
-            let default_backends = if cfg!(target_os = "windows") { Backends::DX12 } else { Backends::all() };
+            let default_backends = if cfg!(target_os = "windows") {
+                Backends::DX12
+            } else {
+                Backends::all()
+            };
 
             let instance = Instance::new(InstanceDescriptor {
                 backends: default_backends.with_env(),
@@ -140,6 +148,23 @@ impl Client {
 
         time_phase!("create device", {
             let capabilities = Capabilities::from_adapter(&adapter);
+
+            // A persisted settings file (or the default) may request an MSAA
+            // level this adapter cannot create a render target for. Wine's
+            // software Vulkan, for example, does not expose 4x MSAA for
+            // `Depth32Float`, so the default `X4` used to panic while creating
+            // the forward depth texture. Clamp before the first context is
+            // built and keep the effective value in the settings so the UI and
+            // `active_graphics_settings` agree with what is rendered.
+            let effective_msaa = capabilities.clamp_msaa(graphics_settings.msaa);
+            if effective_msaa != graphics_settings.msaa {
+                crate::logging::log_warn!(
+                    "graphics: requested MSAA {} is not supported by this adapter, using {}",
+                    graphics_settings.msaa,
+                    effective_msaa
+                );
+                graphics_settings.msaa = effective_msaa;
+            }
 
             let (device, queue) = pollster::block_on(async {
                 adapter
@@ -398,6 +423,8 @@ impl Client {
 
         // TODO: Move all of these to the ClientState
         let saved_login_data: Option<LoginServerLoginData> = None;
+        let saved_map_login_data: Option<CharacterServerLoginData> = None;
+        let pending_server_move: Option<CharacterServerLoginData> = None;
         let saved_character_server: Option<CharacterServerInformation> = None;
         let saved_login_server_address = None;
         let saved_password = String::new();
@@ -589,6 +616,8 @@ impl Client {
             input_event_buffer,
             network_event_buffer,
             saved_login_data,
+            saved_map_login_data,
+            pending_server_move,
             saved_character_server,
             saved_login_server_address,
             saved_password,

@@ -32,10 +32,12 @@ Source of truth is the client decompilation:
   (``WorldObjects.cpp:1176-1182``) with the damage skin's message sprite and
   ACT action 2; ``MsgEffect.cpp:377-395`` / ``:1825-1835`` give its pose.
 * ``data\\sprite\\이팩트\\숫자.spr/.act`` (committed loose archive copy) - the
-  ten digit frames and their 0.3 cell zoom. ``data\\sprite\\이팩트\\miss.spr``
-  and ``data\\sprite\\이팩트\\msg.spr/.act`` (the ``MET_CRITICAL_EFFECT``
-  backing, image 3 at action 2) live in ``data.grf`` and are not committed;
-  their cells are recorded from the GRF.
+  ten digit frames and their 0.3 cell zoom. ``data\\sprite\\이팩트\\msg.spr/.act``
+  (the damage-skin message sprite: action 0 is the ``Miss`` word, action 3 the
+  lucky-dodge clover, action 2 the ``MET_CRITICAL_EFFECT`` backing) lives in
+  ``data.grf`` and is not committed; its cells are recorded from the GRF.
+  ``data\\sprite\\이팩트\\miss.spr`` is a different damage skin, not the one the
+  default skin uses.
 
 The numeric facts live in ``tools/data/damage_number_facts.json`` with a
 ``source`` per row. This script only checks them against the shipped sprite and
@@ -240,6 +242,26 @@ def build(
         if style["color"] not in color_names:
             raise SystemExit(f"style {style['name']}: unknown colour {style['color']}")
 
+    miss = facts["miss"]
+    if not miss["sprite"] or not miss["action"]:
+        raise SystemExit("miss must name a sprite and an action")
+    if miss["cell_scale_x"] <= 0.0 or miss["cell_scale_y"] <= 0.0:
+        raise SystemExit("miss cell scale must be positive")
+    lucky = facts["lucky"]
+    if not lucky["sprite"] or not lucky["action"]:
+        raise SystemExit("lucky must name a sprite and an action")
+    if lucky["action_index"] < 0:
+        raise SystemExit("lucky action_index must not be negative")
+    if lucky["spawn_offset"] < 0.0:
+        raise SystemExit("lucky spawn_offset must not be negative")
+    for key in ("motion_count", "speed", "backdrop_image", "word_image", "word_start_motion"):
+        if key not in lucky:
+            raise SystemExit(f"lucky is missing {key}")
+    if lucky["motion_count"] <= 0 or lucky["speed"] <= 0.0:
+        raise SystemExit("lucky motion_count/speed must be positive")
+    if lucky["word_start_motion"] >= lucky["motion_count"]:
+        raise SystemExit("lucky word_start_motion must be inside the action")
+
     backing = facts["critical_backing"]
     if backing["number_style"] != "critical":
         raise SystemExit("critical_backing must belong to the critical number style")
@@ -369,7 +391,10 @@ def render(facts: dict, data: dict) -> str:
     add("    ),")
     miss = facts["miss"]
     add("    // `SpawnDamageMsgEffect` uses `g_session.damageSpriteName` for misses")
-    add("    // (WorldObjects.cpp:963-983); `data\\sprite\\이팩트\\miss.spr` is in data.grf.")
+    add("    // (WorldObjects.cpp:963-983), i.e. the damage-skin message sprite")
+    add("    // (`이팩트\\msg`). `msg.act` action 0 motion 0 holds the `Miss` word")
+    add("    // at 0.6 cell zoom and 0xF5 cell alpha; `MET_MISS` keeps curMotion 0")
+    add("    // and only rises/fades (MsgEffect.cpp:321-331).")
     add("    miss: (")
     add(f"        sprite: {ron_str(miss['sprite'])},")
     add(f"        action: {ron_str(miss['action'])},")
@@ -381,6 +406,22 @@ def render(facts: dict, data: dict) -> str:
     add(f"        width: {miss['width']},")
     add(f"        height: {miss['height']},")
     add(f"        cell_alpha: {miss['cell_alpha']},")
+    add("    ),")
+    lucky = facts["lucky"]
+    add("    // `MET_LUCKY_EFFECT` (type 17): the lucky-dodge clover. A lucky dodge")
+    add("    // (`DMG_LUCY_DODGE`, 11) sends `AM_MAKE_LUCKY` to the defender")
+    add("    // (GameObject.cpp:1726-1733), which spawns `MAKETYPE_LUCKY_EFFECT`")
+    add("    // (WorldObjects.cpp:1193-1198): the damage-skin sprite (`이팩트\\msg`),")
+    add("    // ACT action 3, `position.y -= 20` (`AM_SETPOS` default,")
+    add("    // MsgEffect.cpp:1861-1866). The action plays its 28 motions once at the")
+    add("    // ACT speed (1 frame per motion) and is removed (`MsgEffect.cpp:419-440`):")
+    add("    // image 4 is the clover backdrop, image 5 the `Lucky` word from motion 2.")
+    add("    // It does not fade and is not gated by the damage-number option.")
+    add("    lucky: (")
+    add(f"        sprite: {ron_str(lucky['sprite'])},")
+    add(f"        action: {ron_str(lucky['action'])},")
+    add(f"        action_index: {lucky['action_index']},")
+    add(f"        spawn_offset: {ron_float(lucky['spawn_offset'])},")
     add("    ),")
     backing = facts["critical_backing"]
     add("    // `MET_CRITICAL_EFFECT` (type 15): the sprite drawn *behind* a critical")

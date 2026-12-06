@@ -84,9 +84,18 @@ pub const FRAMING_NOOPS: &[(u16, &str)] = &[
     (0x0A2B, "ZC_SE_CASHSHOP_OPEN: cash shop open; no cash shop UI"),
     (0x0813, "ZC_MYITEMLIST_BUYING_STORE: own buying store list; no buying store UI"),
     (0x0814, "ZC_BUYING_STORE_ENTRY: buying store entry; no buying store UI"),
-    (0x0816, "ZC_DISAPPEAR_BUYING_STORE_ENTRY: buying store entry gone; no buying store UI"),
-    (0x0818, "ZC_ACK_ITEMLIST_BUYING_STORE: buying store item list; no buying store UI"),
-    (0x0824, "ZC_FAILED_TRADE_BUYING_STORE_TO_SELLER: buying store trade failure; no UI"),
+    (
+        0x0816,
+        "ZC_DISAPPEAR_BUYING_STORE_ENTRY: buying store entry gone; no buying store UI",
+    ),
+    (
+        0x0818,
+        "ZC_ACK_ITEMLIST_BUYING_STORE: buying store item list; no buying store UI",
+    ),
+    (
+        0x0824,
+        "ZC_FAILED_TRADE_BUYING_STORE_TO_SELLER: buying store trade failure; no UI",
+    ),
     (0x0836, "ZC_SEARCH_STORE_INFO_ACK: search store results; no search store UI"),
     (0x0837, "ZC_SEARCH_STORE_INFO_FAILED: search store failure; no search store UI"),
     (0x083A, "ZC_OPEN_SEARCH_STORE_INFO: search store open; no search store UI"),
@@ -96,7 +105,10 @@ pub const FRAMING_NOOPS: &[(u16, &str)] = &[
     (0x0A4E, "ZC_RANDOM_COMBINE_ITEM_UI_OPEN: random combine open; no combine UI"),
     (0x0A50, "ZC_ACK_RANDOM_COMBINE_ITEM: random combine result; no combine UI"),
     (0x0A53, "ZC_ACK_UPLOAD_MACRO_DETECTOR: macro detector upload; no macro UI"),
-    (0x0A55, "ZC_COMPLETE_UPLOAD_MACRO_DETECTOR_CAPTCHA: macro captcha complete; no UI"),
+    (
+        0x0A55,
+        "ZC_COMPLETE_UPLOAD_MACRO_DETECTOR_CAPTCHA: macro captcha complete; no UI",
+    ),
     (0x0A57, "ZC_ACK_APPLY_MACRO_DETECTOR: macro detector apply; no macro UI"),
     (0x0A58, "ZC_APPLY_MACRO_DETECTOR: macro detector trigger; no macro UI"),
     (0x0989, "ZC_ACK_CLAN_LEAVE: clan leave acknowledgement; no clan UI"),
@@ -115,15 +127,22 @@ pub const FRAMING_NOOPS: &[(u16, &str)] = &[
     (0x0A17, "ZC_DYNAMICNPC_CREATE_RESULT: dynamic NPC creation; no dynamic NPC UI"),
     // Remaining common packets that need a dedicated UI/feature; consumed so
     // they cannot desynchronize the stream until that work lands.
-    (0x01F2, "ZC_UPDATE_CHARSTAT: legacy character stat update; no matching client panel"),
-    (0x0115, "ZC_NOTIFY_SKILL_POSITION: legacy ground-skill position packet; superseded by the 2019 skill-effect packets"),
-    (0x0A3B, "ZC_EQUIPMENT_EFFECT: equipment visual effect list; consumed until the equipment-effect renderer exists"),
+    (
+        0x01F2,
+        "ZC_UPDATE_CHARSTAT: legacy character stat update; no matching client panel",
+    ),
+    (
+        0x0115,
+        "ZC_NOTIFY_SKILL_POSITION: legacy ground-skill position packet; superseded by the 2019 skill-effect packets",
+    ),
+    (
+        0x0A3B,
+        "ZC_EQUIPMENT_EFFECT: equipment visual effect list; consumed until the equipment-effect renderer exists",
+    ),
 ];
 
 /// Registers the framing-only noops in [`FRAMING_NOOPS`].
-pub fn register_framing_noops<Callback>(
-    packet_handler: &mut PacketHandler<NetworkEventList, Callback>,
-) -> Result<(), DuplicateHandlerError>
+pub fn register_framing_noops<Callback>(packet_handler: &mut PacketHandler<NetworkEventList, Callback>) -> Result<(), DuplicateHandlerError>
 where
     Callback: PacketCallback,
 {
@@ -173,7 +192,8 @@ pub const IGNORED_NOOPS: &[IgnoredNoop] = &[
         header: 0x016C,
         server: NoopServer::Map,
         class: IgnoreClass::NoClientAction,
-        reason: "ZC_UPDATE_GDID: 43-byte guild association update; guild data arrives in the dedicated guild packets. It must be consumed to keep the following skill-list/hotkey login burst in frame",
+        reason: "ZC_UPDATE_GDID: 43-byte guild association update; guild data arrives in the dedicated guild packets. It must be consumed \
+                 to keep the following skill-list/hotkey login burst in frame",
     },
     IgnoredNoop {
         header: 0x0B1B,

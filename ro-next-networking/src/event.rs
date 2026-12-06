@@ -1,3 +1,4 @@
+use std::net::Ipv4Addr;
 use std::time::Instant;
 
 use ragnarok_packets::*;
@@ -249,6 +250,13 @@ pub enum NetworkEvent {
         map_name: String,
         position: TilePosition,
     },
+    /// The map server handed this player to another map-server.
+    ServerMove {
+        map_name: String,
+        position: TilePosition,
+        server_ip: Ipv4Addr,
+        server_port: u16,
+    },
     /// Update the client side to keep server and client synchronized.
     UpdateClientTick {
         client_tick: ClientTick,
@@ -338,6 +346,16 @@ pub enum NetworkEvent {
         /// packets of one cast share this tick, which lets the client play the
         /// completion effect only once per cast.
         skill_start_tick: Option<ClientTick>,
+        /// `true` for rAthena's `DMG_LUCY_DODGE` attack type (11): the
+        /// defender dodged through LUK. The official client takes the
+        /// `AM_ATTACKED_LUCKY` (`id == 94`) branch on the defender
+        /// (`RenderObject.cpp:3722-3725`) and spawns the `MET_LUCKY_EFFECT`
+        /// clover instead of a damage/miss number (`GameObject.cpp:1338-1344`).
+        ///
+        /// Such a message carries no damage (`damage == 0`) but is **not** a
+        /// miss: the attacker still plays the attack animation, while the
+        /// impact wave, hit effect and miss sprite are skipped.
+        lucky_dodge: bool,
     },
     EntityPickUpItem {
         entity_id: EntityId,

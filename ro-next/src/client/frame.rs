@@ -42,8 +42,7 @@ fn vending_sign_at(
         let left = screen.x * screen_size.width - width / 2.0;
         let top = screen.y * screen_size.height - height - 2.0 * sign_scale;
 
-        let inside =
-            position.left >= left && position.left <= left + width && position.top >= top && position.top <= top + height;
+        let inside = position.left >= left && position.left <= left + width && position.top >= top && position.top <= top + height;
 
         inside.then(|| (entity.get_entity_id().0, shop_name.to_owned()))
     })
@@ -1728,14 +1727,13 @@ impl Client {
         let directional_light_direction = environment_sample.directional_light_direction;
         let directional_light_color = environment_sample.directional_light_color;
 
-        // What the player set times how dark the scene actually is, so the
-        // presence light never shows up in bright daylight and needs no
-        // separate day/night switch.
+        // The character light is on at all times. The slider is an *extra*
+        // strength on top of the former maximum: `0.0` is the old maximum
+        // (`1.0`), `1.0` doubles it. The old day/night darkness factor is gone.
         let character_light_setting = self
             .client_state
             .follow(client_state().graphics_settings().character_light_strength());
-        let darkness_factor = environment_sample.character_light_factor();
-        let character_light_strength = character_light_setting.clamp(0.0, 1.0) * darkness_factor;
+        let character_light_strength = 1.0 + character_light_setting.clamp(0.0, 1.0);
 
         match use_sdsm {
             true => {
@@ -1869,12 +1867,7 @@ impl Client {
                 self.input_event_buffer.push(InputEvent::CloseContextMenu);
             }
 
-            let sign_hover = vending_sign_at(
-                &self.client_state,
-                current_camera,
-                screen_size,
-                input_report.mouse_position,
-            );
+            let sign_hover = vending_sign_at(&self.client_state, current_camera, screen_size, input_report.mouse_position);
             let cursor_state = match input_report.mouse_target {
                 _ if is_rotating_camera => MouseCursorState::RotateCamera,
                 _ if is_grabbing => MouseCursorState::GrabResource,
@@ -2285,12 +2278,21 @@ impl Client {
             }
         };
 
+        // The slider is an extra multiplier: `0.0` is the normal image,
+        // `1.0` doubles the final linear colour. It is applied in the screen
+        // blit after the interface has been composited.
+        let brightness = 1.0 + self
+            .client_state
+            .follow(client_state().graphics_settings().brightness())
+            .clamp(0.0, 1.0);
+
         let uniforms = Uniforms {
             view_matrix,
             projection_matrix,
             camera_position,
             animation_timer_ms,
             ambient_light_color: environment_sample.ambient_light_color,
+            brightness,
             stylized_lighting,
             moon_fill: environment_sample.moon_fill,
             weather: if *self.client_state.follow(client_state().graphics_settings().weather()) {

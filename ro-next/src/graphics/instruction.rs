@@ -84,6 +84,8 @@ pub struct Uniforms {
     /// to the sun (`y`). `[1.0, 1.0]` reproduces the classic look, `[0.0, 0.0]`
     /// makes both terms fully dynamic.
     pub baked_light_strength: [f32; 2],
+    /// Multiplier applied to the final linear image (`1.0` = unchanged).
+    pub brightness: f32,
     pub enhanced_lighting: bool,
     pub shadow_method: ShadowMethod,
     pub shadow_detail: ShadowDetail,
@@ -106,6 +108,7 @@ impl Default for Uniforms {
             weather: [0.0; 4],
             lighting_view: LightingView::Off,
             baked_light_strength: [1.0, 1.0],
+            brightness: 1.0,
             enhanced_lighting: false,
             shadow_method: ShadowMethod::Hard,
             shadow_detail: ShadowDetail::Low,

@@ -68,6 +68,7 @@ impl Client {
                 NetworkEvent::EntityMove { .. } => self.handle_entity_move(event, client_tick),
                 NetworkEvent::PlayerMove { .. } => self.handle_player_move(event, client_tick),
                 NetworkEvent::ChangeMap { .. } => self.handle_change_map(event, client_tick),
+                NetworkEvent::ServerMove { .. } => self.handle_server_move(event, client_tick),
                 NetworkEvent::UpdateClientTick { .. } => self.handle_update_client_tick(event, client_tick),
                 NetworkEvent::StatusEffect { .. } => self.handle_status_effect(event, client_tick),
                 NetworkEvent::ChatMessage { .. } => self.handle_chat_message(event, client_tick),

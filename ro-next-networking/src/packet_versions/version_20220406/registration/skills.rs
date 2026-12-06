@@ -71,6 +71,7 @@ where
             blue_damage: false,
             skill_id: None,
             skill_start_tick: None,
+            lucky_dodge: false,
         }),
         DamageType::CriticalHit => Some(NetworkEvent::DamageEffect {
             source_entity_id: packet.source_entity_id,
@@ -86,6 +87,24 @@ where
             blue_damage: false,
             skill_id: None,
             skill_start_tick: None,
+            lucky_dodge: false,
+        }),
+        // rAthena `DMG_LUCY_DODGE` (11): the defender's LUK made the blow
+        // miss. The official `id == 94` branch shows the lucky clover on the
+        // defender and skips the miss number and hit feedback
+        // (`RenderObject.cpp:3722-3725`, `GameObject.cpp:1338-1344`).
+        DamageType::LuckyDodge => Some(NetworkEvent::DamageEffect {
+            source_entity_id: packet.source_entity_id,
+            destination_entity_id: packet.destination_entity_id,
+            damage_amount: None,
+            damage_amount_2: None,
+            hit_count: packet.number_of_hits,
+            attack_duration: packet.attack_duration,
+            is_critical: false,
+            blue_damage: false,
+            skill_id: None,
+            skill_start_tick: None,
+            lucky_dodge: true,
         }),
         DamageType::PickUpItem => Some(NetworkEvent::EntityPickUpItem {
             entity_id: packet.source_entity_id,
@@ -117,6 +136,7 @@ where
             blue_damage: packet.is_special_damage != 0,
             skill_id: None,
             skill_start_tick: None,
+            lucky_dodge: false,
         }),
         DamageType::CriticalHit => Some(NetworkEvent::DamageEffect {
             source_entity_id: packet.source_entity_id,
@@ -132,6 +152,24 @@ where
             blue_damage: packet.is_special_damage != 0,
             skill_id: None,
             skill_start_tick: None,
+            lucky_dodge: false,
+        }),
+        // rAthena `DMG_LUCY_DODGE` (11): the defender's LUK made the blow
+        // miss. The official `id == 94` branch shows the lucky clover on the
+        // defender and skips the miss number and hit feedback
+        // (`RenderObject.cpp:3722-3725`, `GameObject.cpp:1338-1344`).
+        DamageType::LuckyDodge => Some(NetworkEvent::DamageEffect {
+            source_entity_id: packet.source_entity_id,
+            destination_entity_id: packet.destination_entity_id,
+            damage_amount: None,
+            damage_amount_2: None,
+            hit_count: packet.number_of_hits,
+            attack_duration: packet.attack_duration,
+            is_critical: false,
+            blue_damage: packet.is_special_damage != 0,
+            skill_id: None,
+            skill_start_tick: None,
+            lucky_dodge: true,
         }),
         DamageType::PickUpItem => Some(NetworkEvent::EntityPickUpItem {
             entity_id: packet.source_entity_id,

@@ -26,7 +26,8 @@ impl Client {
         }
 
         let message = format!(
-            "No skill tree data for your class (job {}). The skill window shows the fallback tree of the base class, so some skills may be missing.",
+            "No skill tree data for your class (job {}). The skill window shows the fallback tree of the base class, so some skills may \
+             be missing.",
             job_id.0
         );
 
@@ -200,6 +201,7 @@ impl Client {
             return;
         };
         let saved_login_data = *saved_login_data;
+        self.saved_map_login_data = Some(login_data);
         self.networking_system.disconnect_from_character_server();
         self.networking_system
             .connect_to_map_server(self.saved_packet_version, &saved_login_data, login_data);
@@ -741,7 +743,8 @@ impl Client {
         let skill_hotkeys = visible.iter().filter(|skill| skill.is_some()).count();
         if learned_skills == 0 && skill_hotkeys > 0 {
             crate::logging::log_warn!(
-                "hotkeys: server sent {skill_hotkeys} skill hotkey(s) but the learned skill list is empty; ZC_SKILLINFO_LIST was lost or not sent"
+                "hotkeys: server sent {skill_hotkeys} skill hotkey(s) but the learned skill list is empty; ZC_SKILLINFO_LIST was lost or \
+                 not sent"
             );
         }
     }

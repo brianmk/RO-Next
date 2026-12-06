@@ -439,12 +439,9 @@ impl Client {
             unreachable!("handle_personal_info called with a different event variant");
         };
 
-        self.client_state.follow_mut(client_state().personal_info()).apply(
-            total_experience,
-            total_death_penalty,
-            total_drop_rate,
-            details,
-        );
+        self.client_state
+            .follow_mut(client_state().personal_info())
+            .apply(total_experience, total_death_penalty, total_drop_rate, details);
         self.interface.invalidate_layouts();
     }
 
@@ -469,7 +466,8 @@ impl Client {
         );
     }
 
-    /// The server requested a background music change (`ZC_PLAY_NPC_BGM`, 0x07FE).
+    /// The server requested a background music change (`ZC_PLAY_NPC_BGM`,
+    /// 0x07FE).
     pub(crate) fn handle_play_npc_bgm(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
         let NetworkEvent::PlayNpcBgm { name } = event else {
             unreachable!("handle_play_npc_bgm called with a different event variant");
@@ -492,7 +490,8 @@ impl Client {
         self.interface.close_window_with_class(WindowClass::Dialog);
     }
 
-    /// Localized system message with a server-chosen color (`ZC_MSG_COLOR`, 0x09CD).
+    /// Localized system message with a server-chosen color (`ZC_MSG_COLOR`,
+    /// 0x09CD).
     pub(crate) fn handle_msg_color(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
         let NetworkEvent::MsgColor { message_id, color } = event else {
             unreachable!("handle_msg_color called with a different event variant");

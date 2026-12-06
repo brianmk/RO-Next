@@ -21,7 +21,12 @@ impl Client {
     }
 
     /// `InputEvent::TogglePartySettingsWindow`.
-    pub(crate) fn handle_input_toggle_party_settings_window(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
+    pub(crate) fn handle_input_toggle_party_settings_window(
+        &mut self,
+        event: InputEvent,
+        _input_report: &InputReport,
+        _client_tick: ClientTick,
+    ) {
         let InputEvent::TogglePartySettingsWindow = event else {
             unreachable!("handle_input_toggle_party_settings_window called with a different event variant");
         };
