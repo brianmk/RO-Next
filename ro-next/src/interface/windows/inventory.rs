@@ -67,9 +67,15 @@ where
             theme: InterfaceThemeType::InGame,
             closable: true,
             // Official inventory: ten 32 pixel cells per row plus the border.
+            // The slot grid is painted into `itemwin_mid.bmp`, so the window has
+            // to keep its authored size; stretching it only stretches the
+            // background cells away from the item boxes (items then overflow
+            // into the zeny/sort/cart footer).
+            resizable: false,
             minimum_width: 351.0,
             maximum_width: 351.0,
             minimum_height: 183.0,
+            maximum_height: 183.0,
             elements: Sidebar::new(
                 // Vertical tab strip of the official 2019 inventory.
                 23.0,
