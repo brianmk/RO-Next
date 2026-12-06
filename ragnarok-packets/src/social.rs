@@ -14,7 +14,8 @@ pub struct GuildEmblemRequestPacket {
     pub guild_id: u32,
 }
 
-/// Guild id/emblem/name update (`ZC_UPDATE_GDID`, 0x016C at PACKETVER 20190605).
+/// Guild id/emblem/name update (`ZC_UPDATE_GDID`, 0x016C at PACKETVER
+/// 20190605).
 ///
 /// The 2019 server sends this 43-byte packet when the guild association of a
 /// character is (re)loaded, e.g. on login. It was previously unhandled; the
@@ -55,16 +56,18 @@ pub struct GuildEmblemImagePacket {
 
 /// Uploads a new guild emblem (CZ_REGISTER_GUILD_EMBLEM_IMG, `0x0153`).
 ///
-/// The payload is the guild id followed by the emblem **BMP** file, zlib
-/// compressed; the map server inflates it, validates the BMP header and the
-/// transparency limit, stores it and broadcasts the new image to the guild
-/// members (`ZC_GUILD_EMBLEM_IMG`, `0x0152`).
+/// The payload is the **BMP** file, zlib compressed; the map server inflates
+/// it, validates the BMP header and the transparency limit, stores it and
+/// broadcasts the new image to the guild members (`ZC_GUILD_EMBLEM_IMG`,
+/// `0x0152`). The packet has **no guild id field**: rAthena's packet database
+/// defines 0x0153 as `[len].W [emblem].?B` and derives the guild from the
+/// sending character. Sending a guild id first made the server treat those
+/// four bytes as the start of the zlib stream -> "invalid emblem".
 #[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
 #[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
 #[header(0x0153)]
 #[variable_length]
 pub struct GuildEmblemChangePacket {
-    pub guild_id: u32,
     #[length_remaining]
     pub emblem_data: Vec<u8>,
 }
@@ -1347,18 +1350,17 @@ mod guild_packet_tests {
     }
 
     #[test]
-    fn guild_emblem_change_packet_writes_guild_id_and_payload() {
-        // rAthena `CZ_REGISTER_GUILD_EMBLEM_IMG` (clif.cpp, packet 0x0153):
-        // <len>.W <guild id>.L <zlib compressed BMP>.?B
-        let packet = GuildEmblemChangePacket::new(7, vec![0x42, 0x4d, 0x00]);
+    fn guild_emblem_change_packet_writes_only_the_payload() {
+        // rAthena `CZ_REGISTER_GUILD_EMBLEM_IMG` (packet_db 0x0153):
+        // <len>.W <zlib compressed BMP>.?B  (no guild id)
+        let packet = GuildEmblemChangePacket::new(vec![0x42, 0x4D, 0x00]);
         let mut writer = ByteWriter::new();
         packet.packet_to_bytes(&mut writer).unwrap();
         let bytes = writer.as_slice();
 
         assert_eq!(u16::from_le_bytes([bytes[0], bytes[1]]), 0x0153);
         assert_eq!(u16::from_le_bytes([bytes[2], bytes[3]]) as usize, bytes.len());
-        assert_eq!(u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]), 7);
-        assert_eq!(&bytes[8..], &[0x42, 0x4d, 0x00]);
+        assert_eq!(&bytes[4..], &[0x42, 0x4D, 0x00]);
     }
 
     #[test]

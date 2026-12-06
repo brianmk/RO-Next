@@ -279,7 +279,7 @@ fn pick_emblem_file() -> Result<Option<std::path::PathBuf>, String> {
             .args([
                 "--file-selection",
                 "--title=Select a guild emblem (24x24)",
-                "--file-filter=Images | *.bmp *.png *.jpg *.jpeg *.webp *.gif",
+                "--file-filter=Images | *.bmp *.gif *.png *.jpg *.jpeg",
             ])
             .output();
 
@@ -297,7 +297,7 @@ fn pick_emblem_file() -> Result<Option<std::path::PathBuf>, String> {
             Err(_) => {
                 // KDE environments may not ship zenity.
                 let output = std::process::Command::new("kdialog")
-                    .args(["--getopenfilename", ".", "Images (*.bmp *.png *.jpg *.jpeg *.webp *.gif)"])
+                    .args(["--getopenfilename", ".", "Images (*.bmp *.gif *.png *.jpg *.jpeg)"])
                     .output()
                     .map_err(|error| format!("no file dialog available ({error})"))?;
 
@@ -336,7 +336,7 @@ fn pick_emblem_file() -> Result<Option<std::path::PathBuf>, String> {
 
     #[cfg(target_os = "windows")]
     {
-        let script = "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = \"Images|*.bmp;*.png;*.jpg;*.jpeg;*.webp;*.gif\"; if ($d.ShowDialog() -eq 'OK') { $d.FileName }";
+        let script = "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = \"Images|*.bmp;*.gif;*.png;*.jpg;*.jpeg\"; if ($d.ShowDialog() -eq 'OK') { $d.FileName }";
         let output = std::process::Command::new("powershell")
             .args(["-NoProfile", "-Command", script])
             .output()

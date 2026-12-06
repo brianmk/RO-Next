@@ -177,12 +177,12 @@ impl Client {
             } else if emblem_data.is_empty() {
                 Err("The emblem image is empty.".to_owned())
             } else {
-                Ok(guild.guild_id)
+                Ok(())
             }
         };
 
         match request {
-            Ok(guild_id) => match self.networking_system.change_guild_emblem(guild_id, emblem_data) {
+            Ok(()) => match self.networking_system.change_guild_emblem(emblem_data) {
                 Ok(()) => {
                     self.client_state.follow_mut(client_state().guild()).status_message =
                         "Emblem uploaded. Waiting for the server.".to_owned();

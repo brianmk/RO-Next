@@ -113,9 +113,13 @@ pub fn encode_emblem(image: RgbaImage) -> Result<Vec<u8>, String> {
         .map_err(|error| format!("could not encode the emblem BMP: {error}"))?;
 
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
-    encoder.write_all(&bmp).map_err(|error| format!("could not compress the emblem BMP: {error}"))?;
+    encoder
+        .write_all(&bmp)
+        .map_err(|error| format!("could not compress the emblem BMP: {error}"))?;
 
-    encoder.finish().map_err(|error| format!("could not compress the emblem BMP: {error}"))
+    encoder
+        .finish()
+        .map_err(|error| format!("could not compress the emblem BMP: {error}"))
 }
 
 /// Loads an emblem image from disk and encodes it for upload.
@@ -193,7 +197,18 @@ mod tests {
         ZlibDecoder::new(data.as_slice())
             .read_to_end(&mut bmp)
             .expect("upload payload must be zlib compressed");
-        assert!(bmp.len() <= 1800, "the server validator buffer is 1800 bytes, got {}", bmp.len());
+        assert!(
+            bmp.len() <= 1800,
+            "the server validator buffer is 1800 bytes, got {}",
+            bmp.len()
+        );
+
+        // Reproduce rAthena's `clif_validate_emblem` compressed-BMP checks.
+        assert_eq!(&bmp[0..2], b"BM", "the payload must be a BMP file");
+        let bf_size = u32::from_le_bytes([bmp[2], bmp[3], bmp[4], bmp[5]]) as usize;
+        let pixel_offset = u32::from_le_bytes([bmp[10], bmp[11], bmp[12], bmp[13]]) as usize;
+        assert_eq!(bf_size, bmp.len(), "BMP `bfSize` must equal the decompressed size");
+        assert!(pixel_offset < bmp.len(), "BMP pixel data offset must be inside the file");
 
         let decoded = decode_emblem(&data).expect("the encoded emblem must decode again");
         assert_eq!(decoded.dimensions(), (24, 24));
@@ -262,6 +277,9 @@ mod tests {
         assert!(cache.request_if_needed(2, None));
 
         cache.clear();
-        assert!(cache.request_if_needed(1, None), "a new map session may request the emblem again");
+        assert!(
+            cache.request_if_needed(1, None),
+            "a new map session may request the emblem again"
+        );
     }
 }
