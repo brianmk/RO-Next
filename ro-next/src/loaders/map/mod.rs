@@ -127,6 +127,12 @@ impl MapLoader {
         video_loader: Arc<VideoLoader>,
         library: &Library,
     ) -> Result<Arc<Map>, LoadError> {
+        // Some servers still send the legacy training-ground names
+        // (`new_1-1`..`new_1-4`), while the current data.grf ships the same
+        // maps as `new_zone01`..`new_zone04`. The mapnametable lists both;
+        // resolve the server name to the file name that actually exists.
+        let resource_file = resolve_map_alias(&resource_file).to_owned();
+
         #[cfg(feature = "debug")]
         let timer = Timer::new_dynamic(format!("load map from {}", &resource_file));
 
@@ -475,6 +481,21 @@ fn create_index_buffer(device: &Device, queue: &Queue, resource: &str, label: &s
     )
 }
 
+/// Legacy server map names that map to the same client resource under a
+/// different name. `new_1-1`..`new_1-4` are the pre-renewal training-ground
+/// names; the current archives only contain `new_zone01`..`new_zone04`.
+fn resolve_map_alias(resource_file: &str) -> &str {
+    let lower = resource_file.to_ascii_lowercase();
+
+    match lower.as_str() {
+        "new_1-1" => "new_zone01",
+        "new_1-2" => "new_zone02",
+        "new_1-3" => "new_zone03",
+        "new_1-4" => "new_zone04",
+        _ => resource_file,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use ragnarok_bytes::{ByteReader, FromBytes};
@@ -483,6 +504,16 @@ mod tests {
     use ro_next_loaders::FileLoader;
 
     use crate::loaders::GameFileLoader;
+
+    #[test]
+    fn legacy_training_ground_aliases_resolve_to_new_zone_maps() {
+        assert_eq!(super::resolve_map_alias("new_1-1"), "new_zone01");
+        assert_eq!(super::resolve_map_alias("new_1-2"), "new_zone02");
+        assert_eq!(super::resolve_map_alias("new_1-3"), "new_zone03");
+        assert_eq!(super::resolve_map_alias("new_1-4"), "new_zone04");
+        assert_eq!(super::resolve_map_alias("NEW_1-2"), "new_zone02");
+        assert_eq!(super::resolve_map_alias("prontera"), "prontera");
+    }
 
     /// The CondaRO GND files are version 1.7 and carry the lightmap pixels.
     /// This is an archive-backed smoke test; it is ignored in the normal test
