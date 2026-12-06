@@ -298,7 +298,6 @@ fn build_ground_tiles(
     terrain_surfaces: &mut usize,
     terrain_max_offset: &mut f32,
 ) {
-
     let width = ground_data.width as usize;
     let ground_tiles = &ground_data.ground_tiles;
 
@@ -401,10 +400,13 @@ fn build_ground_tiles(
             let color_third = color_north;
             let color_fourth = color_north_east;
 
-            let baked_first = corner_baked(0);
-            let baked_second = corner_baked(1);
-            let baked_third = corner_baked(2);
-            let baked_fourth = corner_baked(3);
+            let terrain_ao = terrain_ambient_occlusion(ground_tiles, width, tile_x, tile_y);
+            let apply_ao = |light: Vector3<f32>| Vector3::new(light.x * terrain_ao, light.y * terrain_ao, light.z * terrain_ao);
+
+            let baked_first = apply_ao(corner_baked(0));
+            let baked_second = apply_ao(corner_baked(1));
+            let baked_third = apply_ao(corner_baked(2));
+            let baked_fourth = apply_ao(corner_baked(3));
 
             // Terrain displacement: top surfaces are subdivided into a grid and
             // offset by their height map. Walls stay as two triangles; their
@@ -435,7 +437,6 @@ fn build_ground_tiles(
                 );
                 continue;
             }
-
 
             if let Some(first_normal) = first_normal {
                 vertices.push(
@@ -695,6 +696,62 @@ pub fn tile_surface_index(tile: &GroundTile, surface_type: SurfaceType) -> i32 {
     }
 }
 
+/// Cheap baked terrain ambient occlusion.
+///
+/// The classic GND lightmaps only contain the editor's static sun. This adds a
+/// subtle sky-visibility factor from the tile height field: a tile surrounded
+/// by higher ground is darkened, flat ground stays at 1.0. It deliberately
+/// only touches the terrain (model) vertices; character/effect billboards are
+/// rendered by a different shader and never receive AO.
+///
+/// Sampling the local height field is enough for the subtle contact darkening
+/// RO's flat terrain needs; it is not a full ray-traced bake.
+fn terrain_ambient_occlusion(ground_tiles: &[GroundTile], width: usize, tile_x: usize, tile_y: usize) -> f32 {
+    let Some(tile) = ground_tiles.get(tile_x + tile_y * width) else {
+        return 1.0;
+    };
+
+    let mean_height = |tile: &GroundTile| {
+        (tile.southwest_corner_height + tile.southeast_corner_height + tile.northwest_corner_height + tile.northeast_corner_height) * 0.25
+    };
+
+    let centre = mean_height(tile);
+    let mut occlusion = 0.0f32;
+
+    // Three rings are enough to catch the lip of a cliff or a valley wall
+    // without making the whole map look dirty. The falloff is distance based,
+    // so nearby rises occlude much more than distant ones.
+    for radius in 1i32..=3 {
+        for dy in -radius..=radius {
+            for dx in -radius..=radius {
+                if dx == 0 && dy == 0 {
+                    continue;
+                }
+
+                let nx = tile_x as i32 + dx;
+                let ny = tile_y as i32 + dy;
+
+                if nx < 0 || ny < 0 {
+                    continue;
+                }
+
+                let Some(neighbor) = ground_tiles.get(nx as usize + ny as usize * width) else {
+                    continue;
+                };
+
+                let distance = ((dx * dx + dy * dy) as f32).sqrt();
+                let rise = (mean_height(neighbor) - centre).max(0.0);
+
+                // 10 world units of rise is a strong wall; the 1/d falloff
+                // keeps only the nearby geometry relevant.
+                occlusion += (rise / (10.0 * distance)).min(1.0) / distance;
+            }
+        }
+    }
+
+    (1.0 / (1.0 + occlusion * 0.9)).clamp(0.55, 1.0)
+}
+
 pub fn get_tile_height_at(tile: &GroundTile, point: Heights) -> f32 {
     match point {
         Heights::SouthWest => tile.southwest_corner_height,
@@ -737,7 +794,9 @@ pub fn neighbor_tile_index(surface_type: SurfaceType) -> Vector2<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::decode_lightmap_corner;
+    use ragnarok_formats::map::GroundTile;
+
+    use super::{decode_lightmap_corner, terrain_ambient_occlusion};
 
     fn lightmap(pixel_red: u8, alpha: u8) -> Vec<u8> {
         let mut map = vec![0u8; 64 * 4];
@@ -746,6 +805,35 @@ mod tests {
         // The RGB channels follow: 3 bytes per pixel.
         map[64 + 9 * 3] = pixel_red;
         map
+    }
+
+    fn flat_tile(height: f32) -> GroundTile {
+        GroundTile {
+            southwest_corner_height: height,
+            southeast_corner_height: height,
+            northwest_corner_height: height,
+            northeast_corner_height: height,
+            top_surface_index: 0,
+            north_surface_index: 0,
+            east_surface_index: 0,
+        }
+    }
+
+    #[test]
+    fn flat_terrain_has_no_ambient_occlusion() {
+        let tiles: Vec<_> = (0..9 * 9).map(|_| flat_tile(10.0)).collect();
+        let ao = terrain_ambient_occlusion(&tiles, 9, 4, 4);
+        assert!((ao - 1.0).abs() < 0.001, "flat ground must stay at 1.0, got {ao}");
+    }
+
+    #[test]
+    fn a_depression_is_darkened_and_bounded() {
+        let mut tiles: Vec<_> = (0..9 * 9).map(|_| flat_tile(20.0)).collect();
+        tiles[4 + 4 * 9] = flat_tile(0.0);
+
+        let ao = terrain_ambient_occlusion(&tiles, 9, 4, 4);
+        assert!(ao < 0.95, "a pit surrounded by higher ground must darken, got {ao}");
+        assert!(ao >= 0.55, "the darkening must stay subtle, got {ao}");
     }
 
     #[test]
@@ -843,8 +931,7 @@ fn push_tessellated_surface(
                 positions[0].y * w0 + positions[1].y * w1 + positions[3].y * w2 + positions[2].y * w3,
                 positions[0].z * w0 + positions[1].z * w1 + positions[3].z * w2 + positions[2].z * w3,
             );
-            let uv = texture_coordinates[0] * w0 + texture_coordinates[1] * w1 + texture_coordinates[3] * w2
-                + texture_coordinates[2] * w3;
+            let uv = texture_coordinates[0] * w0 + texture_coordinates[1] * w1 + texture_coordinates[3] * w2 + texture_coordinates[2] * w3;
             let color = Color {
                 red: colors[0].red * w0 + colors[1].red * w1 + colors[3].red * w2 + colors[2].red * w3,
                 green: colors[0].green * w0 + colors[1].green * w1 + colors[3].green * w2 + colors[2].green * w3,
@@ -941,7 +1028,6 @@ fn smooth_step(t: f32) -> f32 {
 #[cfg(test)]
 mod terrain_tests {
     use super::*;
-
 
     const CORNERS: [Point3<f32>; 4] = [
         Point3::new(0.0, 0.0, 0.0),
