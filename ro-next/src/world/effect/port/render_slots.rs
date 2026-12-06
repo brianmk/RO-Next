@@ -787,6 +787,19 @@ fn add(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
+fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+fn normalize(vector: [f32; 3]) -> [f32; 3] {
+    let length = (vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]).sqrt();
+
+    match length > f32::EPSILON {
+        true => [vector[0] / length, vector[1] / length, vector[2] / length],
+        false => [0.0, 1.0, 0.0],
+    }
+}
+
 /// The four screen-space corners of one `RenderTeiRect`/`RenderRecordRings`
 /// emitter, before `render.position` is added.
 type Quad = [[f32; 3]; 4];
@@ -4315,35 +4328,58 @@ fn render_soul_link_glyphs(state: &EffectPrimitiveState, facing: [i16; 2], out: 
     const GLYPH_SIZE: f32 = 16.0;
     const GLYPH_LIFT: f32 = 40.0;
 
+    // Reconstruct the camera basis from the same angles `FaceCamera` writes
+    // into `slots[0/1].alphaT`. The letters are billboards, so they have to
+    // use the live camera orientation, not a fixed upright plane: a fixed
+    // plane is only correct for the one camera angle it was authored at.
+    let yaw = ((360 - i32::from(facing[0])).rem_euclid(360) as f32).to_radians();
+    let pitch = ((450 - i32::from(facing[1])).rem_euclid(360) as f32).to_radians();
+    let view = [yaw.sin() * pitch.cos(), -pitch.sin(), yaw.cos() * pitch.cos()];
+    let normal = [-view[0], -view[1], -view[2]];
+    let raw_right = cross(normal, [0.0, 1.0, 0.0]);
+    let right_len = (raw_right[0] * raw_right[0] + raw_right[1] * raw_right[1] + raw_right[2] * raw_right[2]).sqrt();
+    let (right, up) = match right_len > f32::EPSILON {
+        true => {
+            let right = normalize(raw_right);
+            (right, cross(right, normal))
+        }
+        // Top-down camera (or the hermetic renderer without a camera): fall
+        // back to the upright screen plane.
+        false => ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    };
+    let scale = |vector: [f32; 3], amount: f32| [vector[0] * amount, vector[1] * amount, vector[2] * amount];
+
     for slot in &state.slots {
-        if slot.life != 1 {
+        // `PrimAsuraCasting` increments the process every frame and returns
+        // before drawing while it is still non-positive. Soul Link's slots
+        // start at -60/-40/-20/0 (and -120..-60 for the second word), which
+        // is what makes the four letters appear one at a time.
+        if slot.life != 1 || slot.process <= 0 {
             continue;
         }
 
-        let centre = slot.height[0];
         let half = GLYPH_SIZE * 0.5;
-        let bottom = -GLYPH_LIFT;
-        let top = bottom + GLYPH_SIZE;
+        let centre = [slot.height[0], -GLYPH_LIFT + half, 0.0];
+        let corners: Quad = [
+            add(centre, add(scale(right, -half), scale(up, -half))),
+            add(centre, add(scale(right, half), scale(up, -half))),
+            add(centre, add(scale(right, half), scale(up, half))),
+            add(centre, add(scale(right, -half), scale(up, half))),
+        ];
+
+        let alpha = slot.height[10].clamp(0.0, 255.0) as i16;
+        if alpha <= 0 {
+            continue;
+        }
 
         // Counter-clockwise quad; `halo_layer_quad` flips the V coordinate for
         // the bottom-up letter TGAs.
-        let mut corners: Quad = [
-            [centre - half, bottom, 0.0],
-            [centre + half, bottom, 0.0],
-            [centre + half, top, 0.0],
-            [centre - half, top, 0.0],
-        ];
-
-        // Keep the billboard upright; the halo rotation folds an XY quad
-        // edge-on (invisible) at the RO camera angle.
-        let _ = facing;
-
         let texture_index = slot.flag1[0] as u8 as usize;
         halo_layer_quad(
             out,
             state,
             [corners[1], corners[0], corners[3], corners[2]],
-            220,
+            alpha,
             texture_index,
             (255, 255, 255),
             SlotBlend::Alpha,
@@ -9958,6 +9994,55 @@ mod tests {
                 assert!(point.y > 0.0, "ripple corner {:?} is under the floor", point);
             }
         }
+    }
+
+    #[test]
+    fn soul_link_glyphs_wait_for_their_process() {
+        let mut state = EffectPrimitiveState {
+            count: crate::world::effect::port::primitive::PrimitiveId::AsuraCasting,
+            ..Default::default()
+        };
+        state.texture_frames = vec!["effect\\soul_l.tga"];
+        state.slots[0].life = 1;
+        state.slots[0].process = -1;
+        state.slots[0].height[10] = 220.0;
+        state.slots[1].life = 1;
+        state.slots[1].process = 1;
+        state.slots[1].height[0] = 18.0;
+        state.slots[1].height[10] = 220.0;
+
+        let mut out = Vec::new();
+        render_soul_link_glyphs(&state, [180, 145], &mut out);
+
+        // One quad = two triangles. The first slot is still counting down to
+        // its appearance frame, so only the second glyph is drawn.
+        assert_eq!(out.len(), 2, "only the glyph with process > 0 may draw");
+    }
+
+    #[test]
+    fn soul_link_glyphs_are_camera_facing() {
+        let mut state = EffectPrimitiveState {
+            count: crate::world::effect::port::primitive::PrimitiveId::AsuraCasting,
+            ..Default::default()
+        };
+        state.texture_frames = vec!["effect\\soul_l.tga"];
+        state.slots[0].life = 1;
+        state.slots[0].process = 1;
+        state.slots[0].height[0] = 0.0;
+        state.slots[0].height[10] = 220.0;
+        state.slots[0].flag1[0] = 0;
+
+        let mut out = Vec::new();
+        render_soul_link_glyphs(&state, [180, 145], &mut out);
+
+        assert!(!out.is_empty(), "the glyph must be drawn");
+        let zs: Vec<f32> = out.iter().flat_map(|triangle| triangle.corners.iter().map(|corner| corner[2])).collect();
+        let min = zs.iter().copied().fold(f32::INFINITY, f32::min);
+        let max = zs.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+
+        // The old fixed quad had z == 0 for every corner. A camera-facing
+        // billboard has depth because it is rotated by the camera pitch/yaw.
+        assert!(max - min > 1.0, "soul link glyph is still a fixed plane (z span {})", max - min);
     }
 
     #[test]

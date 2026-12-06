@@ -495,7 +495,7 @@ impl Client {
                 // The blue multiply lives in the EFST 149 BodyTint; this light
                 // only adds a little brightness so the tinted sprite still
                 // reads as lit. Additive, low strength, no full-screen blue.
-                entity.set_extra_light(soul_linked.then_some(Color::rgba(0.35, 0.50, 1.0, 0.12)));
+                entity.set_extra_light(soul_linked.then_some(Color::rgba(0.35, 0.50, 1.0, 0.144)));
             }
         }
 

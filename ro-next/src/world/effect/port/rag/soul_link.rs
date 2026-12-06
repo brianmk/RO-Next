@@ -121,7 +121,7 @@ fn soul_link(runtime: &mut EffectRuntime) {
         // 12-unit spacing keeps the single-row letters separated at the
         // larger glyph scale (the official 6 overlapped once the quads were
         // scaled for readability).
-        slot.height[0] = base - slot_index as f32 * 12.0;
+        slot.height[0] = base - slot_index as f32 * 18.0;
         slot.flag1[0] = slot_index as i8;
         slot.flag1[4] = 2;
 
@@ -250,7 +250,7 @@ mod tests {
         assert_eq!(state.slots[0].process, -60);
         assert_eq!(state.slots[3].process, 0);
         assert_eq!(state.slots[0].height[0], -4.0);
-        assert_eq!(state.slots[3].height[0], -40.0);
+        assert_eq!(state.slots[3].height[0], -58.0);
         assert_eq!(state.slots[2].flag1[0], 2);
         assert_eq!(state.slots[0].flag1[4], 2);
         assert!(state.slots.iter().all(|slot| slot.life == 1));
@@ -269,7 +269,7 @@ mod tests {
         assert_eq!(state.texture_frames[3], "effect\\soul_l.tga");
         assert_eq!(state.slots[0].process, -120);
         assert_eq!(state.slots[0].height[0], 22.0);
-        assert_eq!(state.slots[3].height[0], -14.0);
+        assert_eq!(state.slots[3].height[0], -32.0);
     }
 
     #[test]
