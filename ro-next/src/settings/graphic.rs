@@ -83,11 +83,14 @@ pub struct GraphicsSettings {
     pub shadow_resolution: ShadowResolution,
     pub shadow_detail: ShadowDetail,
     /// Ground displacement detail (the terrain prototype).
-    #[serde(default)]
+    #[serde(default = "default_terrain_detail")]
     pub terrain_detail: TerrainDetail,
     /// Procedural grass density on grassy ground tiles.
-    #[serde(default)]
+    #[serde(default = "default_grass_detail")]
     pub grass_detail: GrassDetail,
+    /// Schema revision used to migrate old settings defaults.
+    #[serde(default)]
+    pub settings_revision: u32,
     /// Whether map weather (snow, sakura, leaves, clouds, fog and the
     /// ground-hugging fog) is rendered.
     #[serde(default = "default_weather_enabled")]
@@ -113,11 +116,14 @@ pub struct GraphicsSettings {
     /// The light is active at all times, not only when the scene is dark.
     #[serde(default = "default_character_light_strength")]
     pub character_light_strength: f32,
-    /// Extra brightness applied to the final image, `0.0..=1.0`.
+    /// Gamma-style brightness applied to the final image, `0.0..=1.0`.
     ///
-    /// The renderer adds `1.0`, so `0.0` is the normal image and `1.0` doubles
-    /// the final linear colour. It is applied in the screen blit, after the
-    /// interface has been composited, so it brightens the whole client.
+    /// The renderer maps this to a gamma of `1 / (1 + brightness)`: `0.0`
+    /// leaves the image unchanged and `1.0` uses a 0.5 gamma. That lifts dark
+    /// areas (night maps) much more than bright ones, so nights get far
+    /// brighter without blowing out daylight. It is applied in the screen
+    /// blit, after the interface has been composited, so it affects the whole
+    /// client.
     #[serde(default)]
     pub brightness: f32,
     pub sdsm: bool,
@@ -130,6 +136,14 @@ pub struct GraphicsSettings {
     /// enabled, [`Self::window_resolution`] is ignored.
     #[serde(default)]
     pub fullscreen: bool,
+}
+
+fn default_terrain_detail() -> TerrainDetail {
+    TerrainDetail::High
+}
+
+fn default_grass_detail() -> GrassDetail {
+    GrassDetail::High
 }
 
 fn default_weather_enabled() -> bool {
@@ -163,8 +177,9 @@ impl Default for GraphicsSettings {
             shadow_method: ShadowMethod::SoftPCSS,
             shadow_resolution: ShadowResolution::Normal,
             shadow_detail: ShadowDetail::Medium,
-            terrain_detail: TerrainDetail::Off,
-            grass_detail: GrassDetail::Off,
+            terrain_detail: TerrainDetail::High,
+            grass_detail: GrassDetail::High,
+            settings_revision: 2,
             weather: default_weather_enabled(),
             baked_shadow_strength: default_baked_shadow_strength(),
             character_light_strength: default_character_light_strength(),
@@ -187,6 +202,16 @@ impl GraphicsSettings {
 
             Default::default()
         });
+
+        // Old installs persisted `Off` for these fields (it was the old
+        // default) and never saw the HD terrain pack. Migrate once, then let
+        // the player turn them off explicitly.
+        if settings.settings_revision < 2 {
+            settings.terrain_detail = TerrainDetail::High;
+            settings.grass_detail = GrassDetail::High;
+            settings.settings_revision = 2;
+            settings.save();
+        }
 
         settings.apply_environment_overrides();
         settings.sanitize();
@@ -505,6 +530,8 @@ mod tests {
         assert_eq!(settings.max_fps, FramesPerSecond::new(60));
         assert_eq!(settings.background_max_fps, FramesPerSecond::new(30));
         assert!(settings.vsync);
+        assert_eq!(settings.terrain_detail, TerrainDetail::High);
+        assert_eq!(settings.grass_detail, GrassDetail::High);
     }
 
     #[test]

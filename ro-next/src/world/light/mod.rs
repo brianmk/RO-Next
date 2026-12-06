@@ -146,10 +146,9 @@ const PLAYER_LIGHT_RANGE: f32 = 13.0;
 const NPC_LIGHT_RANGE: f32 = 9.0;
 /// Share of the light sum a player's presence light adds at its brightest.
 ///
-/// `share * user setting` is what a fragment at the feet receives, so the
-/// default setting of 0.35 gives roughly 12% of the light sum there and fades
-/// to nothing at the edge of the range. Much below that it reads as noise on
-/// a dark map.
+/// `share * user setting` is what a fragment at the feet receives. The old
+/// maximum (setting `1.0`) was already a visible pool; the current minimum
+/// uses that value and the slider can raise it to `2.0`.
 const PLAYER_LIGHT_SHARE: f32 = 0.35;
 /// Share of the light sum an NPC's presence light adds at its brightest.
 const NPC_LIGHT_SHARE: f32 = 0.18;
@@ -249,9 +248,8 @@ impl PointLightManager {
     /// and, unlike the flat `moon_fill` term, it also lights the ground and the
     /// walls around them.
     ///
-    /// `strength` is the user setting (`0.0` disables the feature); the caller
-    /// is expected to have scaled it by how dark the scene actually is, so the
-    /// lights never appear in bright daylight.
+    /// `strength` is the effective user setting (`1.0` = the old maximum,
+    /// `2.0` = twice that). The light is active at all times.
     pub fn register_character_lights(
         &mut self,
         entities: &[Entity],
