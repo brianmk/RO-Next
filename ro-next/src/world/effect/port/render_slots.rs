@@ -4149,8 +4149,14 @@ fn scale_soul_link_quad(state: &EffectPrimitiveState, quad: Quad) -> Quad {
             // Scale around the bottom edge, not the effect origin. The letters
             // are already lifted below the target; scaling around y=0 pushed
             // them through the ground and the depth test hid them.
+            //
+            // Keep the scale uniform: the old 1.5x width / 3x height stretch
+            // made each letter three times taller than the row spacing, so the
+            // four glyphs overlapped into several apparent rows instead of the
+            // single line the official effect shows. 2.5x uniform is bigger
+            // than the original glyph size without collapsing the line.
             let bottom = quad.iter().map(|corner| corner[1]).fold(f32::INFINITY, f32::min);
-            quad.map(|corner| [corner[0] * 1.5, bottom + (corner[1] - bottom) * 3.0, corner[2] * 1.5])
+            quad.map(|corner| [corner[0] * 2.5, bottom + (corner[1] - bottom) * 2.5, corner[2] * 2.5])
         }
         false => quad,
     }
