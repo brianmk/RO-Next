@@ -355,11 +355,10 @@ func fragment(input: ForwardEntityVertexOutput) -> ForwardEntityFragmentOutput {
         // instead of adding blue light to the ambient term (which turned the
         // whole sprite flat blue).
         if (input.extra_light.a > 0.0) {
-            // Soul Link is a multiply tint over the normally shaded palette.
-            // A low-strength light purple keeps the character's colors instead
-            // of washing the whole sprite blue.
-            let tint = lerp(float3(1.0), input.extra_light.rgb, input.extra_light.a);
-            color *= tint;
+            // The colour multiply for Soul Link lives in the status body tint;
+            // this term only adds a little brightness back to the tinted
+            // sprite. Adding (not multiplying) keeps the palette readable.
+            color += input.extra_light.rgb * input.extra_light.a;
         }
 
         output.color = float4(color, alpha_channel);

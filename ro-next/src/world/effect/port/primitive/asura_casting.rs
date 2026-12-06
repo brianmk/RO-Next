@@ -65,6 +65,13 @@ pub fn on_process(state: &mut EffectPrimitiveState, master: &MasterState) {
         state.position = master.position;
     }
 
+    // Soul Link reuses this primitive with `flag1[4] == 2` for its letters, but
+    // its slots are single glyphs, not the ten height samples of the Asura
+    // kanji columns. Running the Asura ramp here stacked ten copies of every
+    // letter (the "five rows of glyphs" bug). Keep one layer at a fixed alpha
+    // and leave the ramp to the real Asura bodies.
+    let soul_link_glyph = state.texture_frames.iter().any(|path| path.contains("soul_"));
+
     for index in 0..4usize {
         if state.slots[index].life != 1 {
             continue;
@@ -75,6 +82,14 @@ pub fn on_process(state: &mut EffectPrimitiveState, master: &MasterState) {
         slot.process += 1;
 
         if slot.process <= 0 {
+            continue;
+        }
+
+        if soul_link_glyph {
+            for value in 1..10usize {
+                slot.height[value] = 0.0;
+            }
+            slot.height[10] = 220.0;
             continue;
         }
 

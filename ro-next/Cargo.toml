@@ -1,6 +1,6 @@
 [package]
 name = "ro-next"
-version = "0.2.121"
+version = "0.2.122"
 edition.workspace = true
 license.workspace = true
 

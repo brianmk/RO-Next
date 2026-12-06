@@ -492,9 +492,10 @@ impl Client {
                 entity.set_status_pulse_outline(active);
 
                 let soul_linked = soul_link_entity_ids.contains(&entity.get_entity_id().0) && !entity.is_dead() && !entity.is_fading();
-                // Light purple, low strength: a multiply tint that keeps the
-                // character's palette instead of washing the whole sprite blue.
-                entity.set_extra_light(soul_linked.then_some(Color::rgba(0.86, 0.70, 1.0, 0.30)));
+                // The blue multiply lives in the EFST 149 BodyTint; this light
+                // only adds a little brightness so the tinted sprite still
+                // reads as lit. Additive, low strength, no full-screen blue.
+                entity.set_extra_light(soul_linked.then_some(Color::rgba(0.35, 0.50, 1.0, 0.12)));
             }
         }
 

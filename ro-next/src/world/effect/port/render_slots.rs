@@ -4155,14 +4155,26 @@ fn scale_soul_link_quad(state: &EffectPrimitiveState, quad: Quad) -> Quad {
             // four glyphs overlapped into several apparent rows instead of the
             // single line the official effect shows. 2.5x uniform is bigger
             // than the original glyph size without collapsing the line.
+            // One glyph per letter at a uniform 2x; the slot spacing in
+            // `rag/soul_link.rs` is 12 units so the larger quads still read as
+            // a single row.
             let bottom = quad.iter().map(|corner| corner[1]).fold(f32::INFINITY, f32::min);
-            quad.map(|corner| [corner[0] * 2.5, bottom + (corner[1] - bottom) * 2.5, corner[2] * 2.5])
+            quad.map(|corner| [corner[0] * 2.0, bottom + (corner[1] - bottom) * 2.0, corner[2] * 2.0])
         }
         false => quad,
     }
 }
 
 pub fn render_halo_layers(state: &EffectPrimitiveState, facing: [i16; 2], out: &mut Vec<SlotTriangle>) {
+    // Soul Link reuses prim 68 with flat XZ halo quads. Its letters are
+    // billboards, not ground halos: drawing the flat halo quads made them lie
+    // on the floor and read as horizontal streaks. Render them as upright
+    // camera-facing quads instead and skip the Asura height samples entirely.
+    if state.texture_frames.iter().any(|path| path.contains("soul_")) {
+        render_soul_link_glyphs(state, facing, out);
+        return;
+    }
+
     for ec in 0..4usize {
         let slot = &state.slots[ec];
 
@@ -4289,6 +4301,51 @@ pub fn render_halo_layers(state: &EffectPrimitiveState, facing: [i16; 2], out: &
                 }
             }
         }
+    }
+}
+
+/// Soul Link glyphs: four upright, camera-facing quads in a single row.
+///
+/// The official `RenderHaloLayers` builds its quads in the XZ plane; for the
+/// Soul Link letters that is the wrong axis (they end up lying on the ground
+/// and look like streaks). The letters are billboards, so this uses an upright
+/// XY quad per slot, spaced by `height[0]` and lifted to the character's
+/// chest.
+fn render_soul_link_glyphs(state: &EffectPrimitiveState, facing: [i16; 2], out: &mut Vec<SlotTriangle>) {
+    const GLYPH_SIZE: f32 = 16.0;
+    const GLYPH_LIFT: f32 = 40.0;
+
+    for slot in &state.slots {
+        if slot.life != 1 {
+            continue;
+        }
+
+        let centre = slot.height[0];
+        let half = GLYPH_SIZE * 0.5;
+        let bottom = -GLYPH_LIFT;
+        let top = bottom + GLYPH_SIZE;
+
+        // Counter-clockwise quad; `halo_layer_quad` flips the V coordinate for
+        // the bottom-up letter TGAs.
+        let mut corners: Quad = [
+            [centre - half, bottom, 0.0],
+            [centre + half, bottom, 0.0],
+            [centre + half, top, 0.0],
+            [centre - half, top, 0.0],
+        ];
+
+        tei_toward_screen(&mut corners, facing[0], facing[1]);
+
+        let texture_index = slot.flag1[0] as u8 as usize;
+        halo_layer_quad(
+            out,
+            state,
+            [corners[1], corners[0], corners[3], corners[2]],
+            220,
+            texture_index,
+            (255, 255, 255),
+            SlotBlend::Alpha,
+        );
     }
 }
 
