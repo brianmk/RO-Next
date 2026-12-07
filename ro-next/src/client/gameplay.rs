@@ -374,7 +374,7 @@ impl Client {
 
         let mut valid_entities = HashSet::new();
 
-        let player_ids: Vec<(EntityId, Point3<f32>, usize, bool, Option<AuraStyle>)> = self
+        let player_ids: Vec<(EntityId, Point3<f32>, usize, bool, Option<AuraStyle>, Option<u16>)> = self
             .client_state
             .follow(client_state().entities())
             .iter()
@@ -389,12 +389,56 @@ impl Client {
                         level,
                         entity.is_transcendent_job(),
                         entity.aura_style(),
+                        self.level_99_premade_auras.get(&entity.get_entity_id()).copied(),
                     )
                 })
             })
             .collect();
 
-        for (entity_id, position, level, transcendent, server_style) in player_ids {
+        for (entity_id, position, level, transcendent, server_style, premade_id) in player_ids {
+            if let Some(premade_id) = premade_id {
+                if crate::world::premade_aura_style(premade_id).is_none() {
+                    self.level_99_premade_auras.remove(&entity_id);
+                } else {
+                    valid_entities.insert(entity_id);
+
+                    // A legacy aura (or a previously spawned premade style)
+                    // must be retired before the new theme is attached.
+                    let style_changed = self.level_99_premade_spawned.get(&entity_id).copied() != Some(premade_id);
+                    if self.level_99_aura_entities.contains(&entity_id) && !style_changed {
+                        continue;
+                    }
+                    if self.level_99_aura_entities.remove(&entity_id) {
+                        self.effect_holder.remove_unit(entity_id);
+                    }
+                    self.level_99_aura_style_cells.remove(&entity_id);
+                    self.level_99_premade_spawned.remove(&entity_id);
+
+                    let Some(style) = crate::world::premade_aura_style(premade_id) else {
+                        continue;
+                    };
+                    let center = crate::world::EffectCenter::Entity(entity_id, position);
+                    let Some(effect) = crate::world::PremadeAura::new(*style, &self.texture_loader, center) else {
+                        continue;
+                    };
+
+                    crate::logging::log_debug!(
+                        "aura: created premade style {} ({}) for entity {:?}",
+                        premade_id,
+                        style.name,
+                        entity_id
+                    );
+                    self.effect_holder.add_unit(Box::new(effect), entity_id);
+                    self.level_99_aura_entities.insert(entity_id);
+                    self.level_99_premade_spawned.insert(entity_id, premade_id);
+                    continue;
+                }
+            } else if self.level_99_premade_spawned.remove(&entity_id).is_some() {
+                if self.level_99_aura_entities.remove(&entity_id) {
+                    self.effect_holder.remove_unit(entity_id);
+                }
+            }
+
             let style = server_style.unwrap_or(fallback_style);
 
             if style == AuraStyle::Off {
@@ -428,8 +472,6 @@ impl Client {
                     .clone(),
                 None => self.level_99_aura_style_cell.clone(),
             };
-            // Keep the cell in sync even when the packet arrived before the
-            // entity existed but after a cell had been created.
             style_cell.store(style.encode(), Ordering::Relaxed);
 
             let Some(mut aura) = crate::world::Aura::new(style_cell, level, transcendent, &self.texture_loader) else {
@@ -448,10 +490,6 @@ impl Client {
             self.level_99_aura_entities.insert(entity_id);
         }
 
-        // Forget auras of entities that are no longer valid (despawned, dead,
-        // below the level threshold, or switched off). The effect removes itself
-        // on its next update; removing the id here only makes sure it is
-        // re-created when the entity becomes eligible again.
         let stale = self
             .level_99_aura_entities
             .iter()
@@ -461,6 +499,7 @@ impl Client {
         for entity_id in stale {
             self.level_99_aura_entities.remove(&entity_id);
             self.level_99_aura_style_cells.remove(&entity_id);
+            self.level_99_premade_spawned.remove(&entity_id);
         }
     }
 

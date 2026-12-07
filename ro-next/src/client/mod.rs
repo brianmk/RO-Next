@@ -598,6 +598,10 @@ pub struct Client {
     /// Per-entity style cells for server-provided aura styles, so a style
     /// update can be applied live without recreating the effect.
     pub(crate) level_99_aura_style_cells: HashMap<EntityId, Arc<AtomicU8>>,
+    /// Server-provided premade style id per entity (7..32).
+    pub(crate) level_99_premade_auras: HashMap<EntityId, u16>,
+    /// Premade style currently spawned per entity, for re-creation on change.
+    pub(crate) level_99_premade_spawned: HashMap<EntityId, u16>,
 
     /// Status effects with a persistent glow
     /// ([`crate::world::status_aura_spec`]) that currently have an aura

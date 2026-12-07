@@ -1377,14 +1377,17 @@ impl Client {
             unreachable!("handle_aura_style_changed called with a different event variant");
         };
 
+        if style_id >= 7 && crate::world::premade_aura_style(style_id).is_some() {
+            self.level_99_premade_auras.insert(entity_id, style_id);
+            return;
+        }
+
+        self.level_99_premade_auras.remove(&entity_id);
         let style = u8::try_from(style_id)
             .map(crate::settings::AuraStyle::decode)
             .unwrap_or(crate::settings::AuraStyle::Auto);
 
         let Some(style_cell) = self.level_99_aura_style_cells.get(&entity_id).cloned() else {
-            // The aura may not exist yet (packet arrives before the entity or
-            // before the level check); store the style on the entity so the
-            // next reconciliation creates the right cell.
             if let Some(entity) = self
                 .client_state
                 .follow_mut(client_state().entities())

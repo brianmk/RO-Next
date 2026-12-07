@@ -19,6 +19,8 @@ mod navigation;
 mod npc_sprite;
 mod skill_actions;
 mod skill_delays;
+mod premade_auras;
+pub use self::premade_auras::*;
 mod skill_effects;
 mod skill_icon;
 mod skill_information;
