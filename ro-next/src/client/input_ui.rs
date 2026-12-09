@@ -259,7 +259,6 @@ impl Client {
     fn prepare_homunculus_window(&mut self) {
         let companion = self.client_state.follow(client_state().companion());
         let name = companion.homunculus.as_ref().map(|homunculus| homunculus.name.clone()).unwrap_or_default();
-        drop(companion);
         self.client_state
             .follow_mut(client_state().companion())
             .homunculus_rename_text = name;
