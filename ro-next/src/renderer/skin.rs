@@ -89,6 +89,34 @@ pub enum SkinImage {
     VendingClose,
     /// Close button of the vending shop window (hovered).
     VendingCloseHovered,
+    /// Homunculus info window background (`basic_interface/homuninfo_bg.bmp`),
+    /// cropped below the 17 pixel title bar that the bitmap draws itself (the
+    /// RO-Next window frame draws its own title bar above the content).
+    HomunculusPanel,
+    /// Homunculus delete/vaporize button (`btn_del.bmp`).
+    HomunculusDelete,
+    /// Homunculus delete/vaporize button, hovered (`btn_del_a.bmp`).
+    HomunculusDeleteHovered,
+    /// Homunculus skill list button (`btn_skill.bmp`).
+    HomunculusSkill,
+    /// Homunculus skill list button, hovered (`btn_skill_a.bmp`).
+    HomunculusSkillHovered,
+    /// Homunculus feed button (`btn_feed.bmp`).
+    HomunculusFeed,
+    /// Homunculus feed button, hovered (`btn_feed_a.bmp`).
+    HomunculusFeedHovered,
+    /// Homunculus rename button (`btn_rewrite.bmp`).
+    HomunculusRename,
+    /// Homunculus rename button, hovered (`btn_rewrite_a.bmp`).
+    HomunculusRenameHovered,
+    /// Homunculus HP/SP gauge fill, red (low HP).
+    HomunculusGaugeRedLeft,
+    HomunculusGaugeRedMid,
+    HomunculusGaugeRedRight,
+    /// Homunculus HP/SP gauge fill, blue (normal).
+    HomunculusGaugeBlueLeft,
+    HomunculusGaugeBlueMid,
+    HomunculusGaugeBlueRight,
 }
 
 impl SkinImage {
@@ -120,7 +148,22 @@ impl SkinImage {
             | Self::VendingCancelHovered
             | Self::VendingResize
             | Self::VendingClose
-            | Self::VendingCloseHovered => None,
+            | Self::VendingCloseHovered
+            | Self::HomunculusPanel
+            | Self::HomunculusDelete
+            | Self::HomunculusDeleteHovered
+            | Self::HomunculusSkill
+            | Self::HomunculusSkillHovered
+            | Self::HomunculusFeed
+            | Self::HomunculusFeedHovered
+            | Self::HomunculusRename
+            | Self::HomunculusRenameHovered
+            | Self::HomunculusGaugeRedLeft
+            | Self::HomunculusGaugeRedMid
+            | Self::HomunculusGaugeRedRight
+            | Self::HomunculusGaugeBlueLeft
+            | Self::HomunculusGaugeBlueMid
+            | Self::HomunculusGaugeBlueRight => None,
         }
     }
 }
@@ -164,6 +207,21 @@ struct SkinTexturesInner {
     status_panel: Option<Arc<Texture>>,
     chat_panel: Option<Arc<Texture>>,
     tab_bar: Option<Arc<Texture>>,
+    homunculus_panel: Option<Arc<Texture>>,
+    homunculus_delete: Option<Arc<Texture>>,
+    homunculus_delete_hovered: Option<Arc<Texture>>,
+    homunculus_skill: Option<Arc<Texture>>,
+    homunculus_skill_hovered: Option<Arc<Texture>>,
+    homunculus_feed: Option<Arc<Texture>>,
+    homunculus_feed_hovered: Option<Arc<Texture>>,
+    homunculus_rename: Option<Arc<Texture>>,
+    homunculus_rename_hovered: Option<Arc<Texture>>,
+    homunculus_gauge_red_left: Option<Arc<Texture>>,
+    homunculus_gauge_red_mid: Option<Arc<Texture>>,
+    homunculus_gauge_red_right: Option<Arc<Texture>>,
+    homunculus_gauge_blue_left: Option<Arc<Texture>>,
+    homunculus_gauge_blue_mid: Option<Arc<Texture>>,
+    homunculus_gauge_blue_right: Option<Arc<Texture>>,
 }
 
 impl SkinTextures {
@@ -246,6 +304,21 @@ impl SkinTexturesInner {
             status_panel: load(texture_loader, "basic_interface\\statwin_bg.bmp"),
             chat_panel: load(texture_loader, "basic_interface\\chatwin0_bg.bmp"),
             tab_bar: load(texture_loader, "basic_interface\\btnbar_mid2.bmp"),
+            homunculus_panel: build_homunculus_panel(texture_loader),
+            homunculus_delete: load(texture_loader, "btn_del.bmp"),
+            homunculus_delete_hovered: load(texture_loader, "btn_del_a.bmp"),
+            homunculus_skill: load(texture_loader, "btn_skill.bmp"),
+            homunculus_skill_hovered: load(texture_loader, "btn_skill_a.bmp"),
+            homunculus_feed: load(texture_loader, "btn_feed.bmp"),
+            homunculus_feed_hovered: load(texture_loader, "btn_feed_a.bmp"),
+            homunculus_rename: load(texture_loader, "btn_rewrite.bmp"),
+            homunculus_rename_hovered: load(texture_loader, "btn_rewrite_a.bmp"),
+            homunculus_gauge_red_left: load(texture_loader, "basic_interface\\gzered_left.bmp"),
+            homunculus_gauge_red_mid: load(texture_loader, "basic_interface\\gzered_mid.bmp"),
+            homunculus_gauge_red_right: load(texture_loader, "basic_interface\\gzered_right.bmp"),
+            homunculus_gauge_blue_left: load(texture_loader, "basic_interface\\gzeblue_left.bmp"),
+            homunculus_gauge_blue_mid: load(texture_loader, "basic_interface\\gzeblue_mid.bmp"),
+            homunculus_gauge_blue_right: load(texture_loader, "basic_interface\\gzeblue_right.bmp"),
         };
 
         crate::logging::log_trace!("skin: classic skin textures built");
@@ -283,6 +356,21 @@ impl SkinTexturesInner {
             SkinImage::StatusPanel => self.status_panel.clone(),
             SkinImage::ChatPanel => self.chat_panel.clone(),
             SkinImage::TabBar => self.tab_bar.clone(),
+            SkinImage::HomunculusPanel => self.homunculus_panel.clone(),
+            SkinImage::HomunculusDelete => self.homunculus_delete.clone(),
+            SkinImage::HomunculusDeleteHovered => self.homunculus_delete_hovered.clone(),
+            SkinImage::HomunculusSkill => self.homunculus_skill.clone(),
+            SkinImage::HomunculusSkillHovered => self.homunculus_skill_hovered.clone(),
+            SkinImage::HomunculusFeed => self.homunculus_feed.clone(),
+            SkinImage::HomunculusFeedHovered => self.homunculus_feed_hovered.clone(),
+            SkinImage::HomunculusRename => self.homunculus_rename.clone(),
+            SkinImage::HomunculusRenameHovered => self.homunculus_rename_hovered.clone(),
+            SkinImage::HomunculusGaugeRedLeft => self.homunculus_gauge_red_left.clone(),
+            SkinImage::HomunculusGaugeRedMid => self.homunculus_gauge_red_mid.clone(),
+            SkinImage::HomunculusGaugeRedRight => self.homunculus_gauge_red_right.clone(),
+            SkinImage::HomunculusGaugeBlueLeft => self.homunculus_gauge_blue_left.clone(),
+            SkinImage::HomunculusGaugeBlueMid => self.homunculus_gauge_blue_mid.clone(),
+            SkinImage::HomunculusGaugeBlueRight => self.homunculus_gauge_blue_right.clone(),
         }
     }
 }
@@ -304,6 +392,32 @@ fn load(texture_loader: &TextureLoader, name: &str) -> Option<Arc<Texture>> {
             None
         }
     }
+}
+
+/// Load the official homunculus info window background and crop the title bar
+/// that the bitmap draws itself.
+///
+/// `homuninfo_bg.bmp` is 280x180 and starts with a 16 pixel blue title strip
+/// followed by a one pixel separator. The RO-Next window frame draws its own
+/// title bar above the content, so only rows 17..180 are kept.
+fn build_homunculus_panel(texture_loader: &TextureLoader) -> Option<Arc<Texture>> {
+    const TITLE_ROWS: u32 = 17;
+    let path = format!("{CLASSIC_INTERFACE}\\basic_interface\\homuninfo_bg.bmp");
+
+    let Ok((image, _)) = texture_loader.load_texture_data(&path) else {
+        crate::logging::log_warn!("skin: failed to load skill texture {}", path);
+        return None;
+    };
+
+    if image.height() <= TITLE_ROWS {
+        return None;
+    }
+
+    let cropped = image::imageops::crop_imm(&image, 0, TITLE_ROWS, image.width(), image.height() - TITLE_ROWS).to_image();
+
+    crate::logging::log_debug!("skin: loaded {} ({}x{})", path, image.width(), cropped.height());
+
+    Some(texture_loader.create_color("classic skin homunculus panel", cropped, true))
 }
 
 /// Load a texture and stitch several equally sized pieces into one atlas.

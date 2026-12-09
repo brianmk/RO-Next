@@ -374,7 +374,6 @@ where
     packet_handler.register(|packet: UpdateShowEquipPacket| NetworkEvent::ShowEquipmentWindow {
         open: packet.open_equip_window != 0,
     })?;
-    register_ignored_noop::<_, UpdateConfigurationPacket>(packet_handler)?;
 
     packet_handler.register(|packet: ItemPickupPacket| {
         let ItemPickupPacket {

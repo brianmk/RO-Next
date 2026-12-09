@@ -2083,3 +2083,49 @@ pub struct HomunculusCommandPacket {
     pub command_type: u16,
     pub command: u8,
 }
+
+/// `ZC_CHANGESTATE_MER` (0x0230): homunculus state change.
+///
+/// `<type>.B <state>.B <gid>.L <data>.L` (12 bytes). The server sends this to
+/// the homunculus owner only. State `0` (`SP_ACK`, pre-init) carries the
+/// homunculus block id — it is the only way to learn which visible homunculus
+/// actor belongs to the local player, because honunculus names are not unique.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0230)]
+#[packet_size(12)]
+pub struct HomunculusStateChangePacket2019 {
+    /// Unused by the server (`0`).
+    pub state_type: u8,
+    /// `0` = pre-init, `1` = intimacy, `2` = hunger (rAthena `e_hom_state2`).
+    pub state: u8,
+    /// Block id of the homunculus actor.
+    pub entity_id: EntityId,
+    pub value: i32,
+}
+
+/// `ZC_FEED_MER` (0x022F): result of a homunculus/mercenary feed request.
+///
+/// `<result>.B <item id>.L` (7 bytes at PACKETVER 20190605). `result` is
+/// `0` on failure (the food item was not in the inventory) and `1` on success.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x022F)]
+#[packet_size(7)]
+pub struct FeedResultPacket2019 {
+    pub result: u8,
+    pub item_id: u32,
+}
+
+/// `CZ_CONFIG` (0x02D8): request a configuration change.
+///
+/// `<type>.L <flag>.L` (10 bytes). `type` is the rAthena `e_config_type`:
+/// `2` = pet auto-feed, `3` = homunculus auto-feed.
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x02D8)]
+#[packet_size(10)]
+pub struct ClientConfigurationPacket {
+    pub config_type: u32,
+    pub value: u32,
+}

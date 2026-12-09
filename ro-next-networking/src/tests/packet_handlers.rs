@@ -2473,3 +2473,51 @@ fn homunculus_skill_list_and_update_are_parsed() {
     };
     assert_eq!((*skill_id, *level, *spell_point_cost, *attack_range, *upgradable), (8001, 4, 30, 10, false));
 }
+
+#[test]
+fn homunculus_state_feed_and_auto_feed_packets_are_parsed() {
+    let mut handler = NetworkingSystem::create_map_server_packet_handler(NoPacketCallback, SupportedPacketVersion::_20220406)
+        .unwrap_or_else(|_| panic!("could not create the map-server handler"));
+
+    // ZC_CHANGESTATE_MER (0x0230): <type>.B <state>.B <gid>.L <data>.L
+    let mut data = vec![0x30, 0x02, 0, 0];
+    data.extend_from_slice(&150_000u32.to_le_bytes());
+    data.extend_from_slice(&42u32.to_le_bytes());
+
+    let events = feed(&mut handler, &data);
+    let [NetworkEvent::HomunculusStateChanged { state, entity_id, value }] = events.0.as_slice() else {
+        panic!("homunculus state change did not produce an event: {:?}", events.0);
+    };
+    assert_eq!(*state, 0);
+    assert_eq!(entity_id.0, 150_000);
+    assert_eq!(*value, 42);
+
+    // ZC_FEED_MER (0x022F): <result>.B <item id>.L
+    let mut data = vec![0x2F, 0x02, 1];
+    data.extend_from_slice(&501u32.to_le_bytes());
+
+    let events = feed(&mut handler, &data);
+    let [NetworkEvent::FeedResult { success, item_id }] = events.0.as_slice() else {
+        panic!("feed result did not produce an event: {:?}", events.0);
+    };
+    assert!(*success);
+    assert_eq!(*item_id, 501);
+
+    // ZC_CONFIG (0x02D9) type 3 = CONFIG_HOMUNCULUS_AUTOFEED.
+    let mut data = vec![0xD9, 0x02];
+    data.extend_from_slice(&3u32.to_le_bytes());
+    data.extend_from_slice(&1u32.to_le_bytes());
+
+    let events = feed(&mut handler, &data);
+    let [NetworkEvent::HomunculusAutoFeedChanged { enabled }] = events.0.as_slice() else {
+        panic!("homunculus auto-feed config did not produce an event: {:?}", events.0);
+    };
+    assert!(*enabled);
+
+    // Other config types stay silent.
+    let mut data = vec![0xD9, 0x02];
+    data.extend_from_slice(&0u32.to_le_bytes());
+    data.extend_from_slice(&1u32.to_le_bytes());
+    let events = feed(&mut handler, &data);
+    assert!(events.0.is_empty(), "unexpected events: {:?}", events.0);
+}

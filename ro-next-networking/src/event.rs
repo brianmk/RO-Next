@@ -1426,6 +1426,22 @@ pub enum NetworkEvent {
         attack_range: i16,
         upgradable: bool,
     },
+    /// `ZC_CHANGESTATE_MER` (0x0230): homunculus state change (block id,
+    /// intimacy, hunger). Sent to the homunculus owner only.
+    HomunculusStateChanged {
+        state: u8,
+        entity_id: EntityId,
+        value: i32,
+    },
+    /// `ZC_FEED_MER` (0x022F): homunculus/mercenary feed result.
+    FeedResult {
+        success: bool,
+        item_id: u32,
+    },
+    /// `ZC_CONFIG` (0x02D9): configuration change (homunculus auto-feed).
+    HomunculusAutoFeedChanged {
+        enabled: bool,
+    },
     /// `ZC_MER_INIT` (0x029B): full mercenary status sheet.
     MercenaryInfo {
         info: MercenaryInfoPacket2019,

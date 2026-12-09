@@ -977,6 +977,7 @@ impl Application for ClientState {
             WindowClass::Inventory => "inventory",
             WindowClass::Equipment => "equipment",
             WindowClass::CharacterInfo => "character_info",
+            WindowClass::Homunculus => "homunculus",
             WindowClass::Chat => "chat",
             _ => return None,
         })

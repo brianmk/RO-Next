@@ -99,7 +99,7 @@ pub use self::clan::ClanWindow;
 #[cfg(feature = "debug")]
 pub use self::commands::CommandsWindow;
 pub use self::companion::{CompanionInfoWindow, CompanionKind};
-pub use self::homunculus::HomunculusWindow;
+pub use self::homunculus::{HomunculusConfirmKind, HomunculusConfirmWindow, HomunculusSkillWindow, HomunculusWindow};
 pub use self::context_menu::{CharacterContextMenuWindow, ItemContextMenuWindow, ItemStorageAction};
 pub use self::dialog::{DialogWindow, DialogWindowState};
 pub use self::emote_picker::EmotePickerWindow;
@@ -207,6 +207,12 @@ pub enum WindowClass {
     Guild,
     Clan,
     CompanionInfo,
+    /// Official 2019 homunculus info window.
+    Homunculus,
+    /// Homunculus skill list window opened from the info window.
+    HomunculusSkill,
+    /// Confirmation prompt for destructive homunculus actions.
+    HomunculusConfirm,
     Quest,
     PartyInvite,
     Pincode,

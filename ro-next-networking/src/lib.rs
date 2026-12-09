@@ -1726,6 +1726,19 @@ where
         }
     }
 
+    /// Requests a configuration change (`CZ_CONFIG`, 0x02D8).
+    ///
+    /// `config_type` uses the rAthena `e_config_type`: `2` = pet auto-feed,
+    /// `3` = homunculus auto-feed.
+    pub fn set_configuration(&mut self, config_type: u32, value: bool) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(ClientConfigurationPacket {
+                config_type,
+                value: u32::from(value),
+            }),
+        }
+    }
+
     pub fn cast_skill(&mut self, skill_id: SkillId, skill_level: SkillLevel, entity_id: EntityId) -> Result<(), NotConnectedError> {
         match self.map_server_packet_version()? {
             SupportedPacketVersion::_20220406 => {

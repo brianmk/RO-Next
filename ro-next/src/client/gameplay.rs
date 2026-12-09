@@ -893,9 +893,20 @@ impl Client {
         }
     }
 
-    /// Finds the local homunculus actor by the name from `ZC_PROPERTY_HOMUN`.
+    /// Returns the actor id of the local player's homunculus.
+    ///
+    /// The authoritative id comes from `ZC_CHANGESTATE_MER` (0x0230, state `0`).
+    /// Only when the server has not sent that yet (e.g. old captures) fall back
+    /// to matching the homunculus name from `ZC_PROPERTY_HOMUN`; names are not
+    /// unique across players, so that fallback can pick another player's
+    /// homunculus and must stay a last resort.
     pub(crate) fn homunculus_entity_id(&self) -> Option<EntityId> {
-        let name = &self.client_state.follow(client_state().companion()).homunculus.as_ref()?.name;
+        let companion = self.client_state.follow(client_state().companion());
+        if let Some(entity_id) = companion.homunculus_entity_id {
+            return Some(entity_id);
+        }
+
+        let name = &companion.homunculus.as_ref()?.name;
         self.client_state
             .follow(client_state().entities())
             .iter()

@@ -378,6 +378,20 @@ pub enum InputEvent {
     },
     /// Open the homunculus status/skill window.
     OpenHomunculusWindow,
+    /// Open the homunculus skill list window.
+    OpenHomunculusSkillWindow,
+    /// Toggle the homunculus auto-feed option (`CZ_CONFIG` 0x02D8, type 3).
+    ToggleHomunculusAutoFeed,
+    /// Ask for confirmation before feeding the homunculus.
+    OpenHomunculusFeedConfirm,
+    /// Ask for confirmation before vaporizing the homunculus.
+    OpenHomunculusDeleteConfirm,
+    /// Confirmed: feed the homunculus.
+    ConfirmHomunculusFeed,
+    /// Confirmed: vaporize the homunculus.
+    ConfirmHomunculusDelete,
+    /// Dismiss the homunculus confirmation prompt.
+    CancelHomunculusConfirm,
     /// Use one of the homunculus skills from the homunculus window.
     UseHomunculusSkill {
         skill_id: SkillId,

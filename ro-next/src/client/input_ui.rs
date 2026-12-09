@@ -25,10 +25,17 @@ impl Client {
             });
 
         if let Some(kind) = kind {
-            self.interface.close_window_with_class(WindowClass::CompanionInfo);
             match kind {
-                CompanionKind::Homunculus => self.interface.open_window(HomunculusWindow),
-                _ => self.interface.open_window(CompanionInfoWindow::new(entity_id, kind)),
+                CompanionKind::Homunculus => {
+                    self.interface.close_window_with_class(WindowClass::Homunculus);
+                    self.interface.close_window_with_class(WindowClass::HomunculusConfirm);
+                    self.prepare_homunculus_window();
+                    self.interface.open_window(HomunculusWindow);
+                }
+                _ => {
+                    self.interface.close_window_with_class(WindowClass::CompanionInfo);
+                    self.interface.open_window(CompanionInfoWindow::new(entity_id, kind));
+                }
             }
         }
     }
@@ -42,7 +49,9 @@ impl Client {
         // The game menu is modal; close it before opening the window so the
         // new window is not hidden behind it.
         self.interface.close_window_with_class(WindowClass::Menu);
-        self.interface.close_window_with_class(WindowClass::CompanionInfo);
+        self.interface.close_window_with_class(WindowClass::Homunculus);
+        self.interface.close_window_with_class(WindowClass::HomunculusConfirm);
+        self.prepare_homunculus_window();
         self.interface.open_window(HomunculusWindow);
     }
 
@@ -241,5 +250,25 @@ impl Client {
 
         self.interface.reset_window_layout();
         self.push_localized_chat(client_state().localization().qol().chat_window_layout_reset(), &[]);
+    }
+}
+
+impl Client {
+    /// Fills the rename text box with the current homunculus name and makes
+    /// sure a stale skill window from a previous homunculus is closed.
+    fn prepare_homunculus_window(&mut self) {
+        let companion = self.client_state.follow(client_state().companion());
+        let name = companion.homunculus.as_ref().map(|homunculus| homunculus.name.clone()).unwrap_or_default();
+        drop(companion);
+        self.client_state
+            .follow_mut(client_state().companion())
+            .homunculus_rename_text = name;
+
+        // The official client requests the homunculus info when the window is
+        // opened (`MM_COMMAND_HOMUN` 0 -> `CZ_COMMAND_MER`). rAthena ignores
+        // command 0 but this keeps the packet sequence identical.
+        if self.client_state.follow(client_state().companion()).homunculus.is_some() {
+            let _ = self.networking_system.homunculus_command(0);
+        }
     }
 }

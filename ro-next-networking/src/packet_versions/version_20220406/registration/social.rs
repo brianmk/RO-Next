@@ -312,6 +312,23 @@ where
         },
     )?;
 
+    packet_handler.register(|packet: HomunculusStateChangePacket2019| NetworkEvent::HomunculusStateChanged {
+        state: packet.state,
+        entity_id: packet.entity_id,
+        value: packet.value,
+    })?;
+
+    packet_handler.register(|packet: FeedResultPacket2019| NetworkEvent::FeedResult {
+        success: packet.result != 0,
+        item_id: packet.item_id,
+    })?;
+
+    packet_handler.register(|packet: UpdateConfigurationPacket| match packet.config_type {
+        // CONFIG_HOMUNCULUS_AUTOFEED (rAthena `e_config_type`).
+        3 => Some(NetworkEvent::HomunculusAutoFeedChanged { enabled: packet.value != 0 }),
+        _ => None,
+    })?;
+
     packet_handler.register(|packet: HomunculusSkillListPacket2019| NetworkEvent::HomunculusSkillList { skills: packet.skills })?;
 
     packet_handler.register(|packet: HomunculusSkillUpdatePacket2019| NetworkEvent::HomunculusSkillUpdated {

@@ -318,6 +318,17 @@ impl Client {
                 InputEvent::ResetWindowLayout => self.handle_input_reset_window_layout(event, input_report, client_tick),
                 InputEvent::ToggleBattleMode { .. } => self.handle_input_toggle_battle_mode(event, input_report, client_tick),
                 InputEvent::UseHomunculusSkill { .. } => self.handle_input_use_homunculus_skill(event, input_report, client_tick),
+                InputEvent::OpenHomunculusSkillWindow => self.handle_input_open_homunculus_skill_window(event, input_report, client_tick),
+                InputEvent::OpenHomunculusFeedConfirm => {
+                    self.handle_input_open_homunculus_feed_confirm(event, input_report, client_tick)
+                }
+                InputEvent::OpenHomunculusDeleteConfirm => {
+                    self.handle_input_open_homunculus_delete_confirm(event, input_report, client_tick)
+                }
+                InputEvent::ConfirmHomunculusFeed => self.handle_input_confirm_homunculus_feed(event, input_report, client_tick),
+                InputEvent::ConfirmHomunculusDelete => self.handle_input_confirm_homunculus_delete(event, input_report, client_tick),
+                InputEvent::CancelHomunculusConfirm => self.handle_input_cancel_homunculus_confirm(event, input_report, client_tick),
+                InputEvent::ToggleHomunculusAutoFeed => self.handle_input_toggle_homunculus_auto_feed(event, input_report, client_tick),
                 InputEvent::HomunculusMoveToMaster => self.handle_input_homunculus_move_to_master(event, input_report, client_tick),
                 InputEvent::HomunculusFeed => self.handle_input_homunculus_feed(event, input_report, client_tick),
                 InputEvent::HomunculusVaporize => self.handle_input_homunculus_vaporize(event, input_report, client_tick),

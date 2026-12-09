@@ -194,6 +194,13 @@ pub struct Companion {
     pub homunculus_skills: Vec<HomunculusSkill>,
     /// Text currently being edited for the homunculus rename prompt.
     pub homunculus_rename_text: String,
+    /// Actor id of the local player's homunculus, learned from
+    /// `ZC_CHANGESTATE_MER` (0x0230, state `0`). `None` until the server
+    /// spawns the homunculus; unlike the name this cannot match another
+    /// player's homunculus.
+    pub homunculus_entity_id: Option<EntityId>,
+    /// Homunculus auto-feed flag, kept in sync with `ZC_CONFIG` (0x02D9).
+    pub homunculus_auto_feed: bool,
 }
 
 impl Companion {
@@ -255,6 +262,33 @@ impl Companion {
             skill_points: property.skill_points,
             attack_range: property.attack_range,
         });
+    }
+
+    /// Applies `ZC_CHANGESTATE_MER` (0x0230): homunculus block id / intimacy /
+    /// hunger.
+    pub fn apply_homunculus_state_change(&mut self, state: u8, entity_id: EntityId, value: i32) {
+        match state {
+            // SP_ACK (pre-init): the server announces the homunculus actor id.
+            0 => self.homunculus_entity_id = Some(entity_id),
+            // SP_INTIMATE: intimacy in 1/100 steps (0..=1000).
+            1 => {
+                if let Some(homunculus) = &mut self.homunculus {
+                    homunculus.intimacy = value.clamp(0, u16::MAX as i32) as u16;
+                }
+            }
+            // SP_HUNGRY: hunger (0..=100).
+            2 => {
+                if let Some(homunculus) = &mut self.homunculus {
+                    homunculus.hunger = value.clamp(0, u16::MAX as i32) as u16;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Applies `ZC_CONFIG` (0x02D9) for the homunculus auto-feed flag.
+    pub fn set_homunculus_auto_feed(&mut self, enabled: bool) {
+        self.homunculus_auto_feed = enabled;
     }
 
     /// Applies `ZC_HO_PAR_CHANGE` (0x07DB).
@@ -364,6 +398,8 @@ impl Companion {
         self.mercenary = None;
         self.homunculus_skills.clear();
         self.homunculus_rename_text.clear();
+        self.homunculus_entity_id = None;
+        self.homunculus_auto_feed = false;
     }
 }
 
@@ -491,6 +527,24 @@ mod tests {
         assert_eq!(skill.spell_point_cost, 30);
         assert_eq!(skill.attack_range.0, 10);
         assert!(!skill.upgradable);
+    }
+
+    #[test]
+    fn homunculus_state_change_and_auto_feed_are_applied() {
+        let mut companion = Companion::default();
+        companion.apply_homunculus_property(homunculus());
+
+        companion.apply_homunculus_state_change(0, EntityId(150_000), 0);
+        assert_eq!(companion.homunculus_entity_id, Some(EntityId(150_000)));
+
+        companion.apply_homunculus_state_change(1, EntityId(150_000), 750);
+        assert_eq!(companion.homunculus.as_ref().unwrap().intimacy, 750);
+
+        companion.apply_homunculus_state_change(2, EntityId(150_000), 42);
+        assert_eq!(companion.homunculus.as_ref().unwrap().hunger, 42);
+
+        companion.set_homunculus_auto_feed(true);
+        assert!(companion.homunculus_auto_feed);
     }
 
     #[test]

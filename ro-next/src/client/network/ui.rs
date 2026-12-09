@@ -276,6 +276,41 @@ impl Client {
             .apply_homunculus_parameter_change(parameter, value);
     }
 
+    /// `NetworkEvent::HomunculusStateChanged` (`ZC_CHANGESTATE_MER`, 0x0230).
+    pub(crate) fn handle_homunculus_state_changed(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::HomunculusStateChanged { state, entity_id, value } = event else {
+            unreachable!("handle_homunculus_state_changed called with a different event variant");
+        };
+
+        self.client_state
+            .follow_mut(client_state().companion())
+            .apply_homunculus_state_change(state, entity_id, value);
+    }
+
+    /// `NetworkEvent::FeedResult` (`ZC_FEED_MER`, 0x022F).
+    pub(crate) fn handle_feed_result(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::FeedResult { success, item_id } = event else {
+            unreachable!("handle_feed_result called with a different event variant");
+        };
+
+        if success {
+            self.push_chat_information(format!("The homunculus ate the food (item {item_id})."));
+        } else {
+            self.push_chat_warning("The homunculus could not be fed: the food item is not in the inventory.".to_owned());
+        }
+    }
+
+    /// `NetworkEvent::HomunculusAutoFeedChanged` (`ZC_CONFIG`, 0x02D9).
+    pub(crate) fn handle_homunculus_auto_feed_changed(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::HomunculusAutoFeedChanged { enabled } = event else {
+            unreachable!("handle_homunculus_auto_feed_changed called with a different event variant");
+        };
+
+        self.client_state
+            .follow_mut(client_state().companion())
+            .set_homunculus_auto_feed(enabled);
+    }
+
     /// `NetworkEvent::HomunculusSkillList`.
     pub(crate) fn handle_homunculus_skill_list(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
         let NetworkEvent::HomunculusSkillList { skills } = event else {
