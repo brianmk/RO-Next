@@ -169,16 +169,32 @@ func perturb_normal(base_normal: float3, world_position: float3, uv: float2, enc
 }
 
 [ForceInline]
+
+func stochastic_uv(world_position: float4, normal: float3, uv: float2) -> float2 {
+    // Only upward-facing world surfaces (GND ground, roofs) get stochastic
+    // tiling; vertical walls and props keep their authored UVs.
+    if (normal.y < 0.7) {
+        return uv;
+    }
+
+    let world_uv = world_position.xz * 0.1;
+    let cell = floor(world_uv * 0.25);
+    let offset = float2(hash21(cell), hash21(cell + float2(7.1, 3.3)));
+    return world_uv + offset;
+}
+
 func fragment(input: ModelBindlessVertexOutput) -> float4 {
+    let surface_uv = stochastic_uv(input.world_position, input.normal, input.texture_coordinates);
+
     var diffuse_color: float4;
     var alpha_channel: float;
 
     if (ALPHA_TO_COVERAGE_ACTIVATED) {
-        diffuse_color = textures[input.texture_index].Sample(texture_sampler, input.texture_coordinates);
+        diffuse_color = textures[input.texture_index].Sample(texture_sampler, surface_uv);
         alpha_channel = diffuse_color.a;
     } else {
-        diffuse_color = textures[input.texture_index].Sample(texture_sampler, input.texture_coordinates);
-        alpha_channel = textures[input.texture_index].SampleLevel(nearest_sampler, input.texture_coordinates, 0.0).a;
+        diffuse_color = textures[input.texture_index].Sample(texture_sampler, surface_uv);
+        alpha_channel = textures[input.texture_index].SampleLevel(nearest_sampler, surface_uv, 0.0).a;
     }
 
     var fragment_color = float4(0.0);
@@ -205,15 +221,15 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
             uint width, height;
             textures[input.texture_index].GetDimensions(width, height);
             let texture_size = float2(width, height);
-            let coverage = saturate(alpha_channel * (1.0 + max(0.0, calculate_mip_level(input.texture_coordinates * texture_size)) * MIP_SCALE));
+            let coverage = saturate(alpha_channel * (1.0 + max(0.0, calculate_mip_level(surface_uv * texture_size)) * MIP_SCALE));
             alpha_channel = saturate((coverage - ALPHA_CUTOFF) / max(fwidth(coverage), 0.0001) + 0.5);
         } else if (alpha_channel == 0.0) {
             discard;
         }
 
-        let normal_sample = normal_textures[input.texture_index].Sample(texture_sampler, input.texture_coordinates);
+        let normal_sample = normal_textures[input.texture_index].Sample(texture_sampler, surface_uv);
         let base_normal = normalize(input.normal);
-        let normal = perturb_normal(base_normal, input.world_position.xyz, input.texture_coordinates, normal_sample.rgb);
+        let normal = perturb_normal(base_normal, input.world_position.xyz, surface_uv, normal_sample.rgb);
         // Alpha carries the roughness (flat normal fallback is 1.0, so draws
         // without a material stay fully diffuse).
         let roughness = clamp(normal_sample.a, 0.04, 1.0);

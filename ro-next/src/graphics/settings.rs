@@ -882,9 +882,9 @@ impl AmbientOcclusionQuality {
     pub fn scale(self) -> f32 {
         match self {
             AmbientOcclusionQuality::Off => 0.0,
-            AmbientOcclusionQuality::Low => 0.25,
-            AmbientOcclusionQuality::Medium => 0.5,
-            AmbientOcclusionQuality::High => 1.0,
+            AmbientOcclusionQuality::Low => 0.125,
+            AmbientOcclusionQuality::Medium => 0.25,
+            AmbientOcclusionQuality::High => 0.5,
         }
     }
 

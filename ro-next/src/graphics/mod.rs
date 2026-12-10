@@ -471,7 +471,7 @@ pub(crate) struct GlobalContext {
 impl Prepare for GlobalContext {
     fn prepare(&mut self, device: &Device, instructions: &RenderInstruction) {
         let requested_scale = if instructions.ambient_occlusion_scale > 0.0 {
-            instructions.ambient_occlusion_scale.clamp(0.25, 1.0)
+            instructions.ambient_occlusion_scale.clamp(0.125, 0.5)
         } else {
             self.ambient_occlusion_scale
         };

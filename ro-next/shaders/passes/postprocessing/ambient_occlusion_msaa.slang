@@ -65,7 +65,7 @@ func occlusion_at(uv: float2, depth: float, size: float2) -> float {
         }
     }
 
-    return saturate(1.0 - (occlusion / max(total_weight, 1.0)) * 0.8);
+    return saturate(1.0 - (occlusion / max(total_weight, 1.0)) * 1.0);
 }
 
 
