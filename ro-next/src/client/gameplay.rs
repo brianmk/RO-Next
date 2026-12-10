@@ -998,8 +998,12 @@ impl Client {
                     }
 
                     let spawn = track.counter == interval || track.counter == interval * 2;
+                    // The official run branch also requires
+                    // `runStartTick > interval` (`RagEffect.cpp:17077-17150`),
+                    // so the first steps of a fresh `EF_RUN` leave no decal.
+                    let run_ready = !running || entity.render_run_start_tick().is_some_and(|tick| i32::from(tick) > interval);
 
-                    if !spawn {
+                    if !spawn || !run_ready {
                         continue;
                     }
 

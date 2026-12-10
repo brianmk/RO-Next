@@ -61,6 +61,7 @@ fn textured_rise(runtime: &mut EffectRuntime, texture: &'static str, large: bool
 
 macro_rules! footprint_body {
     ($name:ident, $texture:literal, $large:literal, $lifetime:literal) => {
+        #[doc = concat!("`", stringify!($name), "` - `", $texture, "`, large = ", stringify!($large), ", lifetime ", stringify!($lifetime), ".")]
         #[derive(Debug, Default)]
         pub struct $name;
 
@@ -86,13 +87,13 @@ macro_rules! footprint_body {
     };
 }
 
-/// `EF_FOOT` (326) - the walking left foot, small decal.
+// `EF_FOOT` (326) - the walking left foot, small decal.
 footprint_body!(Foot, "effect\\foot_l_b.tga", false, 340);
-/// `EF_FOOT2` (327) - the walking right foot, small decal.
+// `EF_FOOT2` (327) - the walking right foot, small decal.
 footprint_body!(Foot2, "effect\\foot_r_b.tga", false, 340);
-/// `EF_FOOT3` (447) - the running left foot, large decal.
+// `EF_FOOT3` (447) - the running left foot, large decal.
 footprint_body!(Foot3, "effect\\foot_l2.tga", true, 340);
-/// `EF_FOOT4` (448) - the running right foot, large decal.
+// `EF_FOOT4` (448) - the running right foot, large decal.
 footprint_body!(Foot4, "effect\\foot_r2.tga", true, 340);
 
 #[cfg(test)]
