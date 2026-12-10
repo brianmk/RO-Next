@@ -328,8 +328,12 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
         // into the shadow map (stippled acne on textured top faces).
         let shadow_normal = normalize(input.normal);
         let offset_scales = get_shadow_offsets(shadow_normal, light_direction);
-        let displacement_N = offset_scales.x * shadow_normal * SHADOW_OFFSET_NORMAL;
-        let displacement_L = offset_scales.y * light_direction * SHADOW_OFFSET_LIGHT;
+        // Bias in world units from the cascade's shadow texel size. A fixed
+        // 0.2-0.35 unit offset is far too small for a whole-map sun cascade and
+        // leaves stippled acne on large flat faces.
+        let shadow_texel = directional_light_partitions[partition_index].world_space_texel_size;
+        let displacement_N = shadow_normal * shadow_texel * (1.0 + offset_scales.x) * 1.5;
+        let displacement_L = light_direction * shadow_texel * offset_scales.y;
         let biased_world_position = input.world_position + float4(displacement_N + displacement_L, 0.0);
 
         let depth_bias = global_uniforms.use_sdsm ? SDSM_CONSTANT_DEPTH_BIAS : PPSM_CONSTANT_DEPTH_BIAS;

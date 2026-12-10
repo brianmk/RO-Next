@@ -1728,7 +1728,11 @@ impl Client {
         let shadow_detail = *self.client_state.follow(client_state().graphics_settings().shadow_detail());
         let sdsm_enabled = *self.client_state.follow(client_state().graphics_settings().sdsm());
 
-        let use_sdsm = sdsm_enabled & !self.player_camera.is_rotating_or_zooming_fast();
+        // SDSM currently shows a hard seam at each cascade boundary when the
+        // camera is static. Keep the stable PSSM path until the SDSM partitions
+        // are overlapped/blended; the `sdsm` setting stays for that work.
+        let _ = sdsm_enabled;
+        let use_sdsm = false;
 
         crate::loaders::set_terrain_detail(
             self.client_state
