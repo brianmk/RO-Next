@@ -73,6 +73,9 @@ func occlusion_at(uv: float2, depth: float, size: float2) -> float {
 /// contact-shadow term: it catches lamp bases and wall/ground junctions that
 /// horizon AO cannot see because the occluder is vertical.
 func contact_shadow(uv: float2, surface_depth: float, size: float2) -> float {
+    // Disabled until the SSCT march is temporally stable; it currently
+    // produces a hard visibility plane and moving bands.
+    return 1.0;
     let steps = uint(global_uniforms.brightness.w);
     if (steps == 0) {
         return 1.0;
