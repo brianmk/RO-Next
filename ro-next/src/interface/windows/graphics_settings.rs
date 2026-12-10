@@ -127,10 +127,17 @@ where
                 state: self.settings_path.weather(),
                 event: Toggle(self.settings_path.weather()),
             },
-            state_button! {
-                text: client_state().localization().ui().graphics_ambient_occlusion_label(),
-                state: self.settings_path.ambient_occlusion(),
-                event: Toggle(self.settings_path.ambient_occlusion()),
+            split! {
+                children: (
+                    text! {
+                        text: client_state().localization().ui().graphics_ambient_occlusion_label(),
+                        overflow_behavior: OverflowBehavior::Shrink,
+                    },
+                    drop_down! {
+                        selected: self.settings_path.ambient_occlusion(),
+                        options: self.capabilities_path.ambient_occlusion_options(),
+                    }
+                )
             },
             state_button! {
                 text: client_state().localization().ui().graphics_triple_buffering_label(),

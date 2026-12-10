@@ -20,6 +20,8 @@ pub struct RenderInstruction<'a> {
     pub background_color: Color,
     pub picker_position: ScreenPosition,
     pub uniforms: Uniforms,
+    /// Fraction of the forward buffer used for the AO target (`0` = disabled).
+    pub ambient_occlusion_scale: f32,
     pub indicator: Option<IndicatorInstruction>,
     pub interface: &'a [InterfaceRectangleInstruction],
     /// Between 3D world and effects.
@@ -350,6 +352,11 @@ pub struct EntityInstruction {
     /// whose `400 / camera.desiredDistance * (sin(wavePhase)+3)` spread is a
     /// screen-space box expansion, not a world scale.
     pub screen_expansion: f32,
+    /// Screen-space translation in output pixels (x right, y down). Used by
+    /// the official `render.flags` body animations whose visual is a shifted
+    /// body quad: `0x80`/`0x1000`/`0x2000`/`0x10000`/`0x20000`/`0x100000`
+    /// (`Player.cpp:1195-1236`, `RenderObject.cpp:1832-1907`).
+    pub screen_offset: Vector2<f32>,
 }
 
 #[derive(Clone, Debug)]

@@ -834,6 +834,65 @@ impl RenderOptions {
     }
 }
 
+/// Resolution of the screen-space ambient-occlusion target.
+///
+/// AO is low-frequency contact darkening; `Low` renders at quarter size,
+/// `Medium` at half size and `High` at full size. `Off` skips AO application.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
+pub enum AmbientOcclusionQuality {
+    Off,
+    #[default]
+    Low,
+    Medium,
+    High,
+}
+
+impl DropDownItem<AmbientOcclusionQuality> for AmbientOcclusionQuality {
+    fn text(&self) -> &str {
+        match self {
+            AmbientOcclusionQuality::Off => "Off",
+            AmbientOcclusionQuality::Low => "Low",
+            AmbientOcclusionQuality::Medium => "Medium",
+            AmbientOcclusionQuality::High => "High",
+        }
+    }
+
+    fn text_key(&self) -> Option<&'static str> {
+        None
+    }
+
+    fn value(&self) -> AmbientOcclusionQuality {
+        *self
+    }
+}
+
+impl Display for AmbientOcclusionQuality {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            AmbientOcclusionQuality::Off => "Off".fmt(f),
+            AmbientOcclusionQuality::Low => "Low".fmt(f),
+            AmbientOcclusionQuality::Medium => "Medium".fmt(f),
+            AmbientOcclusionQuality::High => "High".fmt(f),
+        }
+    }
+}
+
+impl AmbientOcclusionQuality {
+    /// Fraction of the forward buffer used for the AO target.
+    pub fn scale(self) -> f32 {
+        match self {
+            AmbientOcclusionQuality::Off => 0.0,
+            AmbientOcclusionQuality::Low => 0.25,
+            AmbientOcclusionQuality::Medium => 0.5,
+            AmbientOcclusionQuality::High => 1.0,
+        }
+    }
+
+    pub fn enabled(self) -> bool {
+        self != AmbientOcclusionQuality::Off
+    }
+}
+
 /// How finely the ground is subdivided and displaced.
 ///
 /// The terrain prototype subdivides every ground tile at map load and offsets

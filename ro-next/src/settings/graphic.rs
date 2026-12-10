@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::graphics::{
     DEFAULT_BACKGROUND_MAX_FPS, DEFAULT_MAX_FPS, FRAMERATE_PRESETS, FramesPerSecond, Msaa, PresentModeInfo, ScreenSpaceAntiAliasing,
-    GrassDetail, ShadowDetail, ShadowMethod, ShadowResolution, Ssaa, TerrainDetail, TextureSamplerType, WindowResolution,
+    AmbientOcclusionQuality, GrassDetail, ShadowDetail, ShadowMethod, ShadowResolution, Ssaa, TerrainDetail, TextureSamplerType,
+    WindowResolution,
 };
 use crate::state::localization::dropdown_keys;
 
@@ -95,9 +96,9 @@ pub struct GraphicsSettings {
     /// ground-hugging fog) is rendered.
     #[serde(default = "default_weather_enabled")]
     pub weather: bool,
-    /// Whether the baked terrain ambient occlusion is applied.
-    #[serde(default = "default_ambient_occlusion_enabled")]
-    pub ambient_occlusion: bool,
+    /// Resolution of the screen-space ambient-occlusion target.
+    #[serde(default = "default_ambient_occlusion", deserialize_with = "deserialize_ambient_occlusion")]
+    pub ambient_occlusion: AmbientOcclusionQuality,
     /// How much of the baked GND lightmap is applied, `0.0..=1.0`.
     ///
     /// The lightmap holds the shadow and contact darkening Gravity baked into
@@ -153,8 +154,28 @@ fn default_weather_enabled() -> bool {
     true
 }
 
-fn default_ambient_occlusion_enabled() -> bool {
-    true
+fn default_ambient_occlusion() -> AmbientOcclusionQuality {
+    AmbientOcclusionQuality::Low
+}
+
+/// Accepts the old boolean value (`true` = Low, `false` = Off) as well as the
+/// new Low/Medium/High enum, so existing `graphics_settings.ron` files migrate.
+fn deserialize_ambient_occlusion<'de, D>(deserializer: D) -> Result<AmbientOcclusionQuality, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Raw {
+        Bool(bool),
+        Quality(AmbientOcclusionQuality),
+    }
+
+    Ok(match Raw::deserialize(deserializer)? {
+        Raw::Bool(true) => AmbientOcclusionQuality::Low,
+        Raw::Bool(false) => AmbientOcclusionQuality::Off,
+        Raw::Quality(quality) => quality,
+    })
 }
 
 fn default_baked_shadow_strength() -> f32 {
@@ -188,7 +209,7 @@ impl Default for GraphicsSettings {
             grass_detail: GrassDetail::High,
             settings_revision: 2,
             weather: default_weather_enabled(),
-            ambient_occlusion: default_ambient_occlusion_enabled(),
+            ambient_occlusion: default_ambient_occlusion(),
             baked_shadow_strength: default_baked_shadow_strength(),
             character_light_strength: default_character_light_strength(),
             brightness: 0.0,
@@ -409,6 +430,7 @@ pub struct GraphicsSettingsCapabilities {
     shadow_detail_options: Vec<ShadowDetail>,
     terrain_detail_options: Vec<TerrainDetail>,
     grass_detail_options: Vec<GrassDetail>,
+    ambient_occlusion_options: Vec<AmbientOcclusionQuality>,
     window_resolution_options: Vec<WindowResolution>,
     vsync_setting_disabled: bool,
 }
@@ -444,6 +466,12 @@ impl Default for GraphicsSettingsCapabilities {
                 TerrainDetail::Low,
                 TerrainDetail::High,
                 TerrainDetail::Ultra,
+            ],
+            ambient_occlusion_options: vec![
+                AmbientOcclusionQuality::Off,
+                AmbientOcclusionQuality::Low,
+                AmbientOcclusionQuality::Medium,
+                AmbientOcclusionQuality::High,
             ],
             grass_detail_options: vec![
                 GrassDetail::Off,

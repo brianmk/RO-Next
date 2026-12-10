@@ -419,6 +419,8 @@ pub(crate) struct GlobalContext {
     /// are swapped so the same texture is never sampled and written in one
     /// command buffer.
     pub(crate) ambient_occlusion_alternate_texture: AttachmentTexture,
+    /// Fraction of the forward buffer used by the AO target.
+    ambient_occlusion_scale: f32,
     pub(crate) resolved_color_texture: Option<AttachmentTexture>,
     pub(crate) supersampled_color_texture: Option<AttachmentTexture>,
     pub(crate) interface_buffer_texture: AttachmentTexture,
@@ -465,7 +467,37 @@ pub(crate) struct GlobalContext {
 }
 
 impl Prepare for GlobalContext {
-    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction) {
+    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction) {
+        let requested_scale = if instructions.ambient_occlusion_scale > 0.0 {
+            instructions.ambient_occlusion_scale.clamp(0.25, 1.0)
+        } else {
+            self.ambient_occlusion_scale
+        };
+        if (requested_scale - self.ambient_occlusion_scale).abs() > 0.001 {
+            self.ambient_occlusion_scale = requested_scale;
+            self.ambient_occlusion_texture = Self::create_ambient_occlusion_texture(
+                device,
+                self.forward_size,
+                requested_scale,
+                "ambient occlusion",
+            );
+            self.ambient_occlusion_alternate_texture = Self::create_ambient_occlusion_texture(
+                device,
+                self.forward_size,
+                requested_scale,
+                "ambient occlusion alternate",
+            );
+            self.global_bind_group = Self::create_global_bind_group(
+                device,
+                &self.global_uniforms_buffer,
+                &self.nearest_sampler,
+                &self.linear_sampler,
+                &self.texture_sampler,
+                &self.shadow_map_sampler,
+                &self.ambient_occlusion_texture,
+            );
+        }
+
         self.directional_light_partitions_data.clear();
         self.point_light_data.clear();
 
@@ -540,7 +572,7 @@ impl Prepare for GlobalContext {
             brightness: [
                 instructions.uniforms.brightness,
                 if instructions.uniforms.ambient_occlusion { 1.0 } else { 0.0 },
-                0.0,
+                instructions.ambient_occlusion_scale,
                 0.0,
             ],
         };
@@ -729,8 +761,9 @@ impl GlobalContext {
         ));
         let walk_indicator_texture = texture_loader.get_or_load("grid.tga", ImageType::Color).unwrap();
         let forward_textures = Self::create_forward_textures(device, forward_size, msaa);
-        let ambient_occlusion_texture = Self::create_ambient_occlusion_texture(device, forward_size, "ambient occlusion");
-        let ambient_occlusion_alternate_texture = Self::create_ambient_occlusion_texture(device, forward_size, "ambient occlusion alternate");
+        let ambient_occlusion_texture = Self::create_ambient_occlusion_texture(device, forward_size, 0.25, "ambient occlusion");
+        let ambient_occlusion_alternate_texture =
+            Self::create_ambient_occlusion_texture(device, forward_size, 0.25, "ambient occlusion alternate");
         let picker_textures = Self::create_picker_textures(device, screen_size);
         let directional_shadow_map_texture = Self::create_directional_shadow_textures(device, directional_shadow_size);
         let directional_shadow_translucence_texture =
@@ -904,6 +937,7 @@ impl GlobalContext {
             forward_revealage_texture: forward_textures.forward_revealage_texture,
             ambient_occlusion_texture,
             ambient_occlusion_alternate_texture,
+            ambient_occlusion_scale: 0.25,
             resolved_color_texture,
             supersampled_color_texture,
             interface_buffer_texture,
@@ -991,13 +1025,10 @@ impl GlobalContext {
         }
     }
 
-    fn create_ambient_occlusion_texture(device: &Device, forward_size: ScreenSize, label: &str) -> AttachmentTexture {
-        // AO is low-frequency contact darkening and RO geometry is low-poly;
-        // quarter resolution plus the bilateral filter and the model shader's
-        // bilinear fetch is visually close at 1/16th of the pixel cost.
+    fn create_ambient_occlusion_texture(device: &Device, forward_size: ScreenSize, scale: f32, label: &str) -> AttachmentTexture {
         let ao_size = ScreenSize {
-            width: (forward_size.width * 0.25).max(1.0),
-            height: (forward_size.height * 0.25).max(1.0),
+            width: (forward_size.width * scale).max(1.0),
+            height: (forward_size.height * scale).max(1.0),
         };
         let factory = AttachmentTextureFactory::new(device, ao_size, 1, None);
         factory.new_attachment(
@@ -1171,8 +1202,10 @@ impl GlobalContext {
             tile_light_count_texture,
         } = Self::create_forward_textures(device, self.forward_size, self.msaa);
 
-        let ambient_occlusion_texture = Self::create_ambient_occlusion_texture(device, self.forward_size, "ambient occlusion");
-        let ambient_occlusion_alternate_texture = Self::create_ambient_occlusion_texture(device, self.forward_size, "ambient occlusion alternate");
+        let ambient_occlusion_texture =
+            Self::create_ambient_occlusion_texture(device, self.forward_size, self.ambient_occlusion_scale, "ambient occlusion");
+        let ambient_occlusion_alternate_texture =
+            Self::create_ambient_occlusion_texture(device, self.forward_size, self.ambient_occlusion_scale, "ambient occlusion alternate");
 
         let PickerTextures {
             picker_buffer_texture,

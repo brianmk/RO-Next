@@ -2332,6 +2332,7 @@ impl Client {
             .follow(client_state().graphics_settings().brightness())
             .clamp(0.0, 1.0);
 
+        let ambient_occlusion = *self.client_state.follow(client_state().graphics_settings().ambient_occlusion());
         let uniforms = Uniforms {
             view_matrix,
             projection_matrix,
@@ -2339,7 +2340,7 @@ impl Client {
             animation_timer_ms,
             ambient_light_color: environment_sample.ambient_light_color,
             brightness,
-            ambient_occlusion: *self.client_state.follow(client_state().graphics_settings().ambient_occlusion()),
+            ambient_occlusion: ambient_occlusion.enabled(),
             stylized_lighting,
             moon_fill: environment_sample.moon_fill,
             weather: if *self.client_state.follow(client_state().graphics_settings().weather()) {
@@ -2377,6 +2378,7 @@ impl Client {
             background_color,
             picker_position,
             uniforms,
+            ambient_occlusion_scale: ambient_occlusion.scale(),
             indicator: indicator_instruction,
             interface: interface_instructions.as_slice(),
             bottom_layer_rectangles: bottom_layer_instructions.as_slice(),

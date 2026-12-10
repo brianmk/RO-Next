@@ -63,7 +63,7 @@ func fs_main(input: FullscreenVertex) -> float4 {
     // The AO target is half resolution, but depth is still full resolution.
     // Derive the full-res pixel from the UV instead of the AO target pixel.
     let size = float2(global_uniforms.forward_size);
-    let ao_size = max(size * 0.25, float2(1.0));
+    let ao_size = max(size * global_uniforms.brightness.z, float2(1.0));
     let pixel = clamp(int2(floor(input.uv * size)), int2(0, 0), int2(size) - int2(1, 1));
     let depth = scene_depth.Load(int3(pixel, 0));
 
