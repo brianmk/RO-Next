@@ -1349,30 +1349,105 @@ impl Client {
             );
         }
 
-        // The mapnametable display name is shown for five seconds after a map
-        // load, like the official client's map sign. The last second fades out.
-        if let Some((name, elapsed)) = self
-            .map_name_display
-            .as_ref()
-            .map(|display| (display.name.clone(), display.started_at.elapsed().as_secs_f32()))
-        {
+        // The map sign is shown for five seconds after a map load, like the
+        // official client. The last second fades out.
+        //
+        // Maps that carry a banner logo draw it behind the sign name, like
+        // roBrowser's `MapName` component: a 500x190 texture with the subtitle
+        // above the main title. Maps without one keep the plain display-name
+        // text from the mapnametable.
+        if let Some((name, subtitle, background, elapsed)) = self.map_name_display.as_ref().map(|display| {
+            (
+                display.name.clone(),
+                display.subtitle.clone(),
+                display.background.clone(),
+                display.started_at.elapsed().as_secs_f32(),
+            )
+        }) {
             if elapsed >= 5.0 {
                 self.map_name_display = None;
             } else if self.show_interface {
                 let alpha = if elapsed > 4.0 { (5.0 - elapsed).clamp(0.0, 1.0) } else { 1.0 };
                 let window_size = self.graphics_engine.get_window_size();
-                let position = ScreenPosition {
-                    left: window_size.x as f32 * 0.5,
-                    top: window_size.y as f32 * 0.12,
-                };
+                let scaling_factor = scaling.get_factor();
+                let center_x = window_size.x as f32 * 0.5;
+                let color = Color::rgba(1.0, 1.0, 1.0, alpha);
 
-                self.top_interface_renderer.render_text(
-                    &name,
-                    position,
-                    Color::rgba(1.0, 1.0, 1.0, alpha),
-                    FontSize(36.0),
-                    AlignHorizontal::Center,
-                );
+                if let Some(texture) = &background {
+                    // Same geometry as roBrowser's MapName.css: a 500x190 box,
+                    // horizontally centred, 90px below the top of the screen.
+                    let banner_width = 500.0 * scaling_factor;
+                    let banner_height = 190.0 * scaling_factor;
+                    let banner_top = 90.0 * scaling_factor;
+
+                    self.top_interface_renderer.render_sprite(
+                        Arc::clone(texture),
+                        ScreenPosition {
+                            left: center_x - banner_width * 0.5,
+                            top: banner_top,
+                        },
+                        ScreenSize {
+                            width: banner_width,
+                            height: banner_height,
+                        },
+                        ScreenClip::default(),
+                        color,
+                        true,
+                    );
+
+                    // Small subtitle above the large main title, both centred
+                    // on the banner (roBrowser draws the subtitle first).
+                    if let Some(subtitle) = &subtitle {
+                        self.top_interface_renderer.render_text(
+                            subtitle,
+                            ScreenPosition {
+                                left: center_x,
+                                top: banner_top + 70.0 * scaling_factor,
+                            },
+                            color,
+                            FontSize(16.0),
+                            AlignHorizontal::Center,
+                        );
+                    }
+
+                    self.top_interface_renderer.render_text(
+                        &name,
+                        ScreenPosition {
+                            left: center_x,
+                            top: banner_top + 100.0 * scaling_factor,
+                        },
+                        color,
+                        FontSize(36.0),
+                        AlignHorizontal::Center,
+                    );
+                } else {
+                    // No banner logo: keep the historical plain-text placement.
+                    let title_top = window_size.y as f32 * 0.12;
+
+                    if let Some(subtitle) = &subtitle {
+                        self.top_interface_renderer.render_text(
+                            subtitle,
+                            ScreenPosition {
+                                left: center_x,
+                                top: title_top - 24.0 * scaling_factor,
+                            },
+                            color,
+                            FontSize(16.0),
+                            AlignHorizontal::Center,
+                        );
+                    }
+
+                    self.top_interface_renderer.render_text(
+                        &name,
+                        ScreenPosition {
+                            left: center_x,
+                            top: title_top,
+                        },
+                        color,
+                        FontSize(36.0),
+                        AlignHorizontal::Center,
+                    );
+                }
             }
         }
 
@@ -1758,6 +1833,10 @@ impl Client {
         let environment_sample = self.environment.sample(&map);
         let directional_light_direction = environment_sample.directional_light_direction;
         let directional_light_color = environment_sample.directional_light_color;
+        // `directional_light_direction` points from the sun toward the scene
+        // (the shader negates it for N·L). The shadow camera expects the
+        // opposite: from the scene toward the sun.
+        let direction_to_sun = -directional_light_direction;
 
         // The character light is on at all times. The slider is an *extra*
         // strength on top of the former maximum: `0.0` is the old maximum
@@ -1770,7 +1849,7 @@ impl Client {
         match use_sdsm {
             true => {
                 self.directional_shadow_camera.update_camera_sdsm(
-                    directional_light_direction,
+                    direction_to_sun,
                     &view_matrix,
                     &projection_matrix,
                     shadow_resolution.directional_shadow_resolution(),
@@ -1779,7 +1858,7 @@ impl Client {
             }
             false => {
                 self.directional_shadow_camera.update_camera_pssm(
-                    directional_light_direction,
+                    direction_to_sun,
                     &view_matrix,
                     &projection_matrix,
                     shadow_resolution.directional_shadow_resolution(),
