@@ -64,6 +64,8 @@ public struct ForwardEntityInstanceData {
     public var extra_light: float4;
     /// Screen-space expansion in pixels per edge (Assumptio pulse outline).
     public var screen_expansion: float;
+    /// Screen-space translation in output pixels (x right, y down).
+    public var screen_offset: float2;
 };
 
 public struct TileLightIndices {

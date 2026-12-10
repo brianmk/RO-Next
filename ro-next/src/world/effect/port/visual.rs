@@ -547,6 +547,9 @@ struct CasterRenderFields {
     /// `unsigned char render.shrinkPhase` (`:121`, low byte of the
     /// `pulsePhaseState` union).
     shrink_phase: Option<u8>,
+    /// `unsigned char render.growPhase` (`:122`, high byte of the
+    /// `pulsePhaseState` union).
+    grow_phase: Option<u8>,
     /// `unsigned char render.outlineAlpha` (`:125`).
     outline_alpha: Option<u8>,
     /// `unsigned char render.runStartTick` (`:129`).
@@ -565,6 +568,7 @@ impl CasterRenderFields {
             effect_phase: runtime.parent_effect_phase,
             tint_phase: runtime.parent_tint_phase,
             shrink_phase: runtime.parent_shrink_phase,
+            grow_phase: runtime.parent_grow_phase,
             outline_alpha: runtime.parent_outline_alpha,
             run_start_tick: runtime.parent_run_start_tick,
             flags: runtime.parent_flags,
@@ -587,6 +591,10 @@ fn apply_render_fields(entity: &mut crate::world::Entity, fields: CasterRenderFi
 
     if let Some(phase) = fields.shrink_phase {
         entity.set_render_shrink_phase(Some(phase));
+    }
+
+    if let Some(phase) = fields.grow_phase {
+        entity.set_render_grow_phase(Some(phase));
     }
 
     if let Some(alpha) = fields.outline_alpha {
@@ -612,6 +620,10 @@ fn clear_render_fields(entity: &mut crate::world::Entity, fields: CasterRenderFi
 
     if fields.shrink_phase.is_some() {
         entity.set_render_shrink_phase(None);
+    }
+
+    if fields.grow_phase.is_some() {
+        entity.set_render_grow_phase(None);
     }
 
     if fields.outline_alpha.is_some() {
@@ -817,6 +829,7 @@ mod tests {
         runtime.set_parent_effect_phase(14);
         runtime.set_parent_tint_phase(63);
         runtime.set_parent_shrink_phase(22);
+        runtime.set_parent_grow_phase(45);
         runtime.set_parent_outline_alpha(200);
         runtime.set_parent_run_start_tick(7);
 
@@ -824,6 +837,7 @@ mod tests {
             effect_phase: Some(14),
             tint_phase: Some(63),
             shrink_phase: Some(22),
+            grow_phase: Some(45),
             outline_alpha: Some(200),
             run_start_tick: Some(7),
             flags: runtime.parent_flags,

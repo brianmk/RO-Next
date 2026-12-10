@@ -62,6 +62,19 @@ func vs_main(input: EntityVertexInput) -> ForwardEntityVertexOutput {
     output.world_position = world_position;
     var clip_position = mul(global_uniforms.view_projection, world_position);
 
+    // Screen-space translation of the whole sprite quad, in output pixels
+    // (x right, y down). Used by the official body animations that shift the
+    // body quad: kicked body (0x80), 4-way blur (0x1000), quake jitter
+    // (0x2000), jump/land (0x10000/0x20000) and the manhole sink (0x100000).
+    if (any(instance.screen_offset != float2(0.0, 0.0))) {
+        let ndc = clip_position.xy / clip_position.w;
+        let offset_ndc = float2(
+            2.0 * instance.screen_offset.x / global_uniforms.forward_size.x,
+            -2.0 * instance.screen_offset.y / global_uniforms.forward_size.y
+        );
+        clip_position = float4((ndc + offset_ndc) * clip_position.w, clip_position.z, clip_position.w);
+    }
+
     // Assumptio pulse outline: expand the projected sprite box by
     // `screen_expansion` pixels on every edge. The official client expands
     // the screen-space bounding box, not the world-space sprite.

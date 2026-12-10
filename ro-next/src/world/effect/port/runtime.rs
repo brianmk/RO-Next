@@ -373,6 +373,20 @@ pub struct EffectRuntime {
     /// `world::entity::render_phase::pulse_scale` and applied to every actor
     /// layer scale in `Common::render`.
     pub parent_shrink_phase: Option<u8>,
+    /// `state.parent->render.growPhase` write of the effect body -
+    /// `RenderObjectState.h:122` (`unsigned char`, the high byte of the
+    /// `pulsePhaseState` union).
+    ///
+    /// `EF_GIANTBODY` writes `stateCnt` while `stateCnt <= 45`
+    /// (`RagEffect.cpp:24495-24501`); `EF_GIANTBODY2` pins it to 45
+    /// (`:24503-24507`). Only `CRenderObject::Reset` clears it.
+    ///
+    /// Additive. The client bridge stores it on the caster entity
+    /// ([`crate::world::Entity::set_render_grow_phase`]). Its consumer is the
+    /// flag-`0x400` grow branch of `CRenderObject::ScaleByPulse`
+    /// (`RenderObject.cpp:760-767`), ported as
+    /// `world::entity::render_phase::grow_scale`.
+    pub parent_grow_phase: Option<u8>,
     /// `state.parent->render.runStartTick` write of the effect body -
     /// `RenderObjectState.h:129` (`unsigned char`).
     ///
@@ -492,6 +506,7 @@ impl EffectRuntime {
             parent_effect_phase: None,
             parent_tint_phase: None,
             parent_shrink_phase: None,
+            parent_grow_phase: None,
             parent_run_start_tick: None,
             parent_ghost_request: None,
             game_mode_notify: None,
@@ -817,6 +832,13 @@ impl EffectRuntime {
     /// Stored verbatim; see [`Self::parent_shrink_phase`].
     pub fn set_parent_shrink_phase(&mut self, phase: u8) {
         self.parent_shrink_phase = Some(phase);
+    }
+
+    /// `state.parent->render.growPhase = phase`.
+    ///
+    /// Stored verbatim; see [`Self::parent_grow_phase`].
+    pub fn set_parent_grow_phase(&mut self, phase: u8) {
+        self.parent_grow_phase = Some(phase);
     }
 
     /// `state.parent->render.runStartTick = tick`.

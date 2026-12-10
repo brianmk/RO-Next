@@ -264,6 +264,10 @@ MANUAL_MAPPINGS: list[tuple[int, str, str, str]] = [
     (496, "Twilight1", "Success", "roBrowserLegacy SkillEffect effectId -> EF_TWILIGHT1 (497); RagEffect.cpp:24286-24291"),
     (497, "Twilight2", "Success", "roBrowserLegacy SkillEffect effectId -> EF_TWILIGHT2 (498); RagEffect.cpp:24286-24291"),
     (498, "Twilight3", "Success", "roBrowserLegacy SkillEffect effectId -> EF_TWILIGHT3 (499); RagEffect.cpp:24286-24291"),
+    # Descriptor-less skills whose ported body is the whole official visual
+    # (the coverage audit classifies them as flag/tint-only). The body writes
+    # the caster `render.flags` and the renderer now consumes every such flag.
+    (501, "RedHit", "Success", "rodecomp_effect_coverage GS_FLING used EF_RED_HIT (548); RagEffect.cpp:21781-21787"),
 ]
 
 CURATED_EXTRA_EFFECTS: dict[int, tuple[str, str, str]] = {

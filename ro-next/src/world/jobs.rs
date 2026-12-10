@@ -1312,8 +1312,8 @@ mod tests {
         );
         assert_eq!(
             player_sprite_stem(JobId(4014)),
-            "로드나이트",
-            "only the missing client sprite uses a fallback"
+            "로드페코",
+            "Lord Knight rides the PecoPeco body (5210fd68); only the missing client sprite uses a fallback"
         );
         assert_eq!(player_sprite_stem(JobId(65535)), "초보자", "unknown job uses the novice sprite");
         assert!(profile(JobId(4252)).is_some());

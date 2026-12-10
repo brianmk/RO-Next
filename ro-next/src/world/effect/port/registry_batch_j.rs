@@ -10,8 +10,8 @@
 use ragnarok_packets::EffectId;
 
 use super::rag_batch_j::{
-    BabyBody, BlueBody, FourWayBody, KickedBody, LandBody, MadnessBlue, MadnessRed, PressedBody, QuakeBody, QuakeBody3, QuakeBody4, RedHit,
-    RedLightBody, Run, SpinedBody2, TalkFrostJoke, TalkScream,
+    BabyBody, BlueBody, FourWayBody, GiantBody, GiantBody2, HitBody, KickedBody, LandBody, MadnessBlue, MadnessRed, Manhole, PressedBody,
+    QuakeBody, QuakeBody3, QuakeBody4, RedHit, RedLightBody, Run, SpinedBody2, TalkFrostJoke, TalkScream,
 };
 use super::runtime::PortedEffect;
 
@@ -51,6 +51,14 @@ pub fn spawn(effect: EffectId) -> Option<Box<dyn PortedEffect>> {
         EffectId::Babybody => Box::new(BabyBody::new()),
         // `case EF_RUN:` - `RagEffect.cpp:23621-23627`.
         EffectId::Run => Box::new(Run::new()),
+        // `case EF_HITBODY:` - `RagEffect.cpp:24462-24468`.
+        EffectId::Hitbody => Box::new(HitBody::new()),
+        // `case EF_GIANTBODY:` - `RagEffect.cpp:24495-24501`.
+        EffectId::Giantbody => Box::new(GiantBody::new()),
+        // `case EF_GIANTBODY2:` - `RagEffect.cpp:24503-24507`.
+        EffectId::Giantbody2 => Box::new(GiantBody2::new()),
+        // `case EF_MANHOLE:` - `RagEffect.cpp:19948-19952`.
+        EffectId::Manhole => Box::new(Manhole::new()),
         // `case EF_TALK_FROSTJOKE:` - `RagEffect.cpp:24052-24054`.
         EffectId::TalkFrostjoke => Box::new(TalkFrostJoke::new()),
         // `case EF_TALK_SCREAM:` - `RagEffect.cpp:24055-24057`.
@@ -78,6 +86,10 @@ pub fn ids() -> &'static [EffectId] {
         EffectId::MadnessRed,
         EffectId::Babybody,
         EffectId::Run,
+        EffectId::Hitbody,
+        EffectId::Giantbody,
+        EffectId::Giantbody2,
+        EffectId::Manhole,
         EffectId::TalkFrostjoke,
         EffectId::TalkScream,
     ]
@@ -118,6 +130,14 @@ pub fn lifetimes() -> &'static [(EffectId, i32)] {
         (EffectId::Babybody, 99999),
         // `EffectTypes.cpp:451`
         (EffectId::Run, 9999),
+        // `EffectTypes.cpp:426`
+        (EffectId::Hitbody, 100),
+        // `EffectTypes.cpp:431`
+        (EffectId::Giantbody, 99999),
+        // `EffectTypes.cpp:432`
+        (EffectId::Giantbody2, 99999),
+        // `EffectTypes.cpp:832`
+        (EffectId::Manhole, 99999999),
         // `EffectTypes.cpp:304`
         (EffectId::TalkFrostjoke, 999),
         // `EffectTypes.cpp:305`
@@ -145,6 +165,10 @@ pub fn is_caster_body_only(effect: EffectId) -> bool {
             | EffectId::MadnessRed
             | EffectId::Babybody
             | EffectId::Run
+            | EffectId::Hitbody
+            | EffectId::Giantbody
+            | EffectId::Giantbody2
+            | EffectId::Manhole
             | EffectId::TalkFrostjoke
             | EffectId::TalkScream
     )
@@ -175,8 +199,8 @@ mod tests {
     }
 
     #[test]
-    fn batch_j_owns_eighteen_ids() {
-        assert_eq!(ids().len(), 18);
+    fn batch_j_owns_twenty_two_ids() {
+        assert_eq!(ids().len(), 22);
     }
 
     #[test]

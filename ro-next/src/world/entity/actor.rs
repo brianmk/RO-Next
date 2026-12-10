@@ -133,6 +133,13 @@ impl Entity {
         self.get_common_mut().set_render_shrink_phase(phase);
     }
 
+    /// Records the `render.growPhase` write of a ported effect body. Feeds
+    /// [`Common::render_grow_phase`], which drives the flag-`0x400` giant-body
+    /// scale in the entity render path.
+    pub fn set_render_grow_phase(&mut self, phase: Option<u8>) {
+        self.get_common_mut().set_render_grow_phase(phase);
+    }
+
     /// Records the `render.outlineAlpha` write of a ported effect body. Feeds
     /// [`Common::render_outline_alpha`], which drives the flat outline copies
     /// in the entity render path.

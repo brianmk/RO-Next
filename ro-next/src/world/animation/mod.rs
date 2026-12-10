@@ -1011,6 +1011,56 @@ impl AnimationData {
         part_scale: f32,
         guild_emblem: Option<&Arc<Texture>>,
     ) {
+        self.render_with_screen_transform(
+            instructions,
+            camera,
+            add_to_picker,
+            entity_id,
+            entity_position,
+            animation_state,
+            direction,
+            fade_alpha,
+            tint,
+            scale,
+            imf,
+            additive,
+            flat,
+            depth_boost,
+            y_scale,
+            screen_expansion,
+            Vector2::new(0.0, 0.0),
+            part_scale,
+            guild_emblem,
+        );
+    }
+
+    /// Same as [`Self::render_with_screen_expansion`], additionally translating
+    /// the projected sprite quad by `screen_offset` output pixels (x right,
+    /// y down). This is the official body-animation shift
+    /// (`Player.cpp:1195-1236`, `RenderObject.cpp:1832-1907`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_with_screen_transform(
+        &self,
+        instructions: &mut Vec<EntityInstruction>,
+        camera: &dyn Camera,
+        add_to_picker: bool,
+        entity_id: EntityId,
+        entity_position: Point3<f32>,
+        animation_state: &AnimationState,
+        direction: Direction,
+        fade_alpha: f32,
+        tint: Color,
+        scale: f32,
+        imf: Option<&Imf>,
+        additive: bool,
+        flat: bool,
+        depth_boost: f32,
+        y_scale: f32,
+        screen_expansion: f32,
+        screen_offset: Vector2<f32>,
+        part_scale: f32,
+        guild_emblem: Option<&Arc<Texture>>,
+    ) {
         let frame = self.get_frame(animation_state, camera, direction);
         let head_behind_body = imf.is_some_and(|imf| self.head_behind_body(imf, animation_state, camera, direction));
         let world_matrix = self.calculate_world_matrix(camera, frame, entity_position, scale, y_scale);
@@ -1083,6 +1133,7 @@ impl AnimationData {
                 distance,
                 extra_light: Color::TRANSPARENT,
                 screen_expansion,
+                screen_offset,
             });
         }
 
@@ -1124,6 +1175,7 @@ impl AnimationData {
                 distance: camera.distance_to(position),
                 extra_light: Color::TRANSPARENT,
                 screen_expansion: 0.0,
+                screen_offset: Vector2::new(0.0, 0.0),
             });
         }
     }

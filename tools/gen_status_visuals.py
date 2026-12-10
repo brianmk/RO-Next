@@ -41,7 +41,7 @@ ROWS: list[dict[str, object]] = [
     {"id": 132, "kind": "tint", "tint": (255, 100, 100), "priority": 30, "additive": True, "scope": "Body", "source": "official EF_REDBODY SetColor(255,100,100) + render.flags |= 1 body blend - EFST_AUTOBERSERK (rodecomp)"},
     {"id": 107, "kind": "tint", "tint": (255, 100, 100), "priority": 30, "additive": True, "scope": "Body", "source": "official EF_REDBODY SetColor(255,100,100) + render.flags |= 1 body blend - EFST_BERSERK (rodecomp)"},
     {"id": 105, "kind": "tint", "tint": (255, 255, 160), "priority": 30, "source": "official EF_LKCONCENTRATION SetColor(255,255,160) (rodecomp)"},
-    {"id": 464, "kind": "tint", "tint": (255, 100, 100), "priority": 30, "source": "official EF_REDBODY SetColor(255,100,100) - EFST_BLOOD_SUCKER (rodecomp)"},
+    {"id": 464, "kind": "tint", "tint": (255, 100, 100), "priority": 30, "additive": True, "scope": "Body", "source": "official EF_REDBODY SetColor(255,100,100) + render.flags |= 1 body blend - EFST_BLOOD_SUCKER (rodecomp)"},
     {"id": 448, "kind": "tint", "tint": (182, 89, 255), "priority": 30, "source": "official EF_ENERVATION7 SetColor(182,89,255) - EFST_SATURDAY_NIGHT_FEVER (rodecomp)"},
     {"id": 453, "kind": "tint", "tint": (0, 0, 255), "priority": 30, "source": "official EF_STASIS SetColor(0,0,255) - EFST_BEYOND_OF_WARCRY (rodecomp)"},
     # Aura Blade: `EF_AURABLADE2` sets `render.flags |= 2`, which draws the

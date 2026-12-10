@@ -1,7 +1,7 @@
 //! The shared per-entity state (`Common`): appearance, stats, movement
 //! bookkeeping and the part-file lookups.
 
-use cgmath::{Matrix4, Rad, Vector3};
+use cgmath::{Matrix4, Rad, Vector2, Vector3, Vector4};
 
 use super::*;
 use crate::graphics::Texture;
@@ -211,6 +211,15 @@ pub struct Common {
     /// a recorded phase implies the official flag.
     #[hidden_element]
     pub(crate) render_shrink_phase: Option<u8>,
+    /// `render.growPhase` (`RenderObjectState.h:122`, high byte of the
+    /// `pulsePhaseState` union) written by a ported effect body.
+    ///
+    /// Consumed by [`Self::render`] through [`grow_scale`], the flag-`0x400`
+    /// grow branch of `CRenderObject::ScaleByPulse` (`RenderObject.cpp:760-767`).
+    /// `EF_GIANTBODY`/`EF_GIANTBODY2` are the only writers
+    /// (`rag_batch_j.rs`), so a recorded phase implies the flag.
+    #[hidden_element]
+    pub(crate) render_grow_phase: Option<u8>,
     /// `render.outlineAlpha` (`RenderObjectState.h:125`, `unsigned char`)
     /// written by a ported effect body.
     ///
@@ -573,6 +582,7 @@ impl Common {
             render_flags: 0,
             render_tint_phase: None,
             render_shrink_phase: None,
+            render_grow_phase: None,
             render_outline_alpha: None,
             render_run_start_tick: None,
             weapon_animation: None,
@@ -710,7 +720,9 @@ impl Common {
 
     /// `1.0` when the register was never written.
     fn render_pulse_scale(&self) -> f32 {
-        self.render_shrink_phase.map(pulse_scale).unwrap_or(1.0)
+        let shrink = self.render_shrink_phase.map(pulse_scale).unwrap_or(1.0);
+        let grow = self.render_grow_phase.map(grow_scale).unwrap_or(1.0);
+        shrink * grow
     }
 
     /// Start a body squash (official landing flag 0x40).
@@ -725,7 +737,11 @@ impl Common {
     /// Whether the body sprites currently render with the additive blend
     /// (status blend or an additive body flash/overlay).
     fn body_additive(&self, client_tick: ClientTick) -> bool {
+        // `render.flags & 1` is the official per-frame body blend-5 request
+        // (`ApplyLayerEffects`, `Player.cpp:1059-1061`); skill-cast bodies such
+        // as `EF_REDBODY`/`EF_MEMORIZE` set it directly.
         self.status_body_additive
+            || self.render_flags & 1 != 0
             || self
                 .body_flash
                 .is_some_and(|flash| flash.additive && flash.weight(client_tick) > 0.0)
@@ -929,6 +945,11 @@ impl Common {
     /// [`Self::render_shrink_phase`].
     pub fn set_render_shrink_phase(&mut self, phase: Option<u8>) {
         self.render_shrink_phase = phase;
+    }
+
+    /// Replaces the `render.growPhase` register (see [`Self::render_grow_phase`]).
+    pub fn set_render_grow_phase(&mut self, phase: Option<u8>) {
+        self.render_grow_phase = phase;
     }
 
     /// Records `render.outlineAlpha` from a ported effect body. Drives the
@@ -1812,6 +1833,137 @@ impl Common {
                 duration_ms: u32::MAX,
             }));
 
+
+        // -----------------------------------------------------------------
+        // Official `render.flags` body animations
+        // -----------------------------------------------------------------
+        //
+        // `Player.cpp::ApplyLayerEffects` / `CRenderObject::Render` shift,
+        // squash and re-tint every sprite layer of the actor for the flags
+        // below. The client has one shared transform per actor, so it is
+        // accumulated here and applied to this entity's instructions as a
+        // post-pass (like the `0x40` body swing).
+        let flags = self.render_flags;
+        let effect_phase = self.render_effect_phase.unwrap_or(0).max(0) as f32;
+        let tint_phase = self.render_tint_phase.unwrap_or(0) as f32;
+        // Screen height of the current body frame in output pixels, assuming
+        // the 720p reference viewport (the official offsets are in 480p pixels;
+        // ×1.5 keeps the same relative size).
+        let frame_height_px = self
+            .animation_data
+            .as_ref()
+            .map(|animation_data| {
+                let frame = animation_data.get_frame(&self.animation_state, camera, self.direction);
+                let world_matrix = animation_data.calculate_world_matrix(camera, frame, body_position, render_scale, 1.0);
+                let view_projection = camera.view_projection_matrix();
+                let bottom = view_projection * (world_matrix * Vector4::new(0.0, 0.0, 0.0, 1.0));
+                let top = view_projection * (world_matrix * Vector4::new(0.0, 2.0, 0.0, 1.0));
+                let ndc_y = |v: Vector4<f32>| v.y / v.w;
+                (ndc_y(top) - ndc_y(bottom)).abs() * 360.0
+            })
+            .unwrap_or(0.0);
+
+        // Screen-space translation of the whole actor (x right, y down) and
+        // vertical squash applied to every layer.
+        let mut screen_offset = Vector2::new(0.0f32, 0.0f32);
+        let mut layer_y_scale = 1.0f32;
+        let mut layer_alpha_mul = 1.0f32;
+        let mut layer_tint_mul = Color::WHITE;
+        let mut hit_body_overlay: Option<f32> = None;
+
+        // `0x20` pressed body: `top += (bottom - top) * (1 - factor)`
+        // (`ActorGeometry.cpp:129-145`). The official `0.34..0.40` random
+        // squash is replaced by its midpoint so the sprite does not flicker.
+        if flags & 0x20 != 0 {
+            layer_y_scale *= pressed_body_scale(effect_phase);
+        }
+
+        // `0x80` kicked body: the whole quad is lifted by
+        // `factor * height` (`ActorGeometry.cpp:114-127`), i.e. shifted down.
+        if flags & 0x80 != 0 {
+            screen_offset.y += kicked_body_shift(effect_phase) * frame_height_px;
+        }
+
+        // `0x1000` four-way body: `RenderBlur` draws four offset copies moving
+        // outwards and fading (`Player.cpp:1189`, `RenderObject.cpp:1832-1883`).
+        // Player sprites use `scale = 4.0`, so `spread = 400/300 * phase * 4`.
+        let four_way = if flags & 0x1000 != 0 {
+            // The official 480p spread is converted to the ~720p reference
+            // output (x1.5).
+            four_way_blur(effect_phase).map(|(spread, alpha)| (spread * 1.5, alpha))
+        } else {
+            None
+        };
+
+        // `0x2000` quake body: `ApplySpriteJitter` offsets the quad corners by
+        // `400/300 * (rand % 11 - 5)` (`Player.cpp:1193`,
+        // `RenderObject.cpp:1884-1907`). One deterministic jitter per frame is
+        // enough at sprite scale.
+        if flags & 0x2000 != 0 {
+            let (jx, jy) = quake_jitter(client_tick.0 / 16);
+            screen_offset.x += jx * 1.5;
+            screen_offset.y += jy * 1.5;
+        }
+
+        // `0x10000` jump body: lift + alpha fade (`Player.cpp:1195-1203`).
+        if flags & 0x10000 != 0 {
+            let (lift, alpha_mul) = jump_body_pose(effect_phase);
+            screen_offset.y -= lift * frame_height_px;
+            layer_alpha_mul *= alpha_mul;
+        }
+
+        // `0x20000` land body: rise + alpha ramp (`Player.cpp:1205-1218`).
+        if flags & 0x20000 != 0 {
+            let (rise, alpha_mul) = land_body_pose(tint_phase);
+            screen_offset.y -= rise * frame_height_px;
+            layer_alpha_mul *= alpha_mul;
+        }
+
+        // `0x100000` manhole: sink by `24000 / desiredDistance` (≈ one body
+        // height at the default camera) and draw the body dark and faded
+        // (`Player.cpp:1223-1236`, `RenderObject.cpp:2107-2113`).
+        if flags & 0x100000 != 0 {
+            screen_offset.y += frame_height_px;
+            layer_alpha_mul *= manhole_alpha();
+            layer_tint_mul = Color::rgb_u8(0x37, 0x37, 0x37);
+        }
+
+        // `0x100` hit body: white overlay with the `phase * 50` alpha ramp
+        // (`GameObject.cpp:403-417`), drawn over the body below.
+        if flags & 0x100 != 0 {
+            let alpha = hit_body_overlay_alpha(effect_phase);
+
+            if alpha > 0.0 {
+                hit_body_overlay = Some(alpha);
+            }
+        }
+
+        // Four-way body copies, drawn behind the actor.
+        if let (Some((spread, overlay_alpha)), Some(animation_data)) = (four_way, self.animation_data.as_ref()) {
+            for (dx, dy) in [(spread, 0.0f32), (-spread, 0.0), (0.0, spread), (0.0, -spread)] {
+                animation_data.render_with_screen_transform(
+                    instructions,
+                    camera,
+                    false,
+                    self.entity_id,
+                    body_position,
+                    &self.animation_state,
+                    self.direction,
+                    alpha * overlay_alpha,
+                    Color::WHITE,
+                    render_scale,
+                    self.imf.as_deref(),
+                    true,
+                    false,
+                    -0.01,
+                    1.0,
+                    0.0,
+                    Vector2::new(dx, dy),
+                    1.0,
+                    None,
+                );
+            }
+        }
         // Merchant cart: the classic client draws the cart sprite behind the character
         // (a separate entity at the same cell; the ACT offsets place it). Draw it
         // before the body layers so the character always stays in front of the
@@ -2058,6 +2210,32 @@ impl Common {
                 },
             );
 
+            if let (Some(overlay_alpha), Some(animation_data)) = (hit_body_overlay, self.animation_data.as_ref())
+                && overlay_alpha * alpha > 0.0
+            {
+                animation_data.render_with_screen_transform(
+                    instructions,
+                    camera,
+                    add_to_picker,
+                    self.entity_id,
+                    body_position,
+                    &self.animation_state,
+                    self.direction,
+                    alpha * overlay_alpha,
+                    Color::WHITE,
+                    render_scale,
+                    self.imf.as_deref(),
+                    true,
+                    false,
+                    0.01,
+                    self.body_squash_y(client_tick),
+                    0.0,
+                    Vector2::new(0.0, 0.0),
+                    1.0,
+                    None,
+                );
+            }
+
             // Official `CRenderObject::DrawStatusOverlays` -> `DrawTintedQuad`
             // (`RenderObject.cpp:720-745`, `:826-846`): the body quad is
             // redrawn twice with the phase's alpha ramp. The fixed RGB of the
@@ -2072,7 +2250,11 @@ impl Common {
             // colour is exact. Other tints keep their own RGB. Only the alpha
             // ramp is driven by `render.tintPhase`.
             if let Some(tint_phase) = self.render_tint_phase {
-                let tint_rgb = official_tint_rgb(tint).unwrap_or([tint.red_as_u8(), tint.green_as_u8(), tint.blue_as_u8()]);
+                // The two official `DrawTintedQuad` call sites are selected by
+                // the per-frame flag word: `0x4000` blue, `0x40000` red
+                // (`GameObject.cpp:420-428`, `RenderObject.cpp:739-745`).
+                let tint_rgb =
+                    tint_overlay_rgb(flags).unwrap_or_else(|| official_tint_rgb(tint).unwrap_or([tint.red_as_u8(), tint.green_as_u8(), tint.blue_as_u8()]));
 
                 if let Some(quad) = draw_tinted_quad(tint_phase, tint_rgb[0], tint_rgb[1], tint_rgb[2])
                     && quad.alpha > 0
@@ -2151,7 +2333,7 @@ impl Common {
         // animation state/action/frame so the weapon follows the ready-fight
         // and attack actions. `EF_LIGHTBLADE` (Magical Power) blinks it on
         // alternate frames.
-        let weapon_blink_off = self.status_weapon_blink && client_tick.0 % 2 == 1;
+        let weapon_blink_off = (self.status_weapon_blink || self.render_flags & 4 != 0) && client_tick.0 % 2 == 1;
         if shows_equipment && let Some(weapon_animation) = self.weapon_animation.as_ref().filter(|_| !weapon_blink_off) {
             weapon_animation.render(
                 instructions,
@@ -2165,7 +2347,7 @@ impl Common {
                 tint,
                 render_scale,
                 None,
-                self.status_weapon_additive,
+                self.status_weapon_additive || self.render_flags & 2 != 0,
                 false,
                 equipment_depth + 0.02,
                 1.0,
@@ -2269,6 +2451,34 @@ impl Common {
             && phase <= 36
         {
             apply_body_swing(&mut instructions[first_instruction..], phase);
+        }
+
+        // Apply the official body-animation transform to every layer of this
+        // actor: screen-space offset (kicked/quake/4-way/jump/land/manhole),
+        // vertical squash (pressed body) and the jump/land/manhole alpha and
+        // tint multipliers. Done before the afterimage ghosts, which are
+        // separate render objects and must not follow the flag transform.
+        if screen_offset != Vector2::new(0.0, 0.0) {
+            for instruction in &mut instructions[first_instruction..] {
+                instruction.screen_offset += screen_offset;
+            }
+        }
+
+        if layer_y_scale != 1.0 {
+            for instruction in &mut instructions[first_instruction..] {
+                instruction.world[1] *= layer_y_scale;
+            }
+        }
+
+        if layer_alpha_mul != 1.0 || layer_tint_mul != Color::WHITE {
+            for instruction in &mut instructions[first_instruction..] {
+                instruction.color = Color::rgba(
+                    instruction.color.red * layer_tint_mul.red,
+                    instruction.color.green * layer_tint_mul.green,
+                    instruction.color.blue * layer_tint_mul.blue,
+                    instruction.color.alpha * layer_alpha_mul,
+                );
+            }
         }
 
         // `CBlurPC` afterimages: each ghost redraws the frozen body snapshot at

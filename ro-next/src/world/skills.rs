@@ -713,7 +713,7 @@ mod tests {
         let circle = cast_circle();
         assert_eq!(circle.ring_texture, "effect\\ring_liner.tga");
         assert_eq!(circle.glow_texture, "effect\\alpha_down.tga");
-        assert_eq!(circle.radius, 10.0);
+        assert_eq!(circle.radius, 8.5);
         assert_eq!(circle.height, 0.2);
         assert_eq!(circle.ring_rotation_speed, 1.6);
         assert_eq!(circle.inner_ring_rotation_speed, -2.3);
@@ -769,7 +769,7 @@ mod tests {
         assert!(validate(&bad_alpha).unwrap_err().contains("alpha"));
         let bad_count = FALLBACK.replace("            count: 18,", "            count: 0,");
         assert!(validate(&bad_count).unwrap_err().contains("billboard count"));
-        let bad_circle = FALLBACK.replace("        radius: 10.0,", "        radius: 0.0,");
+        let bad_circle = FALLBACK.replace("        radius: 8.5,", "        radius: 0.0,");
         assert!(validate(&bad_circle).unwrap_err().contains("cast circle radius"));
         let bad_sprite = FALLBACK.replace(
             "particle_sprite: \"이팩트\\\\particle1.spr\"",

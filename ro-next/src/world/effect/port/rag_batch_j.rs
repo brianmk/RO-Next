@@ -685,6 +685,134 @@ impl PortedEffect for TalkScream {
     }
 }
 
+
+// ---------------------------------------------------------------------------
+// EF_HITBODY
+// ---------------------------------------------------------------------------
+
+/// `case EF_HITBODY:` - `RagEffect.cpp:24462-24468`.
+///
+/// While `stateCnt < 15` the body writes `effectPhase = stateCnt`, and it
+/// requests flag `0x100` on every frame (the official
+/// `if ((flags & 0x100) == 0)` guard cannot trip because the actor clears
+/// `render.flags` after every drawn frame). Lifetime 100
+/// (`EffectTypes.cpp:426`).
+#[derive(Debug, Default)]
+pub struct HitBody;
+
+impl HitBody {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl PortedEffect for HitBody {
+    fn lifetime(&self) -> i32 {
+        100
+    }
+
+    fn on_process(&mut self, runtime: &mut EffectRuntime) -> bool {
+        if runtime.frame < 15 {
+            runtime.set_parent_effect_phase(runtime.frame as i16);
+        }
+
+        runtime.add_parent_flags(0x100);
+
+        true
+    }
+}
+
+// ---------------------------------------------------------------------------
+// EF_GIANTBODY / EF_GIANTBODY2
+// ---------------------------------------------------------------------------
+
+/// `case EF_GIANTBODY:` - `RagEffect.cpp:24495-24501`.
+///
+/// Requests flag `0x400` and writes `growPhase = stateCnt` while
+/// `stateCnt <= 45`; the phase then persists at 45. Lifetime 99999
+/// (`EffectTypes.cpp:431`).
+#[derive(Debug, Default)]
+pub struct GiantBody;
+
+impl GiantBody {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl PortedEffect for GiantBody {
+    fn lifetime(&self) -> i32 {
+        99999
+    }
+
+    fn on_process(&mut self, runtime: &mut EffectRuntime) -> bool {
+        runtime.add_parent_flags(0x400);
+
+        if runtime.frame <= 45 {
+            runtime.set_parent_grow_phase(runtime.frame as u8);
+        }
+
+        true
+    }
+}
+
+/// `case EF_GIANTBODY2:` - `RagEffect.cpp:24503-24507`.
+///
+/// Requests flag `0x400` and pins `growPhase = 45` (already fully grown).
+/// Lifetime 99999 (`EffectTypes.cpp:432`).
+#[derive(Debug, Default)]
+pub struct GiantBody2;
+
+impl GiantBody2 {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl PortedEffect for GiantBody2 {
+    fn lifetime(&self) -> i32 {
+        99999
+    }
+
+    fn on_process(&mut self, runtime: &mut EffectRuntime) -> bool {
+        runtime.add_parent_flags(0x400);
+        runtime.set_parent_grow_phase(45);
+
+        true
+    }
+}
+
+// ---------------------------------------------------------------------------
+// EF_MANHOLE
+// ---------------------------------------------------------------------------
+
+/// `case EF_MANHOLE:` - `RagEffect.cpp:19948-19952`.
+///
+/// Requests flag `0x100000` on every frame; the sink and the `+60 degree`
+/// rotation are applied by the entity renderer
+/// (`Player.cpp:1223-1236`, `RenderObject.cpp:2107-2113`). Lifetime 99999999
+/// (`EffectTypes.cpp:832`).
+#[derive(Debug, Default)]
+pub struct Manhole;
+
+impl Manhole {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl PortedEffect for Manhole {
+    fn lifetime(&self) -> i32 {
+        99999999
+    }
+
+    fn on_process(&mut self, runtime: &mut EffectRuntime) -> bool {
+        runtime.add_parent_flags(0x100000);
+
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use ragnarok_packets::EffectId;
