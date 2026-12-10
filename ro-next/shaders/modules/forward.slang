@@ -99,8 +99,8 @@ public static const var TILE_SIZE: uint = 16;
 public static const var MODEL_OPAQUE_EPSILON: float = 0.01;
 public static const var ENTITY_OPAQUE_EPSILON: float = 0.2;
 public static const var LIGHT_WORLD_SIZE: float = 5.0;
-public static const var SHADOW_OFFSET_NORMAL: float = -0.35;
-public static const var SHADOW_OFFSET_LIGHT: float = -0.35;
+public static const var SHADOW_OFFSET_NORMAL: float = 0.35;
+public static const var SHADOW_OFFSET_LIGHT: float = 0.35;
 public static const var SDSM_CONSTANT_DEPTH_BIAS: float = 0.0005;
 public static const var PPSM_CONSTANT_DEPTH_BIAS: float = 0.0015;
 // Entities don't receive shadows of entities, so their bias only needs to prevent acne from

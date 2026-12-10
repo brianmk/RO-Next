@@ -323,8 +323,12 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
             }
         }
 
-        let offset_scales = get_shadow_offsets(normal, light_direction);
-        let displacement_N = offset_scales.x * normal * SHADOW_OFFSET_NORMAL;
+        // Bias with the geometric normal, not the normal-mapped one: a
+        // perturbed normal can point away from the sun and offset the receiver
+        // into the shadow map (stippled acne on textured top faces).
+        let shadow_normal = normalize(input.normal);
+        let offset_scales = get_shadow_offsets(shadow_normal, light_direction);
+        let displacement_N = offset_scales.x * shadow_normal * SHADOW_OFFSET_NORMAL;
         let displacement_L = offset_scales.y * light_direction * SHADOW_OFFSET_LIGHT;
         let biased_world_position = input.world_position + float4(displacement_N + displacement_L, 0.0);
 
