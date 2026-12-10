@@ -158,8 +158,12 @@ func fragment(input: ModelVertexOutput) -> float4 {
         // light (static occlusion, always applied) and the share that hides the
         // sun (the shadow the map editor baked in, faded out at night so no
         // shadow survives after the sun is gone).
-        let baked_ambient = lerp(float3(1.0, 1.0, 1.0), input.baked_light, global_uniforms.baked_light_strength.x);
-        let baked_sun = lerp(float3(1.0, 1.0, 1.0), input.baked_light, global_uniforms.baked_light_strength.y);
+        // TODO(weather): rename the vertex `baked_light` channel to a wetness /
+        // puddle mask and use it for rain puddles. It still carries the old GND
+        // lightmap, but the baked shadow contribution is disabled: the map's
+        // baked darkening appears in places that are not actually shadowed.
+        let baked_ambient = float3(1.0, 1.0, 1.0);
+        let baked_sun = float3(1.0, 1.0, 1.0);
 
         // Terrain AO is a separate vertex factor so it can be toggled without
     // touching the authored lightmap. It only exists on ground vertices;

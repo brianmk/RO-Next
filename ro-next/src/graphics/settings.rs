@@ -437,8 +437,8 @@ pub enum LightingView {
     Directional,
     /// Sum of all point lights affecting the fragment.
     Point,
-    /// The raw baked GND lightmap factor, before any of it is applied.
-    Baked,
+    /// The raw GND vertex mask reserved for wetness/puddles.
+    Wetness,
     /// Visibility of the sun shadow: black where the sun is blocked.
     Shadow,
     /// Number of point lights that reached the fragment, as a heat map.
@@ -459,7 +459,7 @@ impl LightingView {
         LightingView::Ambient,
         LightingView::Directional,
         LightingView::Point,
-        LightingView::Baked,
+        LightingView::Wetness,
         LightingView::Shadow,
         LightingView::LightCount,
     ];
@@ -479,7 +479,7 @@ impl LightingView {
             Self::Ambient => "ambient",
             Self::Directional => "directional",
             Self::Point => "point",
-            Self::Baked => "baked",
+            Self::Wetness => "wetness",
             Self::Shadow => "shadow",
             Self::LightCount => "light-count",
         }
@@ -494,7 +494,7 @@ impl DropDownItem<LightingView> for LightingView {
             Self::Ambient => "Ambient",
             Self::Directional => "Sun",
             Self::Point => "Point lights",
-            Self::Baked => "Baked lightmap",
+            Self::Wetness => "Wetness mask",
             Self::Shadow => "Sun shadow",
             Self::LightCount => "Light count",
         }
@@ -518,7 +518,7 @@ impl From<LightingView> for u32 {
             LightingView::Ambient => 2,
             LightingView::Directional => 3,
             LightingView::Point => 4,
-            LightingView::Baked => 5,
+            LightingView::Wetness => 5,
             LightingView::Shadow => 6,
             LightingView::LightCount => 7,
         }

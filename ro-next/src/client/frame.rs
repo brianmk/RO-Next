@@ -2312,18 +2312,6 @@ impl Client {
         // is that the lightmap no longer darkens point lights: the original
         // multiplied it into the albedo, so a torch in a baked shadow was dim
         // there and is not here.
-        let baked_light_strength = match lighting_mode {
-            LightingMode::Classic => [1.0, 1.0],
-            LightingMode::Enhanced => {
-                let strength = self
-                    .client_state
-                    .follow(client_state().graphics_settings().baked_shadow_strength())
-                    .clamp(0.0, 1.0);
-
-                [strength, strength * (1.0 - self.environment.night_factor())]
-            }
-        };
-
         // The slider is an extra multiplier: `0.0` is the normal image,
         // `1.0` doubles the final linear colour. It is applied in the screen
         // blit after the interface has been composited.
@@ -2351,7 +2339,8 @@ impl Client {
             fog_color: scene_fog.map(|fog| Color { alpha: 1.0, ..fog.color }).unwrap_or(Color::TRANSPARENT),
             fog_range: scene_fog.map(|fog| [fog.near, fog.far]).unwrap_or([0.0, 0.0]),
             lighting_view,
-            baked_light_strength,
+            // Reserved for the future rain-puddle wetness mask.
+            baked_light_strength: [0.0, 0.0],
             enhanced_lighting: lighting_mode == LightingMode::Enhanced,
             shadow_method,
             shadow_detail,

@@ -99,19 +99,6 @@ pub struct GraphicsSettings {
     /// Resolution of the screen-space ambient-occlusion target.
     #[serde(default = "default_ambient_occlusion", deserialize_with = "deserialize_ambient_occlusion")]
     pub ambient_occlusion: AmbientOcclusionQuality,
-    /// How much of the baked GND lightmap is applied, `0.0..=1.0`.
-    ///
-    /// The lightmap holds the shadow and contact darkening Gravity baked into
-    /// the map for a fixed sun. The client now moves the sun, so the baked
-    /// shadow has to compete with the real one: at `1.0` the map keeps exactly
-    /// the darkening it was authored with, at `0.0` all light is dynamic, and
-    /// the default halves it. The share that hides the sun fades out at night
-    /// on its own, because there is no sun to cast it.
-    ///
-    /// Only the `Enhanced` lighting mode applies this, `Classic` always uses
-    /// `1.0` so that it keeps reproducing the original client.
-    #[serde(default = "default_baked_shadow_strength")]
-    pub baked_shadow_strength: f32,
     /// Extra strength of the light every nearby character throws around
     /// itself, `0.0..=1.0` on top of the former maximum.
     ///
@@ -178,10 +165,6 @@ where
     })
 }
 
-fn default_baked_shadow_strength() -> f32 {
-    0.5
-}
-
 fn default_character_light_strength() -> f32 {
     0.0
 }
@@ -210,7 +193,6 @@ impl Default for GraphicsSettings {
             settings_revision: 2,
             weather: default_weather_enabled(),
             ambient_occlusion: default_ambient_occlusion(),
-            baked_shadow_strength: default_baked_shadow_strength(),
             character_light_strength: default_character_light_strength(),
             brightness: 0.0,
             sdsm: true,

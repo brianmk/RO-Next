@@ -68,17 +68,6 @@ where
             split! {
                 children: (
                     text! {
-                        text: client_state().localization().ui().graphics_baked_shadow_label(),
-                        overflow_behavior: OverflowBehavior::Shrink,
-                    },
-                    slider! {
-                        value: self.settings_path.baked_shadow_strength(),
-                    }
-                )
-            },
-            split! {
-                children: (
-                    text! {
                         text: client_state().localization().ui().graphics_character_light_label(),
                         overflow_behavior: OverflowBehavior::Shrink,
                     },
