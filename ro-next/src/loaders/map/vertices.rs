@@ -407,6 +407,32 @@ fn build_ground_tiles(
             let baked_third = corner_baked(2);
             let baked_fourth = corner_baked(3);
 
+            let neighbour_texture = |dx: isize, dy: isize| -> i32 {
+                let nx = tile_x as isize + dx;
+                let ny = tile_y as isize + dy;
+                if nx < 0 || ny < 0 || nx >= width as isize || ny >= ground_data.height as isize {
+                    return -1;
+                }
+                let neighbour_tile = &ground_tiles[nx as usize + ny as usize * width];
+                let neighbour_surface = tile_surface_index(&neighbour_tile, SurfaceType::Top);
+                if neighbour_surface.is_negative() {
+                    return -1;
+                }
+                ground_data.surfaces[neighbour_surface as usize].texture_index as i32
+            };
+            let (terrain_mask, blend_texture_indices) = match surface_type {
+                SurfaceType::Top => (
+                    1.0,
+                    [
+                        neighbour_texture(-1, 0),
+                        neighbour_texture(1, 0),
+                        neighbour_texture(0, -1),
+                        neighbour_texture(0, 1),
+                    ],
+                ),
+                _ => (0.0, [-1; 4]),
+            };
+
             // Terrain displacement: top surfaces are subdivided into a grid and
             // offset by their height map. Walls stay as two triangles; their
             // displacement would shear geometry that is already vertical.
@@ -433,6 +459,8 @@ fn build_ground_tiles(
                     [color_first, color_second, color_third, color_fourth],
                     [baked_first, baked_second, baked_third, baked_fourth],
                     ground_surface.texture_index as i32,
+                    terrain_mask,
+                    blend_texture_indices,
                 );
                 continue;
             }
@@ -448,7 +476,9 @@ fn build_ground_tiles(
                         0.0,
                         smallvec_inline![0;3],
                     )
-                    .with_baked_light(baked_first).with_ambient_occlusion(terrain_ao),
+                    .with_baked_light(baked_first)
+                        .with_ambient_occlusion(terrain_ao)
+                        .with_terrain_blend(terrain_mask, blend_texture_indices),
                 );
                 vertices.push(
                     NativeModelVertex::new(
@@ -460,7 +490,9 @@ fn build_ground_tiles(
                         0.0,
                         smallvec_inline![0;3],
                     )
-                    .with_baked_light(baked_second).with_ambient_occlusion(terrain_ao),
+                    .with_baked_light(baked_second)
+                        .with_ambient_occlusion(terrain_ao)
+                        .with_terrain_blend(terrain_mask, blend_texture_indices),
                 );
                 vertices.push(
                     NativeModelVertex::new(
@@ -472,7 +504,9 @@ fn build_ground_tiles(
                         0.0,
                         smallvec_inline![0;3],
                     )
-                    .with_baked_light(baked_third).with_ambient_occlusion(terrain_ao),
+                    .with_baked_light(baked_third)
+                        .with_ambient_occlusion(terrain_ao)
+                        .with_terrain_blend(terrain_mask, blend_texture_indices),
                 );
             }
 
@@ -488,7 +522,8 @@ fn build_ground_tiles(
                         smallvec_inline![0;3],
                     )
                     .with_baked_light(baked_third)
-                    .with_ambient_occlusion(terrain_ao),
+                    .with_ambient_occlusion(terrain_ao)
+                    .with_terrain_blend(terrain_mask, blend_texture_indices),
                 );
                 vertices.push(
                     NativeModelVertex::new(
@@ -501,7 +536,8 @@ fn build_ground_tiles(
                         smallvec_inline![0;3],
                     )
                     .with_baked_light(baked_second)
-                    .with_ambient_occlusion(terrain_ao),
+                    .with_ambient_occlusion(terrain_ao)
+                    .with_terrain_blend(terrain_mask, blend_texture_indices),
                 );
                 vertices.push(
                     NativeModelVertex::new(
@@ -513,7 +549,9 @@ fn build_ground_tiles(
                         0.0,
                         smallvec_inline![0;3],
                     )
-                    .with_baked_light(baked_fourth).with_ambient_occlusion(terrain_ao),
+                    .with_baked_light(baked_fourth)
+                        .with_ambient_occlusion(terrain_ao)
+                        .with_terrain_blend(terrain_mask, blend_texture_indices),
                 );
             }
         }
@@ -912,6 +950,8 @@ fn push_tessellated_surface(
     colors: [Color; 4],
     baked: [Vector3<f32>; 4],
     texture_index: i32,
+    terrain_mask: f32,
+    blend_texture_indices: [i32; 4],
 ) {
     let steps = subdivision.max(1);
     let stride = steps as usize + 1;
@@ -959,6 +999,8 @@ fn push_tessellated_surface(
                 texture_coordinates: uv,
                 color,
                 baked_light,
+                terrain_mask,
+                blend_texture_indices,
             });
         }
     }
@@ -989,6 +1031,8 @@ struct GroundGridCell {
     texture_coordinates: Vector2<f32>,
     color: Color,
     baked_light: Vector3<f32>,
+    terrain_mask: f32,
+    blend_texture_indices: [i32; 4],
 }
 
 fn push_ground_triangle(
@@ -1015,7 +1059,9 @@ fn push_ground_triangle(
                 0.0,
                 smallvec_inline![0; 3],
             )
-            .with_baked_light(cell.baked_light),
+            .with_baked_light(cell.baked_light)
+            .with_ambient_occlusion(1.0)
+            .with_terrain_blend(cell.terrain_mask, cell.blend_texture_indices),
         );
     }
 }

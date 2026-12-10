@@ -19,6 +19,9 @@ pub struct NativeModelVertex {
     /// Per-vertex ambient occlusion, carried to
     /// [`ModelVertex::ambient_occlusion`].
     pub ambient_occlusion: f32,
+    /// GND ground mask (1.0) and neighbour material indices.
+    pub terrain_mask: f32,
+    pub blend_texture_indices: [i32; 4],
 }
 
 impl NativeModelVertex {
@@ -41,6 +44,8 @@ impl NativeModelVertex {
             smoothing_groups,
             baked_light: Vector3::new(1.0, 1.0, 1.0),
             ambient_occlusion: 1.0,
+            terrain_mask: 0.0,
+            blend_texture_indices: [-1; 4],
         }
     }
 
@@ -57,6 +62,12 @@ impl NativeModelVertex {
         self
     }
 
+    pub fn with_terrain_blend(mut self, terrain_mask: f32, blend_texture_indices: [i32; 4]) -> Self {
+        self.terrain_mask = terrain_mask;
+        self.blend_texture_indices = blend_texture_indices;
+        self
+    }
+
     pub const fn zeroed() -> NativeModelVertex {
         NativeModelVertex {
             position: Point3::new(0.0, 0.0, 0.0),
@@ -68,6 +79,8 @@ impl NativeModelVertex {
             smoothing_groups: smallvec_inline![0; 3],
             baked_light: Vector3::new(1.0, 1.0, 1.0),
             ambient_occlusion: 1.0,
+            terrain_mask: 0.0,
+            blend_texture_indices: [-1; 4],
         }
     }
 
@@ -82,6 +95,7 @@ impl NativeModelVertex {
         )
         .with_baked_light([self.baked_light.x, self.baked_light.y, self.baked_light.z])
         .with_ambient_occlusion(self.ambient_occlusion)
+        .with_terrain_blend(self.terrain_mask, self.blend_texture_indices)
     }
 
     pub fn convert_to_model_vertices(

@@ -29,6 +29,11 @@ pub struct ModelVertex {
     /// and so it can be faded out while the sun goes down instead of being
     /// burned into the albedo. See `baked_light_strength` in the shaders.
     pub baked_light: [f32; 3],
+    /// `1.0` for GND ground vertices, `0.0` for props and characters.
+    pub terrain_mask: f32,
+    /// Material indices of the west/east/south/north GND neighbours (`-1` =
+    /// none). The fragment shader blends them near the matching tile edge.
+    pub blend_texture_indices: [i32; 4],
 }
 
 impl PartialEq for ModelVertex {
@@ -50,6 +55,8 @@ impl PartialEq for ModelVertex {
             && (self.baked_light[1] - other.baked_light[1]).abs() < Self::EPSILON
             && (self.baked_light[2] - other.baked_light[2]).abs() < Self::EPSILON
             && (self.ambient_occlusion - other.ambient_occlusion).abs() < Self::EPSILON
+            && (self.terrain_mask - other.terrain_mask).abs() < Self::EPSILON
+            && self.blend_texture_indices == other.blend_texture_indices
     }
 }
 
@@ -91,6 +98,8 @@ impl Hash for ModelVertex {
         }
 
         ((self.ambient_occlusion / Self::EPSILON).round() as i32).hash(state);
+        ((self.terrain_mask / Self::EPSILON).round() as i32).hash(state);
+        self.blend_texture_indices.hash(state);
 
         self.texture_index.hash(state);
     }
@@ -116,6 +125,8 @@ impl ModelVertex {
             wind_affinity,
             ambient_occlusion: 1.0,
             baked_light: [1.0; 3],
+            terrain_mask: 0.0,
+            blend_texture_indices: [-1; 4],
         }
     }
 
@@ -131,6 +142,14 @@ impl ModelVertex {
         self
     }
 
+    /// Marks this vertex as GND ground and sets the neighbour material indices
+    /// (west, east, south, north); `-1` means no neighbour.
+    pub fn with_terrain_blend(mut self, terrain_mask: f32, blend_texture_indices: [i32; 4]) -> Self {
+        self.terrain_mask = terrain_mask;
+        self.blend_texture_indices = blend_texture_indices;
+        self
+    }
+
     pub fn buffer_layout() -> VertexBufferLayout<'static> {
         static ATTRIBUTES: &[VertexAttribute] = &vertex_attr_array!(
                 0 => Float32x3,
@@ -141,6 +160,11 @@ impl ModelVertex {
                 5 => Float32,
                 6 => Float32x3,
                 7 => Float32,
+                8 => Float32,
+                9 => Sint32,
+                10 => Sint32,
+                11 => Sint32,
+                12 => Sint32,
         );
 
         VertexBufferLayout {

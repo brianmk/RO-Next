@@ -17,6 +17,11 @@ struct ModelBindlessVertexInput {
     [[vk::location(5)]] var wind_affinity: float;
     [[vk::location(6)]] var baked_light: float3;
     [[vk::location(7)]] var ambient_occlusion: float;
+    [[vk::location(8)]] var terrain_mask: float;
+    [[vk::location(9)]] var blend_west: int;
+    [[vk::location(10)]] var blend_east: int;
+    [[vk::location(11)]] var blend_south: int;
+    [[vk::location(12)]] var blend_north: int;
 }
 
 struct ModelBindlessVertexOutput {
@@ -29,6 +34,11 @@ struct ModelBindlessVertexOutput {
     [[vk::location(5)]] var texture_index: int;
     [[vk::location(6)]] var baked_light: float3;
     [[vk::location(7)]] var ambient_occlusion: float;
+    [[vk::location(8)]] var terrain_mask: float;
+    [[vk::location(9)]] var blend_west: int;
+    [[vk::location(10)]] var blend_east: int;
+    [[vk::location(11)]] var blend_south: int;
+    [[vk::location(12)]] var blend_north: int;
 }
 
 [[vk::binding(0, 0)]] var global_uniforms: ConstantBuffer<GlobalUniforms>;
@@ -103,6 +113,11 @@ func vs_main(input: ModelBindlessVertexInput) -> ModelBindlessVertexOutput {
     output.texture_index = input.texture_index;
     output.baked_light = input.baked_light;
     output.ambient_occlusion = input.ambient_occlusion;
+    output.terrain_mask = input.terrain_mask;
+    output.blend_west = input.blend_west;
+    output.blend_east = input.blend_east;
+    output.blend_south = input.blend_south;
+    output.blend_north = input.blend_north;
     return output;
 }
 
@@ -183,6 +198,41 @@ func stochastic_uv(world_position: float4, normal: float3, uv: float2) -> float2
     return world_uv + offset;
 }
 
+
+func blend_ground(base: float3, input: ModelBindlessVertexOutput, uv: float2) -> float3 {
+    if (input.terrain_mask < 0.5) {
+        return base;
+    }
+
+    let band = 0.08;
+    let w_west = 1.0 - smoothstep(0.0, band, uv.x);
+    let w_east = 1.0 - smoothstep(0.0, band, 1.0 - uv.x);
+    let w_south = 1.0 - smoothstep(0.0, band, uv.y);
+    let w_north = 1.0 - smoothstep(0.0, band, 1.0 - uv.y);
+
+    var sum = base;
+    var total = 1.0;
+
+    if (input.blend_west >= 0) {
+        sum += textures[input.blend_west].Sample(texture_sampler, uv).rgb * w_west;
+        total += w_west;
+    }
+    if (input.blend_east >= 0) {
+        sum += textures[input.blend_east].Sample(texture_sampler, uv).rgb * w_east;
+        total += w_east;
+    }
+    if (input.blend_south >= 0) {
+        sum += textures[input.blend_south].Sample(texture_sampler, uv).rgb * w_south;
+        total += w_south;
+    }
+    if (input.blend_north >= 0) {
+        sum += textures[input.blend_north].Sample(texture_sampler, uv).rgb * w_north;
+        total += w_north;
+    }
+
+    return sum / total;
+}
+
 func fragment(input: ModelBindlessVertexOutput) -> float4 {
     let surface_uv = stochastic_uv(input.world_position, input.normal, input.texture_coordinates);
 
@@ -196,6 +246,8 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
         diffuse_color = textures[input.texture_index].Sample(texture_sampler, surface_uv);
         alpha_channel = textures[input.texture_index].SampleLevel(nearest_sampler, surface_uv, 0.0).a;
     }
+
+    diffuse_color.rgb = blend_ground(diffuse_color.rgb, input, surface_uv);
 
     var fragment_color = float4(0.0);
 

@@ -26,6 +26,11 @@ struct ModelVertexInput {
     [[vk::location(5)]] var wind_affinity: float;
     [[vk::location(6)]] var baked_light: float3;
     [[vk::location(7)]] var ambient_occlusion: float;
+    [[vk::location(8)]] var terrain_mask: float;
+    [[vk::location(9)]] var blend_west: int;
+    [[vk::location(10)]] var blend_east: int;
+    [[vk::location(11)]] var blend_south: int;
+    [[vk::location(12)]] var blend_north: int;
 }
 
 struct ModelVertexOutput {
@@ -37,6 +42,11 @@ struct ModelVertexOutput {
     [[vk::location(4)]] var color: float3;
     [[vk::location(5)]] var baked_light: float3;
     [[vk::location(7)]] var ambient_occlusion: float;
+    [[vk::location(8)]] var terrain_mask: float;
+    [[vk::location(9)]] var blend_west: int;
+    [[vk::location(10)]] var blend_east: int;
+    [[vk::location(11)]] var blend_south: int;
+    [[vk::location(12)]] var blend_north: int;
 }
 
 [[vk::binding(0, 0)]] var global_uniforms: ConstantBuffer<GlobalUniforms>;
@@ -96,6 +106,11 @@ func vs_main(input: ModelVertexInput) -> ModelVertexOutput {
     output.color = input.color;
     output.baked_light = input.baked_light;
     output.ambient_occlusion = input.ambient_occlusion;
+    output.terrain_mask = input.terrain_mask;
+    output.blend_west = input.blend_west;
+    output.blend_east = input.blend_east;
+    output.blend_south = input.blend_south;
+    output.blend_north = input.blend_north;
     return output;
 }
 
@@ -140,6 +155,13 @@ func stochastic_uv(world_position: float4, normal: float3, uv: float2) -> float2
     return world_uv + offset;
 }
 
+
+func blend_ground(base: float3, input: ModelVertexOutput, uv: float2) -> float3 {
+    // The non-bindless fallback only has the current texture bound, so it
+    // cannot sample the neighbour materials; the bindless path does the blend.
+    return base;
+}
+
 func fragment(input: ModelVertexOutput) -> float4 {
     let surface_uv = stochastic_uv(input.world_position, input.normal, input.texture_coordinates);
 
@@ -153,6 +175,8 @@ func fragment(input: ModelVertexOutput) -> float4 {
         diffuse_color = texture.Sample(texture_sampler, surface_uv);
         alpha_channel = texture.SampleLevel(nearest_sampler, surface_uv, 0.0).a;
     }
+
+    diffuse_color.rgb = blend_ground(diffuse_color.rgb, input, surface_uv);
 
     var fragment_color = float4(0.0);
 
