@@ -68,6 +68,22 @@ static const var WORLD_ALIGNED_NORMAL_FRAME: bool = true;
 [[vk::constant_id(0)]] const var ALPHA_TO_COVERAGE_ACTIVATED: bool;
 [[vk::constant_id(1)]] const var PASS_MODE: int;
 
+
+func hash21(p: float2) -> float {
+    return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
+}
+
+func value_noise(p: float2) -> float {
+    let i = floor(p);
+    let f = frac(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let a = hash21(i);
+    let b = hash21(i + float2(1.0, 0.0));
+    let c = hash21(i + float2(0.0, 1.0));
+    let d = hash21(i + float2(1.0, 1.0));
+    return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+}
+
 [[shader("vertex")]]
 func vs_main(input: ModelBindlessVertexInput) -> ModelBindlessVertexOutput {
     let instance = instance_data[input.instance_index];
@@ -329,7 +345,11 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
 
         accent_contribution = min(accent_contribution, float3(PRESENCE_LIGHT_LIMIT, PRESENCE_LIGHT_LIMIT, PRESENCE_LIGHT_LIMIT));
 
-        let base_color = diffuse_color.rgb * input.color;
+        // First terrain-variation layer: break up repeated tiles with a
+        // large-scale albedo modulation. Stochastic texture bombing needs the
+        // dedicated ground mask / texture array step.
+        let macro_variation = 0.92 + 0.08 * value_noise(input.world_position.xz * 0.035);
+        let base_color = diffuse_color.rgb * input.color * macro_variation;
 
         let lighting_view = debug_lighting_view(
             global_uniforms.lighting_view,
