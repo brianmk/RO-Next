@@ -83,8 +83,9 @@ func contact_shadow(uv: float2, surface_depth: float, size: float2) -> float {
     let world4 = mul(global_uniforms.inverse_view_projection, world_clip);
     let world = world4.xyz / world4.w;
     let sun = normalize(global_uniforms.sun_direction.xyz);
-    let start = world + float3(0.0, 0.04, 0.0);
-    let march_distance = 2.0;
+    let start = world + float3(0.0, 0.15, 0.0);
+    let march_distance = 1.0;
+    var contact = 0.0;
 
     for (var i = 1; i <= steps; i++) {
         let t = march_distance * float(i) / float(steps);
