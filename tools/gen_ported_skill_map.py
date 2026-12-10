@@ -159,7 +159,21 @@ CURATED_SKILL_EFFECTS: dict[int, tuple[str, str]] = {
     361: ("Assumptio2", "Success"),
     691: ("Assumptio2", "Success"),
     417: ("Spinedbody", "Success"),
+    # `TK_RUN`: the official `ApplyActorSkillState` launches `EF_RUN` (442) on
+    # the caster at cast start (`GameModePackets.cpp:19157-19162`). The 2019
+    # table lists the same body as `groundEffectId`, which put it on the
+    # unreachable `Ground` lane; the instant skill's reachable lane is
+    # `Success`. `EF_STOPEFFECT` (444) remains unmapped (the stop effect has no
+    # caster packet of its own in the port).
+    411: ("Run", "Success"),
 }
+
+#: Skill/phase lanes that must not be emitted even though the coverage data
+#: names them. `TK_RUN`'s 2019 `groundEffectId` is the same `EF_RUN` body, but
+#: the official client launches it on the caster at cast start, never on a
+#: ground packet (`GameModePackets.cpp:19157-19162`); the lane would only ever
+#: spawn a decal at the target position.
+CURATED_REMOVED_LANES: set[tuple[int, str]] = {(411, "Ground")}
 
 # Additional lanes of a skill that the `SkillEffect` coverage data cannot see.
 # A skill can have a ported id on a lane that no `windows_client_skill_effects.json`
@@ -306,7 +320,6 @@ CURATED_LANES: list[tuple[int, str, str, str, str]] = [
     (359, "Redbody", "Success", "Caster", "roBrowserLegacy SkillEffect effectId -> EF_REDBODY (368)"),
     (372, "Chemical2dash", "Success", "Target", "roBrowserLegacy SkillEffect effectId -> EF_CHEMICAL2DASH (512)"),
     (403, "Memorize", "Success", "Caster", "roBrowserLegacy SkillEffect effectId -> EF_MEMORIZE (505)"),
-    (411, "Run", "Ground", "Target", "roBrowserLegacy SkillEffect groundEffectId -> EF_RUN (442)"),
     (421, "Jumpkick", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_JUMPKICK (457)"),
     (59, "Spearbmr", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_SPEARBMR (80)"),
     (86, "Waterball2", "Hit", "Caster", "roBrowserLegacy SkillEffect hitEffectIdOnCaster -> EF_WATERBALL2 (117)"),
@@ -567,6 +580,8 @@ def main() -> int:
             anchor = "Target"
 
         rows.append((skill, phase, name_to_id[effect_name], effect_name, anchor))
+
+    rows = [row for row in rows if (row[0], row[1]) not in CURATED_REMOVED_LANES]
 
     for skill, (name, phase) in sorted(CURATED_SKILL_EFFECTS.items()):
         if name not in ported_set:

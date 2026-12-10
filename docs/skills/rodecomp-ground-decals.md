@@ -53,13 +53,19 @@ decals are under the actor.
   small), `EF_FOOT3` 447 (`foot_l2.tga`, large), `EF_FOOT4` 448
   (`foot_r2.tga`, large); lifetime 340 frames (`EffectTypes.cpp:335-336`,
   `:456-457`).
-* `Client::update_footprints` runs every frame: walking players spawn a decal
-  every 12 frames (`EF_FOOT`/`EF_FOOT2`), a player with `render.flags & 0x8000`
-  every 7 frames (`EF_FOOT3`/`EF_FOOT4`). The decal position is the previous
-  frame position and the launch angle is the movement direction + 135 degrees
-  (the official `LaunchDummyEffect(..., angle)` argument). The run flag comes
-  from `EF_RUN` 442, launched by `TK_RUN` 411
-  (`GameModePackets.cpp:19157-19162`).
+* `Client::update_footprints` runs every frame and matches the official
+  `CPc::Render` conditions (`Player.cpp:2294-2298`):
+  * the **walking** decals (`EF_FOOT`/`EF_FOOT2`, interval 12) only spawn while
+    the actor has the **Chase Walk** option (`entity.effect_state() & 0x4000`,
+    `IsChaseWalking` = `OPTION_CHASEWALK`, bit 14). A normally walking player
+    leaves **no** footprints (the first implementation spawned them for every
+    moving player; fixed after seeing normal walking leave shoe prints).
+  * the **running** decals (`EF_FOOT3`/`EF_FOOT4`, interval 7) spawn while
+    `render.flags & 0x8000` and `runStartTick > interval`. The flag comes from
+    `EF_RUN` 442, launched by `TK_RUN` 411 (`GameModePackets.cpp:19157-19162`).
+  The decal position is the previous frame position and the launch angle is the
+  movement direction + 135 degrees (the official
+  `LaunchDummyEffect(..., angle)` argument).
 
 ## Scan: what needs these primitives
 
@@ -83,7 +89,11 @@ call site in the decompilation (`grep -rn "TexturedRise(\|Map_MagicZone(\|Map_Pi
 Skill scan result (`rodecomp_effect_coverage.json`, 313 skills, plus the
 Windows descriptor table): **no learnable pre-renewal skill uses primitives
 26/28/161's effects directly.** The only skill path is `TK_RUN` 411 ->
-`EF_RUN` 442 -> `0x8000` -> the footprint decals (now rendered). The two
+`EF_RUN` 442 -> `0x8000` -> the footprint decals (now rendered). That path was
+broken before: the generator had put `EF_RUN` on the unreachable `Ground` lane
+(2019 `groundEffectId`) with a target anchor, so `TK_RUN` never spawned the run
+body. It is now curated to the `Success`/caster lane
+(`GameModePackets.cpp:19157-19162`) and the bogus Ground lane is dropped. The two
 `EF_BEGINSPELL_N2` descriptor rows belong to 4th-class skills (ids 5442/5475,
 Sky Emperor / Spirit Handler) that do not exist in this pre-renewal server.
 The level-99 aura rings are covered by the client's dedicated

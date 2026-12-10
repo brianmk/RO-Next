@@ -911,8 +911,7 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
     (SkillId(405), SkillPhase::Ground, EffectId::BottomSpider, PortedAnchor::Target),
     (SkillId(406), SkillPhase::Success, EffectId::Soulbreaker2, PortedAnchor::Caster),
     (SkillId(408), SkillPhase::Success, EffectId::Baby, PortedAnchor::Caster),
-    (SkillId(411), SkillPhase::Ground, EffectId::Run, PortedAnchor::Target),
-    (SkillId(411), SkillPhase::Success, EffectId::Stopeffect, PortedAnchor::Caster),
+    (SkillId(411), SkillPhase::Success, EffectId::Run, PortedAnchor::Caster),
     (SkillId(413), SkillPhase::Success, EffectId::Stormkick, PortedAnchor::Caster),
     (SkillId(415), SkillPhase::Success, EffectId::Pressedbody, PortedAnchor::Caster),
     (SkillId(417), SkillPhase::Success, EffectId::Spinedbody, PortedAnchor::Caster),
@@ -1516,21 +1515,6 @@ mod tests {
             Some(EffectId::Memorize as u32)
         );
         assert_eq!(ported_anchor_for(SkillId(403), SkillPhase::Success), PortedAnchor::Caster);
-    }
-
-    /// Curated lane (Batch A): the official reference id is ported
-    /// but the pair had no descriptor row, so the mapping is what
-    /// makes the body reachable.
-    ///
-    /// Official launch: roBrowserLegacy SkillEffect groundEffectId ->
-    /// EF_RUN (442)
-    #[test]
-    fn curated_lane_411_run_on_ground() {
-        assert_eq!(
-            ported_effect_for(SkillId(411), SkillPhase::Ground).map(|effect| effect as u32),
-            Some(EffectId::Run as u32)
-        );
-        assert_eq!(ported_anchor_for(SkillId(411), SkillPhase::Ground), PortedAnchor::Target);
     }
 
     /// Curated lane (Batch A): the official reference id is ported

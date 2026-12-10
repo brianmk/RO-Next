@@ -944,6 +944,17 @@ pub(crate) struct FootprintTrack {
     last_position: Option<Point3<f32>>,
 }
 
+/// `(interval, left effect, right effect)` of the two `UpdateFootprints`
+/// kinds: interval 12 walk / 7 run, `EF_FOOT`/`EF_FOOT2` and
+/// `EF_FOOT3`/`EF_FOOT4` (`RagEffect.cpp:17077-17150`).
+fn footprint_kind(running: bool) -> (i32, ragnarok_packets::EffectId, ragnarok_packets::EffectId) {
+    if running {
+        (7, ragnarok_packets::EffectId::Foot3, ragnarok_packets::EffectId::Foot4)
+    } else {
+        (12, ragnarok_packets::EffectId::Foot, ragnarok_packets::EffectId::Foot2)
+    }
+}
+
 impl Client {
     /// Spawns the official walking/running footprint decals.
     ///
@@ -975,9 +986,26 @@ impl Client {
                 live.insert(entity_id);
 
                 let position = entity.get_position();
+                // `CPc::Render` (`Player.cpp:2294-2298`) only runs the walking
+                // footprint pass while `IsChaseWalking(stateFlags)` is set
+                // (state flag bit 14 / `OPTION_CHASEWALK`, `0x4000`), and the
+                // running pass only while `render.flags & 0x8000` (the `EF_RUN`
+                // body of TK_RUN) is set. A normally walking player leaves no
+                // footprints.
+                let chase_walking = entity.effect_state() & 0x4000 != 0;
                 let running = entity.render_flags() & 0x8000 != 0;
+
+                if !chase_walking && !running {
+                    if let Some(track) = self.footprint_tracks.get_mut(&entity_id) {
+                        track.counter = 0;
+                        track.last_position = Some(position);
+                    }
+
+                    continue;
+                }
+
                 let moving = entity.is_moving();
-                let interval = if running { 7 } else { 12 };
+                let (interval, left_effect, right_effect) = footprint_kind(running);
 
                 let distance = {
                     let track = self.footprint_tracks.entry(entity_id).or_default();
@@ -1029,12 +1057,7 @@ impl Client {
                     .map(|track| track.counter == interval)
                     .unwrap_or(true);
 
-                let effect = match (running, left) {
-                    (true, true) => ragnarok_packets::EffectId::Foot3,
-                    (true, false) => ragnarok_packets::EffectId::Foot4,
-                    (false, true) => ragnarok_packets::EffectId::Foot,
-                    (false, false) => ragnarok_packets::EffectId::Foot2,
-                };
+                let effect = if left { left_effect } else { right_effect };
 
                 let seed = frame ^ (u64::from(entity_id.0) << 32) ^ (u64::from(angle as u16) << 16);
                 spawns.push((effect, previous, angle, seed));
@@ -1046,5 +1069,17 @@ impl Client {
         for (effect, position, angle, seed) in spawns {
             self.spawn_ported_effect_rotated(effect, position, None, None, seed, angle);
         }
+    }
+}
+
+#[cfg(test)]
+mod footprint_tests {
+    use super::footprint_kind;
+    use ragnarok_packets::EffectId;
+
+    #[test]
+    fn footprint_kinds_match_the_official_interval_and_effects() {
+        assert_eq!(footprint_kind(false), (12, EffectId::Foot, EffectId::Foot2));
+        assert_eq!(footprint_kind(true), (7, EffectId::Foot3, EffectId::Foot4));
     }
 }
