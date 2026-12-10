@@ -96,6 +96,13 @@ func contact_shadow(uv: float2, surface_depth: float, size: float2) -> float {
     let world4 = mul(global_uniforms.inverse_view_projection, world_clip);
     let world = world4.xyz / world4.w;
     let sun = normalize(global_uniforms.sun_direction.xyz);
+    // Grazing sunlight makes the contact ray run almost parallel to the
+    // ground and turns it into moving bands; contact shadows are not useful
+    // near sunrise/sunset anyway.
+    let sun_height = smoothstep(0.15, 0.45, abs(sun.y));
+    if (sun_height <= 0.0) {
+        return 1.0;
+    }
     let start = world + float3(0.0, 0.15, 0.0);
     let march_distance = 1.0;
     var contact = 0.0;
