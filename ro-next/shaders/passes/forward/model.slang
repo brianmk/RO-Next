@@ -163,7 +163,11 @@ func blend_ground(base: float3, input: ModelVertexOutput, uv: float2) -> float3 
 }
 
 func fragment(input: ModelVertexOutput) -> float4 {
-    let surface_uv = stochastic_uv(input.world_position, input.normal, input.texture_coordinates);
+    // Stochastic tiling belongs to GND terrain only. Applying world-space UVs
+    // to building tops makes roof textures alias into a noisy grain.
+    let surface_uv = input.terrain_mask > 0.5
+        ? stochastic_uv(input.world_position, input.normal, input.texture_coordinates)
+        : input.texture_coordinates;
 
     var diffuse_color: float4;
     var alpha_channel: float;
