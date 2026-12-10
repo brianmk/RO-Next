@@ -357,7 +357,10 @@ func fragment(input: ModelVertexOutput) -> float4 {
         // large-scale albedo modulation. Stochastic texture bombing needs the
         // dedicated ground mask / texture array step.
         let macro_variation = 0.92 + 0.08 * value_noise(input.world_position.xz * 0.035);
-        let base_color = diffuse_color.rgb * input.color * macro_variation;
+        // GND surface color carries authored shading and does not follow the
+        // sun; use it only for props/models, not for terrain.
+        let vertex_tint = lerp(input.color, float3(1.0), input.terrain_mask);
+        let base_color = diffuse_color.rgb * vertex_tint * macro_variation;
 
         let lighting_view = debug_lighting_view(
             global_uniforms.lighting_view,

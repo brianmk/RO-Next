@@ -275,7 +275,6 @@ impl MapLoader {
 
         let mut model_cache = HashMap::<(String, bool), Arc<Model>>::new();
         let mut objects = SimpleSlab::with_capacity(map_data.resources.objects.len() as u32);
-        let mut contact_footprints = Vec::new();
 
         let object_bounding_boxes: Vec<(ObjectKey, AABB)> = map_data
             .resources
@@ -309,14 +308,12 @@ impl MapLoader {
                     object_data.transform,
                 );
                 let bounding_box = object.calculate_object_aabb();
-                contact_footprints.push(ContactFootprint::from_object(&object));
                 let key = objects.insert(object).expect("objects slab is full");
 
                 (key, bounding_box)
             })
             .collect();
         let object_kdtree = KDTree::from_objects(&object_bounding_boxes);
-        apply_contact_occlusion(&mut model_vertices, &contact_footprints);
 
         let BufferAndTextures {
             vertex_buffer,
@@ -608,9 +605,10 @@ fn apply_contact_occlusion(vertices: &mut [ModelVertex], footprints: &[ContactFo
             let outside_x = (local_x.abs() - footprint.half_x).max(0.0);
             let outside_z = (local_z.abs() - footprint.half_z).max(0.0);
             let distance = (outside_x * outside_x + outside_z * outside_z).sqrt();
-            let contact = if distance <= 0.0 {
-                0.45
-            } else if distance < 1.5 {
+            // Only darken the pavement just outside the footprint. Darkening
+            // the entire interior covers open arches/overhangs and looks like
+            // a baked shadow in the wrong direction.
+            let contact = if distance > 0.0 && distance < 1.5 {
                 0.45 + 0.55 * (distance / 1.5)
             } else {
                 1.0
