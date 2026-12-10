@@ -314,6 +314,10 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
         let light_percent = max(dot(light_direction, normal), 0.0);
 
         let linear_view_z = depth::nonLinearToLinear(input.position.z);
+        // Beyond the last cascade there is no shadow data. Keep the sun
+        // lighting the ground instead of sampling outside the map (which used
+        // to cut illumination off when zoomed far out).
+        let outside_shadow_range = linear_view_z > directional_light_partitions[PARTITION_COUNT - 1].interval_end;
 
         var partition_index: uint = 0;
         [unroll]
@@ -376,6 +380,9 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
 
         let translucence = shadow_translucence.SampleLevel(linear_sampler, float3(shadow_coords.xy, partition_index), 0.0).r;
         visibility *= translucence;
+        if (outside_shadow_range) {
+            visibility = 1.0;
+        }
 
         // PBR-lite specular: roughness drives the exponent and the strength, so
         // stone gets a sheen and dirt/grass stay matte.
