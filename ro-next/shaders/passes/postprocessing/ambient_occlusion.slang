@@ -60,8 +60,11 @@ func occlusion_at(uv: float2, depth: float, size: float2) -> float {
 
 [[shader("pixel")]]
 func fs_main(input: FullscreenVertex) -> float4 {
+    // The AO target is half resolution, but depth is still full resolution.
+    // Derive the full-res pixel from the UV instead of the AO target pixel.
     let size = float2(global_uniforms.forward_size);
-    let pixel = clamp(int2(floor(input.position.xy)), int2(0, 0), int2(size) - int2(1, 1));
+    let ao_size = max(size * 0.25, float2(1.0));
+    let pixel = clamp(int2(floor(input.uv * size)), int2(0, 0), int2(size) - int2(1, 1));
     let depth = scene_depth.Load(int3(pixel, 0));
 
     // Reverse-Z: 0 is the far plane (sky), which must stay unoccluded.
@@ -72,7 +75,7 @@ func fs_main(input: FullscreenVertex) -> float4 {
     // Depth-aware 5-tap bilateral filter. The centre weight is 1 and each
     // neighbour is weighted by its depth similarity, so contact darkening
     // is smoothed without bleeding across a foreground silhouette.
-    let texel = 1.0 / size;
+    let texel = 1.0 / ao_size;
     var ao_sum = occlusion_at(input.uv, depth, size);
     var weight_sum = 1.0;
 

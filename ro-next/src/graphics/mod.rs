@@ -992,7 +992,14 @@ impl GlobalContext {
     }
 
     fn create_ambient_occlusion_texture(device: &Device, forward_size: ScreenSize, label: &str) -> AttachmentTexture {
-        let factory = AttachmentTextureFactory::new(device, forward_size, 1, None);
+        // AO is low-frequency contact darkening and RO geometry is low-poly;
+        // quarter resolution plus the bilateral filter and the model shader's
+        // bilinear fetch is visually close at 1/16th of the pixel cost.
+        let ao_size = ScreenSize {
+            width: (forward_size.width * 0.25).max(1.0),
+            height: (forward_size.height * 0.25).max(1.0),
+        };
+        let factory = AttachmentTextureFactory::new(device, ao_size, 1, None);
         factory.new_attachment(
             label,
             TextureFormat::R8Unorm,
