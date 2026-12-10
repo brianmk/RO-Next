@@ -176,7 +176,7 @@ func fragment(input: ModelVertexOutput) -> float4 {
         alpha_channel = texture.SampleLevel(nearest_sampler, surface_uv, 0.0).a;
     }
 
-    diffuse_color.rgb = blend_ground(diffuse_color.rgb, input, surface_uv);
+    diffuse_color.rgb = blend_ground(diffuse_color.rgb, input, input.texture_coordinates);
 
     var fragment_color = float4(0.0);
 
@@ -226,8 +226,10 @@ func fragment(input: ModelVertexOutput) -> float4 {
     // characters and effects use the entity shaders and never see it.
     let ao_uv = input.position.xy / float2(global_uniforms.forward_size);
     let screen_ao = ambient_occlusion_texture.Sample(linear_sampler, ao_uv).r;
-    let terrain_ao = lerp(1.0, input.ambient_occlusion, global_uniforms.brightness.y)
-        * lerp(1.0, screen_ao, global_uniforms.brightness.y);
+    // The per-tile terrain factor is not applied: it darkens entire GND tiles
+    // and reads as rectangular "baked shadows". Screen-space AO and SSCT are
+    // the only occlusion terms now.
+    let terrain_ao = lerp(1.0, screen_ao, global_uniforms.brightness.y);
     let ambient_light_contribution = global_uniforms.ambient_color.rgb * baked_ambient;
 
         let light_direction = normalize(-directional_light.direction.xyz);
