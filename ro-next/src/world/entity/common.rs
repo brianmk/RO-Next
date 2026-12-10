@@ -690,6 +690,24 @@ impl Common {
     /// only ported writer, so no per-frame `render.flags` word is needed to
     /// decide whether the pulse is active: a recorded phase means it is.
     ///
+    /// Official Kaite aura trail parameters (`CRenderObject::RenderAura`,
+    /// `RenderObject.cpp:1911-1962`).
+    ///
+    /// `trailPhase` advances once per rendered frame and wraps at 200. Each of
+    /// the four trail copies (steps 5, 10, 15, 20) has
+    /// `phase = trailPhase * 0.1 + step` (wrapped at 20) and
+    /// `alpha = 100 - phase * 5` (out of 255); the caller turns `phase` into
+    /// the screen-space spread (`400 / desiredDistance * phase`).
+    fn kaite_aura_trail(client_tick: u32, step: f32) -> (f32, f32) {
+        let phase_tick = ((client_tick / 16) % 200) as f32;
+        let mut phase = phase_tick * 0.1 + step;
+        if phase >= 20.0 {
+            phase -= 20.0;
+        }
+        let alpha = ((100.0 - phase * 5.0).clamp(0.0, 100.0)) / 255.0;
+        (phase, alpha)
+    }
+
     /// `1.0` when the register was never written.
     fn render_pulse_scale(&self) -> f32 {
         self.render_shrink_phase.map(pulse_scale).unwrap_or(1.0)
@@ -1969,6 +1987,53 @@ impl Common {
             }
         }
 
+        // Official `CRenderObject::RenderAura` (`RenderObject.cpp:1911-1962`):
+        // `EF_REFLECTBODY` (Kaite) sets `render.flags |= 0x200`. While it is
+        // set, four copies of the body sprite trail outward behind it
+        // (`spread = 400 / desiredDistance * phase` screen pixels, alpha
+        // `100 - phase * 5` out of 255) and the body itself is drawn at alpha
+        // `0x96` (`quad->color = 0x96FFFFFF`) with the base tint cleared.
+        let kaite_aura = self.render_flags & 0x200 != 0;
+        if kaite_aura && let Some(animation_data) = self.animation_data.as_ref() {
+            // The official spread is `400 / camera.desiredDistance * phase`
+            // pixels, with the official camera at 300 px. The RO-Next camera
+            // distance is in world units, so the equivalent screen-pixel rate
+            // is used instead (400 / 300 at the 480p reference viewport,
+            // scaled to the ~720p output = ~2 px per phase unit).
+            for step in [5.0f32, 10.0, 15.0, 20.0] {
+                let (phase, trail_alpha) = Self::kaite_aura_trail(client_tick.0, step);
+                let trail_alpha = trail_alpha * alpha;
+
+                if trail_alpha <= 0.0 {
+                    continue;
+                }
+
+                animation_data.render_with_screen_expansion(
+                    instructions,
+                    camera,
+                    false,
+                    self.entity_id,
+                    body_position,
+                    &self.animation_state,
+                    self.direction,
+                    trail_alpha,
+                    Color::WHITE,
+                    render_scale,
+                    self.imf.as_deref(),
+                    false,
+                    false,
+                    -0.01 - step * 0.0005,
+                    1.0,
+                    2.0 * phase,
+                    1.0,
+                    None,
+                );
+            }
+        }
+
+        let body_alpha = if kaite_aura { alpha * (0x96 as f32 / 255.0) } else { alpha };
+        let body_tint = if kaite_aura { Color::WHITE } else { tint };
+
         if let Some(animation_data) = self.animation_data.as_ref() {
             animation_data.render(
                 instructions,
@@ -1978,8 +2043,8 @@ impl Common {
                 body_position,
                 &self.animation_state,
                 self.direction,
-                alpha,
-                tint,
+                body_alpha,
+                body_tint,
                 render_scale,
                 self.imf.as_deref(),
                 self.body_additive(client_tick),
@@ -2051,7 +2116,11 @@ impl Common {
             .animation_data
             .as_ref()
             .map(|animation_data| {
-                0.005 * animation_data.get_frame(&self.animation_state, camera, self.direction).frame_parts.len() as f32
+                0.005
+                    * animation_data
+                        .get_frame(&self.animation_state, camera, self.direction)
+                        .frame_parts
+                        .len() as f32
             })
             .unwrap_or(0.01);
 
@@ -2394,5 +2463,32 @@ mod body_swing_tests {
         assert!((body_swing_angle(18) - std::f32::consts::PI).abs() < 1.0e-4);
         // phase 36: sin(270) = -1 -> 360 degrees (a full turn).
         assert!((body_swing_angle(36) - std::f32::consts::TAU).abs() < 1.0e-4);
+    }
+}
+
+#[cfg(test)]
+mod kaite_aura_tests {
+    use super::Common;
+
+    #[test]
+    fn trail_phase_and_alpha_follow_the_official_ramp() {
+        // `RenderObject.cpp:1911-1962`: phase = trailPhase * 0.1 + step,
+        // alpha = 100 - phase * 5, both wrapping at 20.
+        let (phase, alpha) = Common::kaite_aura_trail(0, 5.0);
+        assert!((phase - 5.0).abs() < 1.0e-6);
+        assert!((alpha - 75.0 / 255.0).abs() < 1.0e-6);
+
+        // Step 20 wraps to 0 (alpha 100).
+        let (phase, alpha) = Common::kaite_aura_trail(0, 20.0);
+        assert!(phase.abs() < 1.0e-6);
+        assert!((alpha - 100.0 / 255.0).abs() < 1.0e-6);
+
+        // 100 frames in: trailPhase * 0.1 = 10.
+        let (phase, _) = Common::kaite_aura_trail(16 * 100, 5.0);
+        assert!((phase - 15.0).abs() < 1.0e-6);
+
+        // `trailPhase` wraps at 200.
+        let (phase, _) = Common::kaite_aura_trail(16 * 200, 5.0);
+        assert!((phase - 5.0).abs() < 1.0e-6);
     }
 }

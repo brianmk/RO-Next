@@ -493,11 +493,12 @@ mod tests {
     fn assumptio_uses_the_official_status_icon() {
         // EFST_ASSUMPTIO (110) and EFST_ASSUMPTIO2 (473) are not in the 2019
         // `stateiconimginfo.lub`, but the official hard-coded status icon table
-        // maps both to `icon05.tga`, which exists in `data.grf`.
+        // maps both to `icon05.tga` (the Lua table spells it `ICON05.tga`;
+        // the texture loader resolves GRF names case-insensitively).
         for status_index in [110_u16, 473] {
             let definition = status_effect_definition(status_index);
             assert_eq!(definition.name, "Assumptio");
-            assert_eq!(definition.icon_path().as_deref(), Some("effect\\icon05.tga"));
+            assert_eq!(definition.icon_path().as_deref(), Some("effect\\ICON05.tga"));
         }
     }
 

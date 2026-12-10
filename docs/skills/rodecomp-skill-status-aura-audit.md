@@ -319,7 +319,7 @@ sprite directly, through `SetColor` and the `render.flags` bits consumed by
 | Shadow Form (394) | `EF_CLOAKING3`: `SetColor(50,0,0,0)` | `BodyFade alpha 0.20` |
 | Cold (437) | `EF_COLDSTATUS`: `TexturedAura(얼음결정체1.tga)` | `PersistentGlow` with the official texture |
 | Aura Blade (103) | `EF_AURABLADE2`: `render.flags |= 2` → **weapon layer** blend 5 | `BodyTint (255,255,255)` + additive weapon (`additive: true, scope: Weapon`) |
-| Kaite (153) | `EF_REFLECTBODY`: `render.flags |= 0x200` | not reproduced |
+| Kaite (153) | `EF_REFLECTBODY`: `render.flags |= 0x200` -> `RenderAura` trails + `0x96` body alpha | `RenderAura` in `world/entity/common.rs`, launched by `status_effect_launches.ron` (see `rodecomp-unported-body-animations.md`) |
 | Magical Power (113) | `EF_LIGHTBLADE`: `render.flags |= 4` → weapon layer **blinks** every other frame | `WeaponBlink` |
 | Soul Link (149) | `EF_ASURABODY`: `render.flags |= 0x800` → red sprite **outline** (`0x3737FF`) | not reproduced |
 | Property Undead (97) | `EF_UNDEADBODY`: `render.flags |= 0x80000` → grey outline (`0x56405`) | not reproduced |
@@ -362,17 +362,21 @@ the official client here.
    (`frames`) are supported. The songs' 2026 `w_bubble%02d` swirl is a client rework and is not
    applied by design.
 4. **Flag-only status auras**: the additive body/weapon blend (Berserk 107/132, Aura Blade 103)
-   and the weapon blink (Magical Power 113) are implemented (section 4.4); the flat-colour sprite
-   outlines (Kaite 153, Soul Link 149, Undead 97) still need a shader-side silhouette path.
-   Blood Sucker (464) is the same official `EF_REDBODY` as Berserk but its data row has not been
-   switched to additive yet, to keep this change scoped to the verified 107/132 rows.
+   and the weapon blink (Magical Power 113) are implemented (section 4.4); the sprite outlines
+   (Soul Link 149 / Undead 97) are drawn as offset silhouette copies, and Kaite 153 now uses the
+   official `RenderAura` trail pass. Blood Sucker (464) is the same official `EF_REDBODY` as
+   Berserk but its data row has not been switched to additive yet, to keep this change scoped to
+   the verified 107/132 rows.
 5. **Persistent `EF_MAKEBLUR` afterimages** are approximated by a tinted glow; exact reproduction
    needs an afterimage pass on the weapon sprite.
 6. 21 skills with official effects are still uncovered. All of them fall in one of two groups:
    * **flag/tint-only effects** with no renderable asset: `LK_BERSERK` 359, `PF_MEMORIZE` 403,
-     `SL_KAITE` 465, `SL_SKE` 471, `PF_DOUBLECASTING` 482, `CG_TAROTCARD` 489, `GS_FLING` 501,
+     `SL_SKE` 471, `PF_DOUBLECASTING` 482, `CG_TAROTCARD` 489, `GS_FLING` 501,
      `GS_MADNESSCANCEL` 504, `GS_ADJUSTMENT` 505, `GS_GATLINGFEVER` 517, `CR_SHRINK` 1002
      (these need the sprite-level features of section 4.4, or a status-side tint row);
+   * the remaining **body-render animations** (flag `0x20`/`0x80`/`0x100`/`0x400`/
+     `0x1000`/`0x2000`/`0x4000`/`0x40000`/`0x8000`/`0x10000`/`0x20000`/`0x100000`) are
+     inventoried in `docs/skills/rodecomp-unported-body-animations.md`;
    * **uncorroborated drift**: `SG_SUN/MOON/STAR_WARM` 428-430, `CG_LONGINGFREEDOM` 487 and
      `BD_ADAPTATION` 304 (official `EF_DANCE2` does not match the skill); `MO_STEELBODY` 268,
      `TK_TURNKICK` 417, `SG_HATE` 434, `TK_HIGHJUMP` 426 and `SL_KAUPE` 464 are resolved or

@@ -55,6 +55,13 @@
             relaunch: false,
             source: "official AM_STATUS_CHANGE EFST_SOULLINK -> EF_ASURABODY (GameObject.cpp:3308-3311, LaunchEffect at :3309); re-applied by CPlayer::ReapplySkillEffects (); the official case only launches when the effect is absent",
         ),
+        // EFST_KAITE (153) -> EF_REFLECTBODY: the official case deletes the previous instance and launches again.
+        (
+            id: 153,
+            effects: [419],
+            relaunch: true,
+            source: "official AM_STATUS_CHANGE EFST_KAITE -> EF_REFLECTBODY (GameObject.cpp:2729-2735, LaunchEffect at :2734); re-applied by CPlayer::ReapplySkillEffects (Player.cpp:3267); the official case deletes the previous instance and launches again",
+        ),
     ],
     skills: [
         // CH_SOULCOLLECT (401) -> EF_PORTAL5 (402) on cast start.

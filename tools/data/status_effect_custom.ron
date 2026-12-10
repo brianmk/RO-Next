@@ -56,6 +56,10 @@
         (id: 673, name: "Push cart", source: "2019 client data has no English title; status.yml Push_Cart"),
         (id: 889, name: "Bleeding", source: "2019 client data has no English title; status.yml Bleeding"),
         (id: 107, name: "Berserk", source: "2019 client status table has no title for EFST_BERSERK; official skill name"),
+        // EFST_KAITE (153) has a server status row (`Icon: EFST_KAITE`) but
+        // neither the 2019 `stateiconinfo.lub` nor `stateiconimginfo.lub` has
+        // an entry for it, so it is named after the official skill (Kaite).
+        (id: 153, name: "Kaite", source: "2019 client status tables have no title/icon for EFST_KAITE; official skill name SL_KAITE"),
     ],
 
     // Categories for statuses the official title table has no data for at all

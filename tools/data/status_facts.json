@@ -70,9 +70,9 @@
     },
     "custom": {
       "file": "tools/data/status_effect_custom.ron",
-      "sha256": "b77f56d6a18836be6139e71ce0b39b2bac5481a3e8c805f4a068cde0c697fdc0",
+      "sha256": "bb824191b22443ac787652401ddb901773321fa39e98cd99cfc05b9c5b991fec",
       "counts": {
-        "names": 11,
+        "names": 12,
         "icons": 6,
         "categories": 2,
         "value_labels": 7,
@@ -86,7 +86,7 @@
       "client_state_info": 597,
       "client_icons": 784,
       "robrowser_icons": 313,
-      "merged_statuses": 818,
+      "merged_statuses": 819,
       "dropped_icons": 0,
       "values": 7,
       "auras": 18
@@ -35391,6 +35391,34 @@
       "duration_lookup": null,
       "min_duration_in_milliseconds": null,
       "have_time_limit": true,
+      "refresh": "Replace",
+      "stack": "Single"
+    },
+    {
+      "id": 153,
+      "efst": "EFST_KAITE",
+      "sc": "SC_KAITE",
+      "client_efst_id": null,
+      "name": "Kaite",
+      "name_source": "custom",
+      "icon": null,
+      "icon_source": null,
+      "category": "Buff",
+      "category_source": "pre-re/status.yml Debuff flag",
+      "status_yml": "Kaite",
+      "display_pc": false,
+      "display_npc": false,
+      "debuff": false,
+      "send_values": [],
+      "status_flags": [
+        "NoClearance",
+        "NoSave",
+        "RemoveOnHermode"
+      ],
+      "calc_flags": [],
+      "duration_lookup": "SL_KAITE",
+      "min_duration_in_milliseconds": null,
+      "have_time_limit": false,
       "refresh": "Replace",
       "stack": "Single"
     },

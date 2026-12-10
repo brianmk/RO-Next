@@ -35,6 +35,28 @@ OUTPUT = REPO / "ro-next/archive/data/client/status_effect_launches.ron"
 #: persistent `PersistentGlow` aura built from the same `super1..5.bmp` frames
 #: the official `EF_STEELBODY` fan uses (`status_effects.ron` /
 #: `tools/data/status_effect_custom.ron`).
+#: Hand-reviewed official launches that the trigger extractor does not cover.
+#: `EFST_KAITE` is an `AM_STATUS_CHANGE` case that deletes the previous
+#: `EF_REFLECTBODY` and launches it again (`GameObject.cpp:2729-2735`), and
+#: `CPlayer::ReapplySkillEffects` re-launches it on actor rebuild
+#: (`Player.cpp:3266-3268`). The launch extractor's trigger list predates it.
+EXTRA_STATUS_LAUNCHES = [
+    {
+        "status": "EFST_KAITE",
+        "status_id": 153,
+        "apply_range": [2729, 2735],
+        "deletes_before_launch": True,
+        "effects": [
+            {
+                "effect": "EF_REFLECTBODY",
+                "effect_id": 419,
+                "apply_line": 2734,
+                "reapply_lines": [3267],
+            }
+        ],
+    },
+]
+
 ALREADY_REPRESENTED = {
     ("EFST_STEELBODY", "EF_STEELBODY"): "EF_STEELBODY (254) is already the status-87 persistent aura row of status_effects.ron",
     ("EFST_DBARRIER", "EF_STEELBODY"): "EF_STEELBODY (254) is already the status-235 persistent aura row of status_effects.ron",
@@ -115,7 +137,7 @@ def render() -> str:
 
     lines = [HEADER]
     status_rows = 0
-    for status in facts["statuses"]:
+    for status in facts["statuses"] + EXTRA_STATUS_LAUNCHES:
         status_name = status["status"]
         status_id = int(status["status_id"])
         if status_id not in known_statuses:

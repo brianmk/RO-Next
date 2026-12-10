@@ -25,7 +25,7 @@
 // paths relative to `data\texture\`.
 //
 // 597 client titles, 784 explicit client
-// icons and 313 classic icons were extracted; 818 statuses
+// icons and 313 classic icons were extracted; 819 statuses
 // have presentation data and 18 of them have an aura.
 (
     provenance: "Status-effect presentation data: official client/server names, icons, categories, value labels and persistent aura specs",
@@ -1201,6 +1201,13 @@
         (
             id: 151,
             icon: "PLUSMAGICPOWER.tga",
+            category: Buff,
+            refresh: Replace,
+            stack: Single,
+        ),
+        (
+            id: 153,
+            name: "Kaite",
             category: Buff,
             refresh: Replace,
             stack: Single,
