@@ -74,10 +74,22 @@ def main() -> int:
         elif ours != expected:
             mismatches.append((skill, ours, expected))
 
+    # Deliberate deviations from the official 2026 motion table, mirrored from
+    # `CURATED_FINAL_OVERRIDES` in `gen_skill_actions.py`.
+    known_deviations = {
+        150: "TF_BACKSLIDING keeps the idle pose: the official Skill motion plays the casting gesture + generic cast sound, unlike the 2019 client",
+    }
+    known = [row for row in mismatches if row[0] in known_deviations]
+    mismatches = [row for row in mismatches if row[0] not in known_deviations]
+
     print(f"skills with official motion facts: {len(rows)}")
     print(f"  missing from skill_actions.ron:  {len(missing)}")
     print(f"  action mismatches:               {len(mismatches)}")
+    print(f"  known deviations:                {len(known)}")
     print(f"  no single-action equivalent:     {unchecked}")
+    for skill, _ours, _expected in known:
+        print(f"    skill {skill}: known deviation - {known_deviations[skill]}")
+
     for skill, ours, expected in mismatches:
         print(f"    skill {skill}: ours {ours}, official {expected}")
     for skill in missing:

@@ -45,6 +45,18 @@ DEFAULT_GRF2019 = Path("tools/data/grf2019_skill_facts.json")
 DEFAULT_SEQUENCES = Path("tools/data/rodecomp_skill_frame_sequences.json")
 DEFAULT_USE = Path("tools/data/skill_actions_use.json")
 
+#: Deliberate deviations from the official motion table, applied **last** (after
+#: the 2026 `GetSkillActionInfo` facts) so a regeneration keeps them. Each entry
+#: is `(action, reason)`; the reason is emitted as a comment above the row.
+CURATED_FINAL_OVERRIDES: dict[int, tuple[str, str]] = {
+    150: (
+        "Idle",
+        "TF_BACKSLIDING is an instant movement skill: the official Skill motion "
+        "plays the casting gesture and the generic cast sound, which the 2019 "
+        "client does not do while back-sliding (it keeps the idle stance).",
+    ),
+}
+
 #: `ACTOR_STATE` id of the 2019 client tables -> our caster action.
 #:
 #: `CGameActor::SetState` maps the actor state to an ACT action block; the
@@ -139,6 +151,11 @@ def load_facts(path: Path, extra_path: Path | None = None, rodecomp_path: Path |
             validate_action(skill_id, action, "rodecomp")
             actions[skill_id] = action
 
+    # Deliberate deviations win over every extracted fact table.
+    for skill_id, (action, _reason) in CURATED_FINAL_OVERRIDES.items():
+        validate_action(skill_id, action, "curated final override")
+        actions[skill_id] = action
+
     return sorted(actions.items())
 
 
@@ -188,6 +205,10 @@ def render(rows: list[tuple[int, str]], provenance: dict) -> str:
         "// non-local actor, block 32 for the local player (`CPc`). `Idle` stays",
         "// the client's armed idle pose for the curated \"prevent default\" rows.",
         "//",
+        "// Rows marked with a comment are deliberate deviations from the official",
+        "// 2026 motion table (`CURATED_FINAL_OVERRIDES` in this generator); they",
+        "// are applied last so regeneration keeps them.",
+        "//",
         "// The file is loaded at runtime through the normal client file loader, so a",
         "// server can override it without rebuilding the client; the compiled Rust",
         "// table is only the fallback for missing files.",
@@ -197,6 +218,8 @@ def render(rows: list[tuple[int, str]], provenance: dict) -> str:
         "    actions: [",
     ]
     for skill_id, action, sequence, cast_sequence, use_action in rows:
+        if skill_id in CURATED_FINAL_OVERRIDES:
+            lines.append(f"        // {CURATED_FINAL_OVERRIDES[skill_id][1]}")
         fields = [f"skill: {skill_id}", f"action: {action}"]
         if use_action is not None:
             fields.append(f"use_action: {use_action}")
@@ -324,6 +347,10 @@ def main() -> int:
         # both motion tables, so the 0x09CB row must keep the same block and
         # only the cast/use difference of the motion remains relevant.
         if skill in sequences:
+            use_action = None
+        elif skill in CURATED_FINAL_OVERRIDES:
+            # The deviation applies to both the cast-ack and the 0x09CB path,
+            # so no separate `use_action` row is emitted.
             use_action = None
         else:
             use_action = use_actions.get(skill)

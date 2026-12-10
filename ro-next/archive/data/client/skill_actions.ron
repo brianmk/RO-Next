@@ -42,6 +42,10 @@
 // non-local actor, block 32 for the local player (`CPc`). `Idle` stays
 // the client's armed idle pose for the curated "prevent default" rows.
 //
+// Rows marked with a comment are deliberate deviations from the official
+// 2026 motion table (`CURATED_FINAL_OVERRIDES` in this generator); they
+// are applied last so regeneration keeps them.
+//
 // The file is loaded at runtime through the normal client file loader, so a
 // server can override it without rebuilding the client; the compiled Rust
 // table is only the fallback for missing files.
@@ -197,9 +201,7 @@
         (skill: 147, action: Skill),
         (skill: 148, action: Skill),
         (skill: 149, action: ReadyFight, use_action: Action(5)),
-        // TF_BACKSLIDING: instant movement skill, the official client never
-        // plays the casting gesture (it made the character look like it was
-        // casting and triggered the generic cast sound).
+        // TF_BACKSLIDING is an instant movement skill: the official Skill motion plays the casting gesture and the generic cast sound, which the 2019 client does not do while back-sliding (it keeps the idle stance).
         (skill: 150, action: Idle),
         (skill: 151, action: Pickup, use_action: Stand),
         (skill: 152, action: ReadyFight, use_action: Action(5)),
