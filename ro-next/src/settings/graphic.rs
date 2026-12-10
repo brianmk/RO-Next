@@ -95,6 +95,9 @@ pub struct GraphicsSettings {
     /// ground-hugging fog) is rendered.
     #[serde(default = "default_weather_enabled")]
     pub weather: bool,
+    /// Whether the baked terrain ambient occlusion is applied.
+    #[serde(default = "default_ambient_occlusion_enabled")]
+    pub ambient_occlusion: bool,
     /// How much of the baked GND lightmap is applied, `0.0..=1.0`.
     ///
     /// The lightmap holds the shadow and contact darkening Gravity baked into
@@ -150,6 +153,10 @@ fn default_weather_enabled() -> bool {
     true
 }
 
+fn default_ambient_occlusion_enabled() -> bool {
+    true
+}
+
 fn default_baked_shadow_strength() -> f32 {
     0.5
 }
@@ -181,6 +188,7 @@ impl Default for GraphicsSettings {
             grass_detail: GrassDetail::High,
             settings_revision: 2,
             weather: default_weather_enabled(),
+            ambient_occlusion: default_ambient_occlusion_enabled(),
             baked_shadow_strength: default_baked_shadow_strength(),
             character_light_strength: default_character_light_strength(),
             brightness: 0.0,

@@ -1,3 +1,5 @@
+mod ambient_occlusion;
+mod ambient_occlusion_context;
 mod blitter;
 #[cfg(feature = "debug")]
 mod debug_aabb;
@@ -13,6 +15,8 @@ mod smaa;
 mod wboit_resolve;
 mod weather;
 
+pub(crate) use ambient_occlusion::AmbientOcclusionDrawer;
+pub(crate) use ambient_occlusion_context::AmbientOcclusionRenderPassContext;
 pub(crate) use blitter::{PostProcessingBlitterDrawData, PostProcessingBlitterDrawer};
 #[cfg(feature = "debug")]
 pub(crate) use debug_aabb::DebugAabbDrawer;

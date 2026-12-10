@@ -30,7 +30,6 @@ use crate::loaders::TextureLoader;
 
 #[derive(Clone, Copy, PartialEq, Eq, ConstParamTy)]
 pub(crate) enum BindGroupCount {
-    None = 0,
     One = 1,
     Two = 2,
 }

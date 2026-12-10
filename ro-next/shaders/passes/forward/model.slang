@@ -25,6 +25,7 @@ struct ModelVertexInput {
     [[vk::location(3)]] var color: float3;
     [[vk::location(5)]] var wind_affinity: float;
     [[vk::location(6)]] var baked_light: float3;
+    [[vk::location(7)]] var ambient_occlusion: float;
 }
 
 struct ModelVertexOutput {
@@ -35,6 +36,7 @@ struct ModelVertexOutput {
     [[vk::location(3)]] var texture_coordinates: float2;
     [[vk::location(4)]] var color: float3;
     [[vk::location(5)]] var baked_light: float3;
+    [[vk::location(7)]] var ambient_occlusion: float;
 }
 
 [[vk::binding(0, 0)]] var global_uniforms: ConstantBuffer<GlobalUniforms>;
@@ -54,6 +56,8 @@ struct ModelVertexOutput {
 [[vk::binding(9, 1)]] var point_shadow_translucence: TextureCubeArray;
 [[vk::binding(0, 2)]] var instance_data: StructuredBuffer<ModelInstanceData>;
 [[vk::binding(0, 3)]] var texture: Texture2D;
+
+[[vk::binding(5, 0)]] var ambient_occlusion_texture: Texture2D;
 
 [[vk::constant_id(0)]] const var ALPHA_TO_COVERAGE_ACTIVATED: bool;
 [[vk::constant_id(1)]] const var PASS_MODE: int;
@@ -75,6 +79,7 @@ func vs_main(input: ModelVertexInput) -> ModelVertexOutput {
     output.texture_coordinates = input.texture_coordinates;
     output.color = input.color;
     output.baked_light = input.baked_light;
+    output.ambient_occlusion = input.ambient_occlusion;
     return output;
 }
 
@@ -156,7 +161,14 @@ func fragment(input: ModelVertexOutput) -> float4 {
         let baked_ambient = lerp(float3(1.0, 1.0, 1.0), input.baked_light, global_uniforms.baked_light_strength.x);
         let baked_sun = lerp(float3(1.0, 1.0, 1.0), input.baked_light, global_uniforms.baked_light_strength.y);
 
-        var ambient_light_contribution = global_uniforms.ambient_color.rgb * baked_ambient;
+        // Terrain AO is a separate vertex factor so it can be toggled without
+    // touching the authored lightmap. It only exists on ground vertices;
+    // characters and effects use the entity shaders and never see it.
+    let ao_uv = input.position.xy / float2(global_uniforms.forward_size);
+    let screen_ao = ambient_occlusion_texture.Sample(linear_sampler, ao_uv).r;
+    let terrain_ao = lerp(1.0, input.ambient_occlusion, global_uniforms.brightness.y)
+        * lerp(1.0, screen_ao, global_uniforms.brightness.y);
+    var ambient_light_contribution = global_uniforms.ambient_color.rgb * baked_ambient * terrain_ao;
 
         let light_direction = normalize(-directional_light.direction.xyz);
         let light_percent = max(dot(light_direction, normal), 0.0);

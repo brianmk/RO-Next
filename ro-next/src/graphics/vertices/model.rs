@@ -16,6 +16,11 @@ pub struct ModelVertex {
     pub color: [f32; 3],
     pub texture_index: i32,
     pub wind_affinity: f32,
+    /// Per-vertex ambient occlusion for terrain, `1.0` = fully open.
+    ///
+    /// Kept separate from [`Self::baked_light`] so the AO can be toggled at
+    /// runtime without reloading the map or destroying the authored lightmap.
+    pub ambient_occlusion: f32,
     /// Baked lightmap factor of the GND surface this vertex belongs to.
     ///
     /// `[1.0; 3]` means "no baked data" (every model, and ground without
@@ -44,6 +49,7 @@ impl PartialEq for ModelVertex {
             && (self.baked_light[0] - other.baked_light[0]).abs() < Self::EPSILON
             && (self.baked_light[1] - other.baked_light[1]).abs() < Self::EPSILON
             && (self.baked_light[2] - other.baked_light[2]).abs() < Self::EPSILON
+            && (self.ambient_occlusion - other.ambient_occlusion).abs() < Self::EPSILON
     }
 }
 
@@ -84,6 +90,8 @@ impl Hash for ModelVertex {
             ((channel / Self::EPSILON).round() as i32).hash(state);
         }
 
+        ((self.ambient_occlusion / Self::EPSILON).round() as i32).hash(state);
+
         self.texture_index.hash(state);
     }
 }
@@ -106,6 +114,7 @@ impl ModelVertex {
             color: [color.red, color.green, color.blue],
             texture_index,
             wind_affinity,
+            ambient_occlusion: 1.0,
             baked_light: [1.0; 3],
         }
     }
@@ -113,6 +122,12 @@ impl ModelVertex {
     /// Sets the baked lightmap factor, see [`Self::baked_light`].
     pub fn with_baked_light(mut self, baked_light: [f32; 3]) -> Self {
         self.baked_light = baked_light;
+        self
+    }
+
+    /// Sets the terrain ambient-occlusion factor, see [`Self::ambient_occlusion`].
+    pub fn with_ambient_occlusion(mut self, ambient_occlusion: f32) -> Self {
+        self.ambient_occlusion = ambient_occlusion;
         self
     }
 
@@ -125,6 +140,7 @@ impl ModelVertex {
                 4 => Sint32,
                 5 => Float32,
                 6 => Float32x3,
+                7 => Float32,
         );
 
         VertexBufferLayout {

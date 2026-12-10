@@ -465,7 +465,7 @@ pub(crate) struct GlobalContext {
 }
 
 impl Prepare for GlobalContext {
-    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction) {
+    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction) {
         self.directional_light_partitions_data.clear();
         self.point_light_data.clear();
 

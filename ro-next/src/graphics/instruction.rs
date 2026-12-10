@@ -86,6 +86,8 @@ pub struct Uniforms {
     pub baked_light_strength: [f32; 2],
     /// Multiplier applied to the final linear image (`1.0` = unchanged).
     pub brightness: f32,
+    /// Whether the baked terrain ambient occlusion is applied.
+    pub ambient_occlusion: bool,
     pub enhanced_lighting: bool,
     pub shadow_method: ShadowMethod,
     pub shadow_detail: ShadowDetail,
@@ -109,6 +111,7 @@ impl Default for Uniforms {
             lighting_view: LightingView::Off,
             baked_light_strength: [1.0, 1.0],
             brightness: 1.0,
+            ambient_occlusion: true,
             enhanced_lighting: false,
             shadow_method: ShadowMethod::Hard,
             shadow_detail: ShadowDetail::Low,

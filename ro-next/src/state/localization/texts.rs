@@ -235,6 +235,8 @@ pub struct UiTexts {
     pub graphics_grass_detail_label: String,
     /// Toggle label for `GraphicsSettings::weather`.
     pub graphics_weather_label: String,
+    /// Toggle label for `GraphicsSettings::ambient_occlusion`.
+    pub graphics_ambient_occlusion_label: String,
     pub graphics_triple_buffering_label: String,
     pub graphics_vsync_label: String,
     pub graphics_max_fps_label: String,
@@ -377,6 +379,7 @@ impl Default for UiTexts {
             graphics_terrain_detail_label: "Terrain detail".to_owned(),
             graphics_grass_detail_label: "Grass detail".to_owned(),
             graphics_weather_label: "Weather effects".to_owned(),
+            graphics_ambient_occlusion_label: "Ambient occlusion".to_owned(),
             graphics_triple_buffering_label: "Triple buffering".to_owned(),
             graphics_vsync_label: "Enable VSYNC".to_owned(),
             graphics_max_fps_label: "Max FPS".to_owned(),

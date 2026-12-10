@@ -85,6 +85,7 @@ struct EngineContext {
     forward_effect_pass_context: ForwardEffectRenderPassContext,
     sdsm_pass_context: SdsmPassContext,
     post_processing_pass_context: PostProcessingRenderPassContext,
+    ambient_occlusion_pass_context: AmbientOcclusionRenderPassContext,
     screen_blit_pass_context: ScreenBlitRenderPassContext,
 
     interface_rectangle_drawer: InterfaceRectangleDrawer,
@@ -110,6 +111,7 @@ struct EngineContext {
     compute_custom_partitions_dispatcher: ComputeCustomPartitionsDispatcher,
     post_processing_fxaa_drawer: PostProcessingFxaaDrawer,
     post_processing_weather_drawer: PostProcessingWeatherDrawer,
+    ambient_occlusion_drawer: AmbientOcclusionDrawer,
     post_processing_smaa_edge_drawer: PostProcessingSmaaEdgeDrawer,
     post_processing_smaa_blend_weights_drawer: PostProcessingSmaaBlendWeightsDrawer,
     post_processing_smaa_blend_drawer: PostProcessingSmaaBlendDrawer,
@@ -250,6 +252,8 @@ impl GraphicsEngine {
                         let sdsm_pass_context = SdsmPassContext::new(&self.device, &self.queue, &global_context);
                         let post_processing_pass_context =
                             PostProcessingRenderPassContext::new(&self.device, &self.queue, &self.texture_loader, &global_context);
+                        let ambient_occlusion_pass_context =
+                            AmbientOcclusionRenderPassContext::new(&self.device, &self.queue, &self.texture_loader, &global_context);
                         let screen_blit_pass_context =
                             ScreenBlitRenderPassContext::new(&self.device, &self.queue, &self.texture_loader, &global_context);
                     });
@@ -449,6 +453,15 @@ impl GraphicsEngine {
                         );
                     });
 
+                    let ambient_occlusion_drawer = AmbientOcclusionDrawer::new(
+                        &self.capabilities,
+                        &self.device,
+                        &self.queue,
+                        &self.shader_compiler,
+                        &global_context,
+                        &ambient_occlusion_pass_context,
+                    );
+
                     self.engine_context = Some(EngineContext {
                         global_context,
                         interface_render_pass_context,
@@ -460,6 +473,8 @@ impl GraphicsEngine {
                         forward_effect_pass_context,
                         sdsm_pass_context: SdsmPassContext {},
                         post_processing_pass_context,
+                        ambient_occlusion_pass_context,
+                        ambient_occlusion_drawer,
                         screen_blit_pass_context,
                         interface_rectangle_drawer,
                         picker_entity_drawer,
@@ -1334,6 +1349,20 @@ impl GraphicsEngine {
 
                 drop(render_pass);
 
+                // Screen-space AO for the next frame. The model shader samples
+                // this texture; entity/effect shaders never bind it, so the AO
+                // cannot darken characters or other billboards.
+                {
+                    let mut render_pass = engine_context.ambient_occlusion_pass_context.create_pass(
+                        &mut forward_encoder,
+                        &engine_context.global_context,
+                        &engine_context.global_context.ambient_occlusion_alternate_texture,
+                    );
+
+                    engine_context.ambient_occlusion_drawer.draw(&mut render_pass, ());
+                }
+
+
                 // SDSM Pass
                 if instruction.uniforms.sdsm_enabled {
                     let mut compute_pass =
@@ -1597,6 +1626,13 @@ impl GraphicsEngine {
                 engine_context.screen_blit_blitter_drawer.draw(&mut render_pass, color_texture);
             });
         });
+
+        // Swap the AO ping-pong textures after all parallel scopes have
+        // finished borrowing `global_context`.
+        std::mem::swap(
+            &mut engine_context.global_context.ambient_occlusion_texture,
+            &mut engine_context.global_context.ambient_occlusion_alternate_texture,
+        );
 
         (
             picker_encoder.finish(),

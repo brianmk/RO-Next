@@ -16,6 +16,9 @@ pub struct NativeModelVertex {
     /// Baked lightmap factor, `Vector3::new(1.0, 1.0, 1.0)` when the surface
     /// has no lightmap. Carried through to [`ModelVertex::baked_light`].
     pub baked_light: Vector3<f32>,
+    /// Per-vertex ambient occlusion, carried to
+    /// [`ModelVertex::ambient_occlusion`].
+    pub ambient_occlusion: f32,
 }
 
 impl NativeModelVertex {
@@ -37,12 +40,20 @@ impl NativeModelVertex {
             wind_affinity,
             smoothing_groups,
             baked_light: Vector3::new(1.0, 1.0, 1.0),
+            ambient_occlusion: 1.0,
         }
     }
 
     /// Sets the baked lightmap factor, see [`Self::baked_light`].
     pub fn with_baked_light(mut self, baked_light: Vector3<f32>) -> Self {
         self.baked_light = baked_light;
+        self
+    }
+
+    /// Sets the terrain ambient-occlusion factor, see
+    /// [`ModelVertex::ambient_occlusion`].
+    pub fn with_ambient_occlusion(mut self, ambient_occlusion: f32) -> Self {
+        self.ambient_occlusion = ambient_occlusion;
         self
     }
 
@@ -56,6 +67,7 @@ impl NativeModelVertex {
             wind_affinity: 0.0,
             smoothing_groups: smallvec_inline![0; 3],
             baked_light: Vector3::new(1.0, 1.0, 1.0),
+            ambient_occlusion: 1.0,
         }
     }
 
@@ -69,6 +81,7 @@ impl NativeModelVertex {
             self.wind_affinity,
         )
         .with_baked_light([self.baked_light.x, self.baked_light.y, self.baked_light.z])
+        .with_ambient_occlusion(self.ambient_occlusion)
     }
 
     pub fn convert_to_model_vertices(

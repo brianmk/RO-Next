@@ -401,12 +401,11 @@ fn build_ground_tiles(
             let color_fourth = color_north_east;
 
             let terrain_ao = terrain_ambient_occlusion(ground_tiles, width, tile_x, tile_y);
-            let apply_ao = |light: Vector3<f32>| Vector3::new(light.x * terrain_ao, light.y * terrain_ao, light.z * terrain_ao);
 
-            let baked_first = apply_ao(corner_baked(0));
-            let baked_second = apply_ao(corner_baked(1));
-            let baked_third = apply_ao(corner_baked(2));
-            let baked_fourth = apply_ao(corner_baked(3));
+            let baked_first = corner_baked(0);
+            let baked_second = corner_baked(1);
+            let baked_third = corner_baked(2);
+            let baked_fourth = corner_baked(3);
 
             // Terrain displacement: top surfaces are subdivided into a grid and
             // offset by their height map. Walls stay as two triangles; their
@@ -449,7 +448,7 @@ fn build_ground_tiles(
                         0.0,
                         smallvec_inline![0;3],
                     )
-                    .with_baked_light(baked_first),
+                    .with_baked_light(baked_first).with_ambient_occlusion(terrain_ao),
                 );
                 vertices.push(
                     NativeModelVertex::new(
@@ -461,7 +460,7 @@ fn build_ground_tiles(
                         0.0,
                         smallvec_inline![0;3],
                     )
-                    .with_baked_light(baked_second),
+                    .with_baked_light(baked_second).with_ambient_occlusion(terrain_ao),
                 );
                 vertices.push(
                     NativeModelVertex::new(
@@ -473,7 +472,7 @@ fn build_ground_tiles(
                         0.0,
                         smallvec_inline![0;3],
                     )
-                    .with_baked_light(baked_third),
+                    .with_baked_light(baked_third).with_ambient_occlusion(terrain_ao),
                 );
             }
 
@@ -488,7 +487,8 @@ fn build_ground_tiles(
                         0.0,
                         smallvec_inline![0;3],
                     )
-                    .with_baked_light(baked_third),
+                    .with_baked_light(baked_third)
+                    .with_ambient_occlusion(terrain_ao),
                 );
                 vertices.push(
                     NativeModelVertex::new(
@@ -500,7 +500,8 @@ fn build_ground_tiles(
                         0.0,
                         smallvec_inline![0;3],
                     )
-                    .with_baked_light(baked_second),
+                    .with_baked_light(baked_second)
+                    .with_ambient_occlusion(terrain_ao),
                 );
                 vertices.push(
                     NativeModelVertex::new(
@@ -512,7 +513,7 @@ fn build_ground_tiles(
                         0.0,
                         smallvec_inline![0;3],
                     )
-                    .with_baked_light(baked_fourth),
+                    .with_baked_light(baked_fourth).with_ambient_occlusion(terrain_ao),
                 );
             }
         }
