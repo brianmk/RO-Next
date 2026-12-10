@@ -214,7 +214,7 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
     let screen_ao = ambient_occlusion_texture.Sample(linear_sampler, ao_uv).r;
     let terrain_ao = lerp(1.0, input.ambient_occlusion, global_uniforms.brightness.y)
         * lerp(1.0, screen_ao, global_uniforms.brightness.y);
-    var ambient_light_contribution = global_uniforms.ambient_color.rgb * baked_ambient * terrain_ao;
+    let ambient_light_contribution = global_uniforms.ambient_color.rgb * baked_ambient;
 
         let light_direction = normalize(-directional_light.direction.xyz);
         let light_percent = max(dot(light_direction, normal), 0.0);
@@ -344,7 +344,9 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
         }
 
         let light_contributions = saturate(ambient_light_contribution + directional_light_contribution + point_light_contribution + accent_contribution);
-        var color = base_color.rgb * light_contributions;
+        // AO is applied to the final lit color, not to the baked ambient
+        // term, so it no longer only appears where the lightmap is shadowed.
+        var color = base_color.rgb * light_contributions * terrain_ao;
 
         if (global_uniforms.enhanced_lighting == 0) {
             color = color_balance(color, -0.01, 0.0, 0.0);
