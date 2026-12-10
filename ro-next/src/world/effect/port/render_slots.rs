@@ -442,6 +442,9 @@ pub fn renderer(state: &EffectPrimitiveState) -> Option<SlotRenderer> {
         PrimitiveId::RisingFan => SlotRenderer::FacingQuads,
         PrimitiveId::RisingFan2 => SlotRenderer::Ripple,
         PrimitiveId::Halo => SlotRenderer::SizedSquare,
+        // `EffectPrimitiveRendering.cpp:416-419`: ids 26/28/67/161 share the
+        // same `RenderSizedSquare` arm as 39/88.
+        PrimitiveId::MagicZone | PrimitiveId::DoubleRing | PrimitiveId::TexturedRise | PrimitiveId::TwinSpin => SlotRenderer::SizedSquare,
         PrimitiveId::Wind => SlotRenderer::RiseArc,
         PrimitiveId::TextureSpin => SlotRenderer::GroundSquare,
         PrimitiveId::WanderingFlames => SlotRenderer::TwinGlowSquares,
@@ -2426,7 +2429,12 @@ fn emit_sized(
     colour: (u8, u8, u8),
     blend: SlotBlend,
 ) {
-    emit_tei_rect_18(state, out, slot.alpha_b, quad, 0, false, colour, (0.0, 1.0, 0.0, 1.0), blend);
+    // `RenderSizedSquare` passes `f1 = 0` to `RenderTeiRect`, which adds
+    // `this->render.position` to all four corners
+    // (`EffectPrimitiveRendering.cpp:846-852`). The decal must therefore be
+    // translated to the primitive anchor; without it every sized-square decal
+    // was emitted at the world origin.
+    emit_tei_rect_18(state, out, slot.alpha_b, quad, 0, true, colour, (0.0, 1.0, 0.0, 1.0), blend);
 }
 
 // ---------------------------------------------------------------------------
@@ -6671,6 +6679,10 @@ mod tests {
             (PrimitiveId::RisingFan, SlotRenderer::FacingQuads),
             (PrimitiveId::RisingFan2, SlotRenderer::Ripple),
             (PrimitiveId::Halo, SlotRenderer::SizedSquare),
+            (PrimitiveId::MagicZone, SlotRenderer::SizedSquare),
+            (PrimitiveId::DoubleRing, SlotRenderer::SizedSquare),
+            (PrimitiveId::TexturedRise, SlotRenderer::SizedSquare),
+            (PrimitiveId::TwinSpin, SlotRenderer::SizedSquare),
             (PrimitiveId::Wind, SlotRenderer::RiseArc),
             (PrimitiveId::TextureSpin, SlotRenderer::GroundSquare),
             (PrimitiveId::WanderingFlames, SlotRenderer::TwinGlowSquares),
@@ -7511,6 +7523,39 @@ mod tests {
         assert_eq!(triangles[0].argb, pack_argb(10, 55, 55, 255));
         // The others are the dim blue.
         assert_eq!(triangles[2].argb, pack_argb(10, 5, 5, 255));
+    }
+
+    #[test]
+    fn sized_square_is_translated_to_the_primitive_anchor() {
+        // The official `RenderSizedSquare` `RenderTeiRect` call passes `f1 = 0`,
+        // which adds `render.position` to every corner
+        // (`EffectPrimitiveRendering.cpp:846-852`). The footprint decal (and
+        // every halo/level ring) must follow the primitive, not the origin.
+        let mut state = state_of(PrimitiveId::TexturedRise);
+        state.size = 0.0;
+        state.render_flag = 1;
+        state.texture = Some("effect\\foot_l_b.tga");
+        state.position = [100.0, -20.0, 50.0];
+        state.slots[0] = EffectPrimitiveSlot {
+            life: 1,
+            rot_start: 0,
+            distance: 5.0,
+            rise_angle: 0,
+            alpha_b: 150,
+            height: {
+                let mut height = [0.0; 21];
+                height[0] = -0.2;
+                height
+            },
+            ..Default::default()
+        };
+
+        let triangles = triangles(&state);
+        assert_eq!(triangles.len(), 2);
+
+        // radius = (sin(0) + 1) * (5 * 0.1) + 5 * 0.8 = 4.5.
+        let (cos0, sin0) = trig(0);
+        assert_eq!(triangles[0].corners[0], [100.0 + 4.5 * cos0, -20.2, 50.0 + 4.5 * sin0]);
     }
 
     #[test]
@@ -10036,7 +10081,10 @@ mod tests {
         render_soul_link_glyphs(&state, [180, 145], &mut out);
 
         assert!(!out.is_empty(), "the glyph must be drawn");
-        let zs: Vec<f32> = out.iter().flat_map(|triangle| triangle.corners.iter().map(|corner| corner[2])).collect();
+        let zs: Vec<f32> = out
+            .iter()
+            .flat_map(|triangle| triangle.corners.iter().map(|corner| corner[2]))
+            .collect();
         let min = zs.iter().copied().fold(f32::INFINITY, f32::min);
         let max = zs.iter().copied().fold(f32::NEG_INFINITY, f32::max);
 

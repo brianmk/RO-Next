@@ -18,6 +18,7 @@ use super::rag::{
     Devotion, DoubleThrowItem, EarthSpike, ElementalWeapon, EnchantPoison, EnchantPoisonCast, Endure, EnergyDrain2, EnergyDrain3,
     EnergyDrainBlack, Entry, Exit, FeatherBurst, FeatherRing, FireArrow, FireBall, FirePillar, FireSparks, FirstAid, ForestLight6,
     FrostDiver, FrostDiver2, FrostMysty, GlassWall, Glasswall2, Gloria, GrandCross, GrimTooth, GrimToothAtk, Guard2, Hated, HealBurst,
+    Foot, Foot2, Foot3, Foot4,
     HealRingSparkle, Hit2, HolyCross, IceArrow, IceWall, IncAgility, JumpKick, Kaizel, Kouenka, LineLink, LkConcentration, LockOn, Loud,
     MagicRing, Magnum2, MagnumBreak, MetallicSoundLine, NapalmBeat, NapalmValcan, Overthrust, ParentTint, PortalRings, PortalSpell,
     PotionPill, Pressure, Providence, QuadRingStack, RedParticleSpray, RejectSword, RemoveTrap, Revive, RingWave, RisingOrbs, RocketPunch,
@@ -114,6 +115,12 @@ pub fn spawn(effect: EffectId) -> Option<Box<dyn PortedEffect>> {
 
     Some(match effect {
         EffectId::Hit2 => Box::new(Hit2::new(0)),
+        // Footprint ground decals: `TexturedRise` prim 67, launched by
+        // `CPlayer::UpdateFootprints` (`RagEffect.cpp:17077-17150`).
+        EffectId::Foot => Box::new(Foot::default()),
+        EffectId::Foot2 => Box::new(Foot2::default()),
+        EffectId::Foot3 => Box::new(Foot3::default()),
+        EffectId::Foot4 => Box::new(Foot4::default()),
         EffectId::Endure => Box::new(Endure::default()),
         EffectId::Enchantpoison => Box::new(EnchantPoison::default()),
         EffectId::Detoxication => Box::new(Detoxication::default()),
@@ -662,6 +669,10 @@ pub fn ported_ids() -> Vec<EffectId> {
         EffectId::Linelink3,
         EffectId::Chemicalprotection,
         EffectId::Firstaid,
+        EffectId::Foot,
+        EffectId::Foot2,
+        EffectId::Foot3,
+        EffectId::Foot4,
         EffectId::Stormkick,
         EffectId::Stormkick1,
         EffectId::Stormkick2,

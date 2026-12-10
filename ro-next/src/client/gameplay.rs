@@ -931,3 +931,116 @@ impl Client {
         }
     }
 }
+
+/// Per-entity footprint step state of `CPlayer::UpdateFootprints(2)`
+/// (`RagEffect.cpp:17077-17150`).
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct FootprintTrack {
+    /// `footprintCounter`: advances once per frame and wraps at
+    /// `2 * interval`; a decal is spawned on `interval` and `2 * interval`.
+    counter: i32,
+    /// The actor position of the previous frame (the official
+    /// `render.position` delta).
+    last_position: Option<Point3<f32>>,
+}
+
+impl Client {
+    /// Spawns the official walking/running footprint decals.
+    ///
+    /// `CPlayer::Render` calls `UpdateFootprints(1)` for a chase-walking
+    /// player (`Player.cpp:2294-2297`) and `UpdateFootprints(2)` while the
+    /// run flag `render.flags & 0x8000` is set
+    /// (`RagEffect.cpp:17077-17150`). The two variants differ in interval
+    /// (12 walk / 7 run) and dummy effect (`EF_FOOT` 326 + `EF_FOOT2` 327
+    /// walk, `EF_FOOT3` 447 + `EF_FOOT4` 448 run); the left/right decal
+    /// alternates on the two spawn frames of each interval pair. The launch
+    /// angle is the movement direction plus 135 degrees.
+    pub(crate) fn update_footprints(&mut self) {
+        self.footprint_frame = self.footprint_frame.wrapping_add(1);
+        let frame = self.footprint_frame;
+
+        let mut spawns: Vec<(ragnarok_packets::EffectId, Point3<f32>, i16, u64)> = Vec::new();
+        let mut live: HashSet<EntityId> = HashSet::new();
+
+        {
+            let entities = self.client_state.follow(client_state().entities());
+
+            for entity in entities.iter() {
+                let entity_id = entity.get_entity_id();
+
+                if !matches!(entity.get_entity_type(), EntityType::Player) || entity.is_dead() || entity.is_fading() {
+                    continue;
+                }
+
+                live.insert(entity_id);
+
+                let position = entity.get_position();
+                let running = entity.render_flags() & 0x8000 != 0;
+                let moving = entity.is_moving();
+                let interval = if running { 7 } else { 12 };
+
+                let distance = {
+                    let track = self.footprint_tracks.entry(entity_id).or_default();
+                    track.counter += 1;
+
+                    if track.counter > interval * 2 {
+                        track.counter = 1;
+                    }
+
+                    let previous = track.last_position.replace(position);
+
+                    if !moving {
+                        // The official counter resets through the wrap when the
+                        // actor is not chasing-walking; do not emit a decal and
+                        // restart the step cycle.
+                        track.counter = 0;
+                        continue;
+                    }
+
+                    let spawn = track.counter == interval || track.counter == interval * 2;
+
+                    if !spawn {
+                        continue;
+                    }
+
+                    previous.map(|previous| (previous, position.x - previous.x, position.z - previous.z))
+                };
+
+                let Some((previous, dx, dz)) = distance else {
+                    continue;
+                };
+
+                if dx == 0.0 && dz == 0.0 {
+                    continue;
+                }
+
+                // `direction` is the compass angle of the movement delta and
+                // the decal is rotated by 135 degrees, like the official
+                // `Math::GetDirection` loop.
+                let direction = dx.atan2(dz).to_degrees().rem_euclid(360.0);
+                let angle = (direction + 135.0).rem_euclid(360.0) as i16;
+                let left = self
+                    .footprint_tracks
+                    .get(&entity_id)
+                    .map(|track| track.counter == interval)
+                    .unwrap_or(true);
+
+                let effect = match (running, left) {
+                    (true, true) => ragnarok_packets::EffectId::Foot3,
+                    (true, false) => ragnarok_packets::EffectId::Foot4,
+                    (false, true) => ragnarok_packets::EffectId::Foot,
+                    (false, false) => ragnarok_packets::EffectId::Foot2,
+                };
+
+                let seed = frame ^ (u64::from(entity_id.0) << 32) ^ (u64::from(angle as u16) << 16);
+                spawns.push((effect, previous, angle, seed));
+            }
+        }
+
+        self.footprint_tracks.retain(|entity_id, _| live.contains(entity_id));
+
+        for (effect, position, angle, seed) in spawns {
+            self.spawn_ported_effect_rotated(effect, position, None, None, seed, angle);
+        }
+    }
+}

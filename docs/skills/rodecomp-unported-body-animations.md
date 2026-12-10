@@ -29,7 +29,7 @@ remaining-gap inventory.
 | `0x1000` | `EF_4WAYBODY` | 4 offset additive copies fading by `effectPhase` (`RenderBlur`) | implemented (`four_way_blur`) |
 | `0x2000` | `EF_QUAKEBODY`/2/3/4 | random per-quad jitter (`ApplySpriteJitter`) | implemented (`quake_jitter`) |
 | `0x4000` | `EF_BLUEBODY` 542, `EF_TAE_READY` 449, `EF_HATED` 543, `EF_MADNESS_BLUE` 625, `EF_BLUELIGHTBODY` 1003, `EF_NEW_GRANDCROSS` 1420 | blue additive overlay (`DrawTintedQuad`) | implemented (flag-selected overlay) |
-| `0x8000` | `EF_RUN` 442 | run footprints (`UpdateFootprints(2)` -> dummy effects 447/448) | **remaining**: no footprint decal layer yet; `runStartTick` is recorded |
+| `0x8000` | `EF_RUN` 442 | run footprints (`UpdateFootprints(2)` -> dummy effects 447/448) | implemented (footprint spawner + prim 67 `TexturedRise`; see `rodecomp-ground-decals.md`) |
 | `0x10000` | `EF_JUMPBODY` 445/1072 | sprite lift + alpha fade (`Player.cpp:1195-1203`) | ported + implemented (`jump_body_pose`) |
 | `0x20000` | `EF_LANDBODY` 446 | landing rise + alpha ramp (`Player.cpp:1205-1218`) | ported + implemented (`land_body_pose`) |
 | `0x40000` | `EF_MADNESS_RED` 626, `EF_UNK_1398` | red additive overlay (`DrawTintedQuad`) | implemented (flag-selected overlay) |
@@ -53,12 +53,12 @@ Implementation notes:
 
 ## 2. Remaining skill/status gaps
 
-* **Run footprints (`0x8000`)** — the only render-flag visual still missing. The
-  official client spawns the dummy effects `EF_FOOT3`/`EF_FOOT4`
-  (`effect\foot_l2.tga` / `foot_r2.tga`) every seven steps while a TaeKwon runs
-  (`CPlayer::UpdateFootprints(2)`, `RagEffect.cpp:17077-17150`). The client has
-  no ground-decal layer or dummy-effect spawn path yet; the run body itself is
-  already animated by the movement state.
+* **Run footprints (`0x8000`)** are implemented: `EF_FOOT3`/`EF_FOOT4` (and the
+  walking `EF_FOOT`/`EF_FOOT2`) spawn every 7/12 steps through the new
+  `TexturedRise` primitive 67 and the `Client::update_footprints` spawner (see
+  `rodecomp-ground-decals.md`). That change also fixed the shared
+  `RenderSizedSquare` anchor bug that put every halo/level-ring decal at the
+  world origin.
 * **`EF_MAKEBLUR` afterimages** (Overthrust 25, Overthrust Max 188, Energy
   Coat 31, Spear Quicken 68, One-Hand Quicken 161) are approximated by a tinted
   glow; the exact ghost pass on the weapon/body sprite is not reproduced.

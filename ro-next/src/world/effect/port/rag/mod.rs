@@ -78,6 +78,7 @@ pub mod portal_rings;
 pub mod portal_spell;
 pub mod positional;
 pub mod potion;
+pub mod footprints;
 pub mod pressure;
 pub mod purple_slash;
 pub mod quad_ring_stack;
@@ -149,6 +150,7 @@ pub mod white_spark;
 pub mod whitespray;
 
 pub use agiup::AgilityUp;
+pub use footprints::{Foot, Foot2, Foot3, Foot4};
 pub use alpha_down_ripples::AlphaDownRipples;
 pub use aqua::Aqua;
 pub use aspersio::Aspersio;

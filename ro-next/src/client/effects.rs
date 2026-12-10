@@ -207,6 +207,36 @@ impl Client {
         status_key: Option<u16>,
         seed: u64,
     ) -> bool {
+        self.spawn_ported_effect_inner(effect_id, position, owner, status_key, seed, None)
+    }
+
+    /// Spawns a ported effect with the official dummy-effect launch angle.
+    ///
+    /// `CPlayer::UpdateFootprints` passes the footprint angle as the fourth
+    /// argument of `LaunchDummyEffect` (`RagEffect.cpp:17077-17150`); the
+    /// bodies read it back as `state.deltaPos.x`. The port stores it in
+    /// `EffectRuntime::delta_pos2[0]`, the runtime stand-in for that field.
+    pub(crate) fn spawn_ported_effect_rotated(
+        &mut self,
+        effect_id: ragnarok_packets::EffectId,
+        position: Point3<f32>,
+        owner: Option<EntityId>,
+        status_key: Option<u16>,
+        seed: u64,
+        angle: i16,
+    ) -> bool {
+        self.spawn_ported_effect_inner(effect_id, position, owner, status_key, seed, Some(angle))
+    }
+
+    fn spawn_ported_effect_inner(
+        &mut self,
+        effect_id: ragnarok_packets::EffectId,
+        position: Point3<f32>,
+        owner: Option<EntityId>,
+        status_key: Option<u16>,
+        seed: u64,
+        angle: Option<i16>,
+    ) -> bool {
         use crate::world::port::holder::PortedEffectHolder;
         use crate::world::port::visual::PortedVisual;
 
@@ -240,6 +270,10 @@ impl Client {
             runtime.position = [position.x, position.y, position.z];
             runtime.target_offset = runtime.position;
             runtime.param = 1.0;
+
+            if let Some(angle) = angle {
+                runtime.delta_pos2 = [f32::from(angle), 0.0, 0.0];
+            }
 
             if let Some(listener) = listener {
                 runtime.listener_position = [listener.x, listener.y, listener.z];

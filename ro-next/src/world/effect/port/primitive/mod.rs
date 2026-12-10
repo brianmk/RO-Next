@@ -66,6 +66,7 @@ pub mod ripple_rings;
 pub mod rising_fan;
 pub mod shield_boomerang;
 pub mod shield_boomerang3;
+pub mod sized_square;
 pub mod slash1;
 pub mod slash_cross;
 pub mod slash_fan;
@@ -271,6 +272,28 @@ pub enum PrimitiveId {
     RisingFan2,
     /// prim 39 (TexturedHalo)
     Halo,
+    /// prim 26 - `CRagEffect::Map_MagicZone`'s rotating magic-zone decal
+    /// (`EF_MAP_MAGICZONE`, `EF_GLOW4`, `EF_GLOW_BLACK`). No `EffectPrimId.h`
+    /// symbol (the enum jumps from 25 to 27); named after its only spawner.
+    /// Motion is the inline `case 26`
+    /// (`EffectPrimitiveMotion.cpp:8755-8779`); drawn by the shared
+    /// `RenderSizedSquare` (`case 26` at `EffectPrimitiveRendering.cpp:416-419`).
+    MagicZone,
+    /// prim 28 - `CRagEffect::TexturedDoubleRing`'s two co-rotating ground
+    /// rings (`EF_LEVEL99_6`, `EF_GREEN99_6`, `EF_LEVEL99_150`). Motion is the
+    /// inline `case 28` (`EffectPrimitiveMotion.cpp:8729-8753`); drawn by
+    /// `RenderSizedSquare`.
+    DoubleRing,
+    /// prim 67 - `CRagEffect::TexturedRise`'s fading ground decal, the effect
+    /// body of the four footprints (`EF_FOOT`/`EF_FOOT2`/`EF_FOOT3`/
+    /// `EF_FOOT4`). Motion is the inline `case 67`
+    /// (`EffectPrimitiveMotion.cpp:9718-9738`); drawn by `RenderSizedSquare`.
+    TexturedRise,
+    /// prim 161 - `CRagEffect::TexturedTwinSpin`'s twin ground rings
+    /// (`EF_BEGINSPELL_N2`). Motion `PrimTwinSpin`
+    /// (`EffectPrimitiveMotion.cpp:5056-5100`, dispatch `:8752-8753`); drawn
+    /// by `RenderSizedSquare`.
+    TwinSpin,
     /// prim 143 (`PrimTextureSpin`)
     TextureSpin,
     /// prim 7 (`PP_3DPARTICLEORBIT`)
@@ -565,6 +588,10 @@ impl PrimitiveId {
             Self::RisingFan => 130,
             Self::RisingFan2 => 131,
             Self::Halo => 39,
+            Self::MagicZone => 26,
+            Self::DoubleRing => 28,
+            Self::TexturedRise => 67,
+            Self::TwinSpin => 161,
             Self::TextureSpin => 143,
             Self::Orbit => 7,
             Self::ForestLight => 66,
@@ -1181,6 +1208,22 @@ impl EffectPrimitiveState {
             }
             PrimitiveId::Halo => {
                 halo::on_process(self, master);
+                true
+            }
+            PrimitiveId::MagicZone => {
+                sized_square::magic_zone_on_process(self, master);
+                true
+            }
+            PrimitiveId::DoubleRing => {
+                sized_square::double_ring_on_process(self, master);
+                true
+            }
+            PrimitiveId::TexturedRise => {
+                sized_square::rise_on_process(self, master);
+                true
+            }
+            PrimitiveId::TwinSpin => {
+                sized_square::twin_spin_on_process(self, master);
                 true
             }
             PrimitiveId::TextureSpin => {

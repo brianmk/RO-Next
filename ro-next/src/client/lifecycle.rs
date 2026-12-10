@@ -643,6 +643,8 @@ impl Client {
             skill_sound_gate: SkillSoundGate::default(),
             status_aura_flags: HashMap::new(),
             status_aura_frame: 0,
+            footprint_tracks: HashMap::new(),
+            footprint_frame: 0,
             status_visual_flags: HashMap::new(),
             status_visual_frame: 0,
             map_window_cycle: MapWindowCycle::Closed,

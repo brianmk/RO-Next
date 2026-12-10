@@ -619,6 +619,13 @@ pub struct Client {
     pub(crate) status_visual_flags: HashMap<(ragnarok_packets::EntityId, u16), (std::sync::Arc<std::sync::atomic::AtomicBool>, u64)>,
     pub(crate) status_visual_frame: u64,
 
+    /// Per-entity footprint step tracker (`CPlayer::UpdateFootprints`,
+    /// `RagEffect.cpp:17077-17150`): the frame counter, the last position and
+    /// the last spawn position of each visible player.
+    pub(crate) footprint_tracks: HashMap<EntityId, crate::client::gameplay::FootprintTrack>,
+    /// Frame counter of [`Self::update_footprints`].
+    pub(crate) footprint_frame: u64,
+
     /// Skill sounds that were already played at the start of an *instant* skill
     /// Decides when a skill sound plays: instant casts wait for their
     /// completion/damage packet instead of playing a pre-cast sound when the

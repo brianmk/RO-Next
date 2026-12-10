@@ -1668,6 +1668,7 @@ impl Client {
         self.update_level_99_auras();
         self.update_status_auras();
         self.update_status_visuals();
+        self.update_footprints();
 
         // Keep the prediction until the server acknowledges it (or a
         // correction/new destination replaces it). Clearing it as soon as the

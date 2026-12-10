@@ -119,6 +119,23 @@ impl Entity {
         self.get_common_mut().set_render_flags(flags);
     }
 
+    /// The per-frame `render.flags` word the ported effect bodies requested.
+    pub fn render_flags(&self) -> u32 {
+        self.get_common().render_flags
+    }
+
+    /// The `render.runStartTick` register (`EF_RUN`). The run footprint
+    /// condition checks it against the footprint interval
+    /// (`RagEffect.cpp:17077-17150`).
+    pub fn render_run_start_tick(&self) -> Option<u8> {
+        self.get_common().render_run_start_tick
+    }
+
+    /// Whether the body currently has an active movement path.
+    pub fn is_moving(&self) -> bool {
+        self.get_common().active_movement.is_some()
+    }
+
     /// Records the `render.tintPhase` write of a ported effect body. Feeds
     /// [`Common::render_tint_phase`], which drives the `DrawTintedQuad` alpha
     /// ramp in the entity render path.
