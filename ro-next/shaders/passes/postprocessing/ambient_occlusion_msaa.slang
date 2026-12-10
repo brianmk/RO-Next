@@ -78,6 +78,19 @@ func contact_shadow(uv: float2, surface_depth: float, size: float2) -> float {
         return 1.0;
     }
 
+    // Contact rays are only meaningful for surfaces the sun can hit from
+    // above. Running them on vertical walls turns the march into moving bands.
+    let centre_view = view_position(uv, surface_depth);
+    let dxv = ddx(centre_view);
+    let dyv = ddy(centre_view);
+    var surface_normal = normalize(cross(dxv, dyv));
+    if (surface_normal.z < 0.0) {
+        surface_normal = -surface_normal;
+    }
+    if (abs(surface_normal.y) < 0.4) {
+        return 1.0;
+    }
+
     let ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     let world_clip = float4(ndc, surface_depth, 1.0);
     let world4 = mul(global_uniforms.inverse_view_projection, world_clip);
