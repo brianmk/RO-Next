@@ -1006,6 +1006,12 @@ fn push_tessellated_surface(
     }
 
     let cell = |i: usize, j: usize| grid[j * stride + i];
+    // Lighting normal comes from the undisplaced GND surface. Computing it
+    // from the displaced grid turns the height field into faceted, wave-like
+    // diffuse bands under a low sun.
+    let lighting_normal = NativeModelVertex::calculate_normal(positions[0], positions[1], positions[3])
+        .map(upward)
+        .unwrap_or(Vector3::new(0.0, -1.0, 0.0));
 
     for j in 0..steps as usize {
         for i in 0..steps as usize {
@@ -1014,8 +1020,8 @@ fn push_tessellated_surface(
             let north_west = cell(i, j + 1);
             let north_east = cell(i + 1, j + 1);
 
-            push_ground_triangle(vertices, south_west, south_east, north_west, texture_index);
-            push_ground_triangle(vertices, north_west, south_east, north_east, texture_index);
+            push_ground_triangle(vertices, south_west, south_east, north_west, texture_index, lighting_normal);
+            push_ground_triangle(vertices, north_west, south_east, north_east, texture_index, lighting_normal);
         }
     }
 }
@@ -1041,12 +1047,8 @@ fn push_ground_triangle(
     b: GroundGridCell,
     c: GroundGridCell,
     texture_index: i32,
+    normal: Vector3<f32>,
 ) {
-    let Some(normal) = NativeModelVertex::calculate_normal(a.position, b.position, c.position) else {
-        return;
-    };
-
-    let normal = upward(normal);
 
     for cell in [a, b, c] {
         vertices.push(
