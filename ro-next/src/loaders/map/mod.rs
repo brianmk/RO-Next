@@ -314,6 +314,7 @@ impl MapLoader {
             })
             .collect();
         let object_kdtree = KDTree::from_objects(&object_bounding_boxes);
+        apply_contact_occlusion(&mut model_vertices, &object_bounding_boxes);
 
         let BufferAndTextures {
             vertex_buffer,
@@ -538,5 +539,47 @@ mod tests {
         let expected = ground_data.light_map_count as usize * 8 * 8 * 4;
         assert_eq!(data.len(), expected, "one 256-byte lightmap per entry");
         assert!(data.iter().any(|value| *value != 0), "the lightmaps are not all black");
+    }
+}
+
+/// Bakes a soft object-base darkening into nearby GND ground vertices. This is
+/// the stable, object-space counterpart to screen-space contact shadows: a
+/// building/lamp footprint darkens the pavement it meets, with no camera-
+/// dependent marching.
+fn apply_contact_occlusion(vertices: &mut [ModelVertex], objects: &[(ObjectKey, AABB)]) {
+    const MAX_FOOTPRINT: f32 = 1200.0;
+
+    for vertex in vertices {
+        if vertex.terrain_mask < 0.5 {
+            continue;
+        }
+
+        let x = vertex.position[0];
+        let z = vertex.position[2];
+        let mut occlusion = 1.0f32;
+
+        for (_, bounds) in objects {
+            let min = bounds.min();
+            let max = bounds.max();
+            let size_x = max.x - min.x;
+            let size_z = max.z - min.z;
+            if size_x > MAX_FOOTPRINT || size_z > MAX_FOOTPRINT {
+                continue;
+            }
+
+            let dx = (min.x - x).max(0.0).max(x - max.x);
+            let dz = (min.z - z).max(0.0).max(z - max.z);
+            let distance = (dx * dx + dz * dz).sqrt();
+            let contact = if distance <= 0.0 {
+                0.45
+            } else if distance < 1.5 {
+                0.45 + 0.55 * (distance / 1.5)
+            } else {
+                1.0
+            };
+            occlusion = occlusion.min(contact);
+        }
+
+        vertex.ambient_occlusion = occlusion;
     }
 }

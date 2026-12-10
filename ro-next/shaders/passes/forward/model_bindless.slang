@@ -307,7 +307,8 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
     // The per-tile terrain factor is not applied: it darkens entire GND tiles
     // and reads as rectangular "baked shadows". Screen-space AO and SSCT are
     // the only occlusion terms now.
-    let terrain_ao = lerp(1.0, screen_ao, global_uniforms.brightness.y);
+    let object_contact_ao = lerp(1.0, input.ambient_occlusion, global_uniforms.brightness.y);
+    let terrain_ao = object_contact_ao * lerp(1.0, screen_ao, global_uniforms.brightness.y);
     let ambient_light_contribution = global_uniforms.ambient_color.rgb * baked_ambient;
 
         let light_direction = normalize(-directional_light.direction.xyz);
