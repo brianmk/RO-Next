@@ -256,8 +256,13 @@ func fragment(input: ModelVertexOutput) -> float4 {
         var shadow_coords = shadow_position.xyz / shadow_position.w;
         shadow_coords = float3(
             coordinate_space::clip_to_screen_space(shadow_coords.xy),
-            max(shadow_coords.z, 0.0) + depth_bias
+            max(shadow_coords.z, 0.0)
         );
+        // Slope-scaled receiver bias: a flat top face can have a large depth
+        // gradient across one pixel, which a constant bias cannot cover and
+        // which shows up as stippled shadow acne.
+        let slope_bias = max(abs(ddx(shadow_coords.z)), abs(ddy(shadow_coords.z))) * 1.5;
+        shadow_coords.z += depth_bias + slope_bias;
 
         var visibility: float = 1.0;
 

@@ -284,7 +284,11 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
         let normal = perturb_normal(base_normal, input.world_position.xyz, surface_uv, normal_sample.rgb);
         // Alpha carries the roughness (flat normal fallback is 1.0, so draws
         // without a material stay fully diffuse).
-        let roughness = clamp(normal_sample.a, 0.04, 1.0);
+        // Specular anti-aliasing: raise roughness with the screen-space
+        // normal-map variance so distance/minification cannot turn the normal
+        // map into a field of camera-dependent sparkles.
+        let normal_variance = length(fwidth(normal_sample.rgb));
+        let roughness = clamp(max(normal_sample.a, 0.3) + normal_variance * 4.0, 0.3, 1.0);
 
         // See `model.slang`: the baked lightmap is split into the share that
         // hides indirect light and the share that hides the sun.
@@ -330,8 +334,13 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
         var shadow_coords = shadow_position.xyz / shadow_position.w;
         shadow_coords = float3(
             coordinate_space::clip_to_screen_space(shadow_coords.xy),
-            max(shadow_coords.z, 0.0) + depth_bias
+            max(shadow_coords.z, 0.0)
         );
+        // Slope-scaled receiver bias: a flat top face can have a large depth
+        // gradient across one pixel, which a constant bias cannot cover and
+        // which shows up as stippled shadow acne.
+        let slope_bias = max(abs(ddx(shadow_coords.z)), abs(ddy(shadow_coords.z))) * 1.5;
+        shadow_coords.z += depth_bias + slope_bias;
 
         var visibility: float = 1.0;
 
