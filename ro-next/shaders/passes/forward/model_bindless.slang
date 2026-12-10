@@ -330,14 +330,12 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
         // Bias with the geometric normal, not the normal-mapped one: a
         // perturbed normal can point away from the sun and offset the receiver
         // into the shadow map (stippled acne on textured top faces).
-        let shadow_normal = normalize(input.normal);
-        let offset_scales = get_shadow_offsets(shadow_normal, light_direction);
-        // Bias in world units from the cascade's shadow texel size. A fixed
-        // 0.2-0.35 unit offset is far too small for a whole-map sun cascade and
-        // leaves stippled acne on large flat faces.
-        let shadow_texel = directional_light_partitions[partition_index].world_space_texel_size;
-        let displacement_N = shadow_normal * shadow_texel * (1.0 + offset_scales.x) * 3.0;
-        let displacement_L = light_direction * shadow_texel * offset_scales.y;
+        // Pure receiver-plane bias: a world-space normal offset is unreliable
+        // on stairs and normal-mapped faces, where it can move the receiver
+        // into its own shadow map. The screen-space depth gradient below is
+        // the whole bias.
+        let displacement_N = float3(0.0);
+        let displacement_L = float3(0.0);
         let biased_world_position = input.world_position + float4(displacement_N + displacement_L, 0.0);
 
         let depth_bias = global_uniforms.use_sdsm ? SDSM_CONSTANT_DEPTH_BIAS : PPSM_CONSTANT_DEPTH_BIAS;
@@ -351,7 +349,7 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
         // Slope-scaled receiver bias: a flat top face can have a large depth
         // gradient across one pixel, which a constant bias cannot cover and
         // which shows up as stippled shadow acne.
-        let slope_bias = max(abs(ddx(shadow_coords.z)), abs(ddy(shadow_coords.z))) * 2.5;
+        let slope_bias = max(abs(ddx(shadow_coords.z)), abs(ddy(shadow_coords.z))) * 3.0;
         shadow_coords.z += depth_bias + slope_bias;
 
         var visibility: float = 1.0;
