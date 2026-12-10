@@ -19,18 +19,10 @@ func view_position(uv: float2, depth: float) -> float3 {
     return view.xyz / view.w;
 }
 
-[[shader("pixel")]]
-func fs_main(input: FullscreenVertex) -> float4 {
-    let size = float2(global_uniforms.forward_size);
-    let pixel = clamp(int2(floor(input.position.xy)), int2(0, 0), int2(size) - int2(1, 1));
-    let depth = scene_depth.Load(pixel, 0);
-
-    // Reverse-Z: 0 is the far plane (sky), which must stay unoccluded.
-    if (depth <= 0.0001) {
-        return float4(1.0);
-    }
-
-    let centre = view_position(input.uv, depth);
+/// One horizon-based AO estimate at `uv`. Kept separate so the bilateral
+/// filter in `fs_main` can evaluate neighbouring pixels with their own depth.
+func occlusion_at(uv: float2, depth: float, size: float2) -> float {
+    let centre = view_position(uv, depth);
     let dx = ddx(centre);
     let dy = ddy(centre);
     var normal = normalize(cross(dx, dy));
@@ -38,22 +30,20 @@ func fs_main(input: FullscreenVertex) -> float4 {
         normal = -normal;
     }
 
-    // Eight horizon taps at two radii. This is cheap and enough for the
-    // contact darkening RO's large flat surfaces need; it is not a full GTAO.
     let radius = 18.0;
     var occlusion = 0.0;
     for (var i = 0; i < 8; i++) {
         let angle = float(i) * 0.78539816;
         let offset = float2(cos(angle), sin(angle)) * radius / size;
-        let uv = clamp(input.uv + offset, float2(0.001), float2(0.999));
-        let p = clamp(int2(floor(uv * size)), int2(0, 0), int2(size) - int2(1, 1));
+        let tap_uv = clamp(uv + offset, float2(0.001), float2(0.999));
+        let p = clamp(int2(floor(tap_uv * size)), int2(0, 0), int2(size) - int2(1, 1));
         let sample_depth = scene_depth.Load(p, 0);
 
         if (sample_depth <= 0.0001) {
             continue;
         }
 
-        let sample_position = view_position(uv, sample_depth);
+        let sample_position = view_position(tap_uv, sample_depth);
         let delta = sample_position - centre;
         let distance = length(delta);
 
@@ -65,6 +55,41 @@ func fs_main(input: FullscreenVertex) -> float4 {
         occlusion += saturate(horizon - 0.08) * saturate(1.0 - distance / 45.0);
     }
 
-    let ao = saturate(1.0 - (occlusion / 8.0) * 0.65);
+    return saturate(1.0 - (occlusion / 8.0) * 0.65);
+}
+
+[[shader("pixel")]]
+func fs_main(input: FullscreenVertex) -> float4 {
+    let size = float2(global_uniforms.forward_size);
+    let pixel = clamp(int2(floor(input.position.xy)), int2(0, 0), int2(size) - int2(1, 1));
+    let depth = scene_depth.Load(pixel, 0);
+
+    // Reverse-Z: 0 is the far plane (sky), which must stay unoccluded.
+    if (depth <= 0.0001) {
+        return float4(1.0);
+    }
+
+    // Depth-aware 5-tap bilateral filter. The centre weight is 1 and each
+    // neighbour is weighted by its depth similarity, so contact darkening
+    // is smoothed without bleeding across a foreground silhouette.
+    let texel = 1.0 / size;
+    var ao_sum = occlusion_at(input.uv, depth, size);
+    var weight_sum = 1.0;
+
+    for (var i = 0; i < 4; i++) {
+        let angle = 0.78539816 + float(i) * 1.57079633;
+        let uv = clamp(input.uv + float2(cos(angle), sin(angle)) * texel * 1.5, float2(0.001), float2(0.999));
+        let p = clamp(int2(floor(uv * size)), int2(0, 0), int2(size) - int2(1, 1));
+        let neighbour_depth = scene_depth.Load(p, 0);
+        if (neighbour_depth <= 0.0001) {
+            continue;
+        }
+
+        let weight = 1.0 / (1.0 + abs(neighbour_depth - depth) * 120.0);
+        ao_sum += occlusion_at(uv, neighbour_depth, size) * weight;
+        weight_sum += weight;
+    }
+
+    let ao = saturate(ao_sum / weight_sum);
     return float4(ao, ao, ao, 1.0);
 }
