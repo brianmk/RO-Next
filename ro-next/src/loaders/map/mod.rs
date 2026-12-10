@@ -8,7 +8,7 @@ use std::num::{NonZeroU32, NonZeroUsize};
 use std::sync::{Arc, Mutex};
 
 use bytemuck::Pod;
-use cgmath::Vector3;
+use cgmath::{EuclideanSpace, InnerSpace, Transform, Vector3};
 use hashbrown::HashMap;
 use ragnarok_bytes::{ByteReader, FromBytes};
 use ragnarok_formats::map::{GatData, GroundData, MapData, MapResources};
@@ -275,6 +275,7 @@ impl MapLoader {
 
         let mut model_cache = HashMap::<(String, bool), Arc<Model>>::new();
         let mut objects = SimpleSlab::with_capacity(map_data.resources.objects.len() as u32);
+        let mut contact_footprints = Vec::new();
 
         let object_bounding_boxes: Vec<(ObjectKey, AABB)> = map_data
             .resources
@@ -308,13 +309,14 @@ impl MapLoader {
                     object_data.transform,
                 );
                 let bounding_box = object.calculate_object_aabb();
+                contact_footprints.push(ContactFootprint::from_object(&object));
                 let key = objects.insert(object).expect("objects slab is full");
 
                 (key, bounding_box)
             })
             .collect();
         let object_kdtree = KDTree::from_objects(&object_bounding_boxes);
-        apply_contact_occlusion(&mut model_vertices, &object_bounding_boxes);
+        apply_contact_occlusion(&mut model_vertices, &contact_footprints);
 
         let BufferAndTextures {
             vertex_buffer,
@@ -542,11 +544,47 @@ mod tests {
     }
 }
 
+/// Oriented ground footprint of a static model, derived from its local
+/// bounding box and world transform. This avoids the oversized axis-aligned box
+/// that made rotated buildings darken pavement they do not touch.
+struct ContactFootprint {
+    center_x: f32,
+    center_z: f32,
+    axis_x: [f32; 2],
+    axis_z: [f32; 2],
+    half_x: f32,
+    half_z: f32,
+}
+
+impl ContactFootprint {
+    fn from_object(object: &Object) -> Self {
+        let matrix = object.model.get_model_matrix(&object.transform);
+        let bounds = object.model.bounding_box;
+        let center = (bounds.min() + bounds.max().to_vec()) * 0.5;
+        let world_center = matrix.transform_point(center);
+
+        let axis_x = Vector3::new(matrix.x.x, 0.0, matrix.x.z);
+        let axis_z = Vector3::new(matrix.z.x, 0.0, matrix.z.z);
+        let length_x = axis_x.magnitude().max(0.0001);
+        let length_z = axis_z.magnitude().max(0.0001);
+        let size = bounds.size();
+
+        Self {
+            center_x: world_center.x,
+            center_z: world_center.z,
+            axis_x: [axis_x.x / length_x, axis_x.z / length_x],
+            axis_z: [axis_z.x / length_z, axis_z.z / length_z],
+            half_x: size.x * 0.5 * length_x,
+            half_z: size.z * 0.5 * length_z,
+        }
+    }
+}
+
 /// Bakes a soft object-base darkening into nearby GND ground vertices. This is
 /// the stable, object-space counterpart to screen-space contact shadows: a
 /// building/lamp footprint darkens the pavement it meets, with no camera-
 /// dependent marching.
-fn apply_contact_occlusion(vertices: &mut [ModelVertex], objects: &[(ObjectKey, AABB)]) {
+fn apply_contact_occlusion(vertices: &mut [ModelVertex], footprints: &[ContactFootprint]) {
     const MAX_FOOTPRINT: f32 = 1200.0;
 
     for vertex in vertices {
@@ -558,18 +596,18 @@ fn apply_contact_occlusion(vertices: &mut [ModelVertex], objects: &[(ObjectKey, 
         let z = vertex.position[2];
         let mut occlusion = 1.0f32;
 
-        for (_, bounds) in objects {
-            let min = bounds.min();
-            let max = bounds.max();
-            let size_x = max.x - min.x;
-            let size_z = max.z - min.z;
-            if size_x > MAX_FOOTPRINT || size_z > MAX_FOOTPRINT {
+        for footprint in footprints {
+            if footprint.half_x * 2.0 > MAX_FOOTPRINT || footprint.half_z * 2.0 > MAX_FOOTPRINT {
                 continue;
             }
 
-            let dx = (min.x - x).max(0.0).max(x - max.x);
-            let dz = (min.z - z).max(0.0).max(z - max.z);
-            let distance = (dx * dx + dz * dz).sqrt();
+            let dx = x - footprint.center_x;
+            let dz = z - footprint.center_z;
+            let local_x = dx * footprint.axis_x[0] + dz * footprint.axis_x[1];
+            let local_z = dx * footprint.axis_z[0] + dz * footprint.axis_z[1];
+            let outside_x = (local_x.abs() - footprint.half_x).max(0.0);
+            let outside_z = (local_z.abs() - footprint.half_z).max(0.0);
+            let distance = (outside_x * outside_x + outside_z * outside_z).sqrt();
             let contact = if distance <= 0.0 {
                 0.45
             } else if distance < 1.5 {
