@@ -386,14 +386,23 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
             visibility = 1.0;
         }
 
-        // PBR-lite specular: roughness drives the exponent and the strength, so
-        // stone gets a sheen and dirt/grass stay matte.
+        // PBR-lite: GGX distribution, Smith-Schlick visibility and Schlick
+        // Fresnel. The material is dielectric with F0 = 0.04.
         let view_direction = normalize(global_uniforms.camera_position.xyz - input.world_position.xyz);
         let half_direction = normalize(light_direction + view_direction);
-        let shininess = clamp(2.0 / (roughness * roughness) - 2.0, 1.0, 2048.0);
-        let specular_strength = 0.12 * (1.0 - roughness);
-        let specular = pow(saturate(dot(normal, half_direction)), shininess) * specular_strength * visibility;
-
+        let no_l = saturate(dot(normal, light_direction));
+        let no_v = saturate(dot(normal, view_direction));
+        let no_h = saturate(dot(normal, half_direction));
+        let vo_h = saturate(dot(view_direction, half_direction));
+        let alpha = max(roughness * roughness, 0.002);
+        let alpha2 = alpha * alpha;
+        let n_dot_h2 = no_h * no_h;
+        let denom = n_dot_h2 * (alpha2 - 1.0) + 1.0;
+        let distribution = alpha2 / max(3.14159265 * denom * denom, 1e-5);
+        let k = alpha * 0.5;
+        let visibility_term = 0.25 / max((no_l * (1.0 - k) + k) * (no_v * (1.0 - k) + k), 1e-4);
+        let fresnel = 0.04 + 0.96 * pow(1.0 - vo_h, 5.0);
+        let specular = min(distribution * visibility_term * fresnel * no_l, 2.0);
         let directional_light_contribution = directional_light.color.rgb * (light_percent + specular) * visibility * baked_sun;
 
         var point_light_contribution = float3(0.0);
@@ -428,7 +437,14 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
             }
 
             let point_half_direction = normalize(light_direction + view_direction);
-            let point_specular = pow(saturate(dot(normal, point_half_direction)), shininess) * specular_strength;
+            let point_no_h = saturate(dot(normal, point_half_direction));
+            let point_vo_h = saturate(dot(view_direction, point_half_direction));
+            let point_n_dot_h2 = point_no_h * point_no_h;
+            let point_denom = point_n_dot_h2 * (alpha2 - 1.0) + 1.0;
+            let point_distribution = alpha2 / max(3.14159265 * point_denom * point_denom, 1e-5);
+            let point_visibility = 0.25 / max((light_percent * (1.0 - k) + k) * (no_v * (1.0 - k) + k), 1e-4);
+            let point_fresnel = 0.04 + 0.96 * pow(1.0 - point_vo_h, 5.0);
+            let point_specular = min(point_distribution * point_visibility * point_fresnel * light_percent, 2.0);
             let intensity = 10.0;
             let contribution = (light.color.rgb * intensity) * (light_percent + point_specular) * attenuation * visibility;
 

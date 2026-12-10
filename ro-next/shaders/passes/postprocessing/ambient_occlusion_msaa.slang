@@ -37,15 +37,17 @@ func occlusion_at(uv: float2, depth: float, size: float2) -> float {
     // depth size; the AO target itself may be smaller.
     var occlusion = 0.0;
     var total_weight = 0.0;
-    for (var ring = 0; ring < 2; ring++) {
-        let radius = ring == 0 ? 5.0 : 12.0;
-        let ring_weight = ring == 0 ? 1.0 : 0.35;
-        for (var i = 0; i < 8; i++) {
-            let angle = float(i) * 0.78539816;
+    // Dense multi-ring horizon integration. The near rings provide contact
+    // darkening; the far rings provide broad GTAO-like crevice shading.
+    for (var ring = 0; ring < 4; ring++) {
+        let radius = 4.0 + float(ring) * 4.0;
+        let ring_weight = 1.0 / (1.0 + float(ring) * 1.5);
+        for (var i = 0; i < 12; i++) {
+            let angle = float(i) * 0.5235988;
             let offset = float2(cos(angle), sin(angle)) * radius / size;
             let tap_uv = clamp(uv + offset, float2(0.001), float2(0.999));
             let p = clamp(int2(floor(tap_uv * size)), int2(0, 0), int2(size) - int2(1, 1));
-            let sample_depth = scene_depth.Load(p, 0);
+            let sample_depth = scene_depth.Load(int3(p, 0));
 
             if (sample_depth <= 0.0001) {
                 continue;
@@ -55,17 +57,17 @@ func occlusion_at(uv: float2, depth: float, size: float2) -> float {
             let delta = sample_position - centre;
             let distance = length(delta);
 
-            if (distance < 0.05 || distance > 20.0) {
+            if (distance < 0.05 || distance > 24.0) {
                 continue;
             }
 
             let horizon = dot(delta / distance, normal);
-            occlusion += saturate(horizon - 0.08) * saturate(1.0 - distance / 20.0) * ring_weight;
+            occlusion += saturate(horizon - 0.08) * saturate(1.0 - distance / 24.0) * ring_weight;
             total_weight += ring_weight;
         }
     }
 
-    return saturate(1.0 - (occlusion / max(total_weight, 1.0)) * 0.75);
+    return saturate(1.0 - (occlusion / max(total_weight, 1.0)) * 0.65);
 }
 
 
