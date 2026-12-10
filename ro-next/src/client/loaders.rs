@@ -219,6 +219,8 @@ impl Client {
                             let map = self.map.insert(map);
                             self.map_name_display = map.display_name.as_ref().map(|name| MapNameDisplay {
                                 name: name.clone(),
+                                subtitle: None,
+                                background: None,
                                 started_at: std::time::Instant::now(),
                             });
 
