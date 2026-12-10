@@ -30,32 +30,37 @@ func occlusion_at(uv: float2, depth: float, size: float2) -> float {
         normal = -normal;
     }
 
-    let radius = 18.0;
     var occlusion = 0.0;
-    for (var i = 0; i < 8; i++) {
-        let angle = float(i) * 0.78539816;
-        let offset = float2(cos(angle), sin(angle)) * radius / size;
-        let tap_uv = clamp(uv + offset, float2(0.001), float2(0.999));
-        let p = clamp(int2(floor(tap_uv * size)), int2(0, 0), int2(size) - int2(1, 1));
-        let sample_depth = scene_depth.Load(int3(p, 0));
+    var total_weight = 0.0;
+    for (var ring = 0; ring < 2; ring++) {
+        let radius = ring == 0 ? 6.0 : 18.0;
+        let ring_weight = ring == 0 ? 1.0 : 0.6;
+        for (var i = 0; i < 8; i++) {
+            let angle = float(i) * 0.78539816;
+            let offset = float2(cos(angle), sin(angle)) * radius / size;
+            let tap_uv = clamp(uv + offset, float2(0.001), float2(0.999));
+            let p = clamp(int2(floor(tap_uv * size)), int2(0, 0), int2(size) - int2(1, 1));
+            let sample_depth = scene_depth.Load(int3(p, 0));
 
-        if (sample_depth <= 0.0001) {
-            continue;
+            if (sample_depth <= 0.0001) {
+                continue;
+            }
+
+            let sample_position = view_position(tap_uv, sample_depth);
+            let delta = sample_position - centre;
+            let distance = length(delta);
+
+            if (distance < 0.05 || distance > 45.0) {
+                continue;
+            }
+
+            let horizon = dot(delta / distance, normal);
+            occlusion += saturate(horizon - 0.08) * saturate(1.0 - distance / 45.0) * ring_weight;
+            total_weight += ring_weight;
         }
-
-        let sample_position = view_position(tap_uv, sample_depth);
-        let delta = sample_position - centre;
-        let distance = length(delta);
-
-        if (distance < 0.05 || distance > 45.0) {
-            continue;
-        }
-
-        let horizon = dot(delta / distance, normal);
-        occlusion += saturate(horizon - 0.08) * saturate(1.0 - distance / 45.0);
     }
 
-    return saturate(1.0 - (occlusion / 8.0) * 0.65);
+    return saturate(1.0 - (occlusion / max(total_weight, 1.0)) * 0.8);
 }
 
 [[shader("pixel")]]
