@@ -34,8 +34,8 @@ func occlusion_at(uv: float2, depth: float, size: float2) -> float {
     var occlusion = 0.0;
     var total_weight = 0.0;
     for (var ring = 0; ring < 2; ring++) {
-        let radius = ring == 0 ? 3.0 : 8.0;
-        let ring_weight = ring == 0 ? 1.0 : 0.6;
+        let radius = ring == 0 ? 5.0 : 12.0;
+        let ring_weight = ring == 0 ? 1.0 : 0.35;
         for (var i = 0; i < 8; i++) {
             let angle = float(i) * 0.78539816;
             let offset = float2(cos(angle), sin(angle)) * radius / size;
@@ -51,17 +51,17 @@ func occlusion_at(uv: float2, depth: float, size: float2) -> float {
             let delta = sample_position - centre;
             let distance = length(delta);
 
-            if (distance < 0.05 || distance > 15.0) {
+            if (distance < 0.05 || distance > 20.0) {
                 continue;
             }
 
             let horizon = dot(delta / distance, normal);
-            occlusion += saturate(horizon - 0.08) * saturate(1.0 - distance / 15.0) * ring_weight;
+            occlusion += saturate(horizon - 0.08) * saturate(1.0 - distance / 20.0) * ring_weight;
             total_weight += ring_weight;
         }
     }
 
-    return saturate(1.0 - (occlusion / max(total_weight, 1.0)) * 0.45);
+    return saturate(1.0 - (occlusion / max(total_weight, 1.0)) * 0.75);
 }
 
 
