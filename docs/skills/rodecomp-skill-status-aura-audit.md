@@ -217,11 +217,10 @@ Two data bugs were found and fixed on the way:
 * `EFST_ENDURE` (1) has **no** persistent effect in the official client: its aura stays, but it is
   marked as procedural in this report, not official.
 
-The `EF_MAKEBLUR` family has no texture of its own (the official client tints the weapon
-afterimage), so those rows reproduce the **official tint** on the generic white-light texture.
-Statuses whose official visual is a sprite-level flag are handled separately in section 4.4:
-the colour tints and cloaking fades are real data, the weapon blend/blink and sprite outlines
-are not reproduced yet.
+The `EF_MAKEBLUR` family has no texture of its own (the official client tints the body and
+spawns `CBlurPC` copies), so those rows now launch the ported `EF_MAKEBLUR` body with the
+official colour key and its `CBlurPC` afterimages (see `rodecomp-unported-body-animations.md`).
+Statuses whose official visual is a sprite-level flag are handled separately in section 4.4.
 
 ### 4.2a Cast-begin effects (`GetSkillActionInfo`'s `effectId`)
 
@@ -361,25 +360,18 @@ the official client here.
 3. **Animated `.spr` frame sequences** still rely on the `.spr`/`.act` player; texture flipbooks
    (`frames`) are supported. The songs' 2026 `w_bubble%02d` swirl is a client rework and is not
    applied by design.
-4. **Flag-only status auras**: the additive body/weapon blend (Berserk 107/132, Aura Blade 103)
-   and the weapon blink (Magical Power 113) are implemented (section 4.4); the sprite outlines
-   (Soul Link 149 / Undead 97) are drawn as offset silhouette copies, and Kaite 153 now uses the
-   official `RenderAura` trail pass. Blood Sucker (464) is the same official `EF_REDBODY` as
-   Berserk but its data row has not been switched to additive yet, to keep this change scoped to
-   the verified 107/132 rows.
-5. **Persistent `EF_MAKEBLUR` afterimages** are approximated by a tinted glow; exact reproduction
-   needs an afterimage pass on the weapon sprite.
-6. 21 skills with official effects are still uncovered. All of them fall in one of two groups:
-   * **flag/tint-only effects** with no renderable asset: `LK_BERSERK` 359, `PF_MEMORIZE` 403,
-     `SL_SKE` 471, `PF_DOUBLECASTING` 482, `CG_TAROTCARD` 489, `GS_FLING` 501,
-     `GS_MADNESSCANCEL` 504, `GS_ADJUSTMENT` 505, `GS_GATLINGFEVER` 517, `CR_SHRINK` 1002
-     (these need the sprite-level features of section 4.4, or a status-side tint row);
-   * the remaining **body-render animations** (flag `0x20`/`0x80`/`0x100`/`0x400`/
-     `0x1000`/`0x2000`/`0x4000`/`0x40000`/`0x8000`/`0x10000`/`0x20000`/`0x100000`) are
-     inventoried in `docs/skills/rodecomp-unported-body-animations.md`;
-   * **uncorroborated drift**: `SG_SUN/MOON/STAR_WARM` 428-430, `CG_LONGINGFREEDOM` 487 and
-     `BD_ADAPTATION` 304 (official `EF_DANCE2` does not match the skill); `MO_STEELBODY` 268,
-     `TK_TURNKICK` 417, `SG_HATE` 434, `TK_HIGHJUMP` 426 and `SL_KAUPE` 464 are resolved or
+4. **Flag-only status auras**: the additive body/weapon blend (Berserk 107/132, Aura Blade 103),
+   the weapon blink (Magical Power 113), the sprite outlines (Soul Link 149 / Undead 97),
+   Blood Sucker's additive `EF_REDBODY` row and Kaite's `RenderAura` + `EF_BLUEBODY` pair are
+   all implemented (sections 4.4 and `rodecomp-unported-body-animations.md`).
+5. **Persistent `EF_MAKEBLUR` afterimages** are implemented: the status cases launch the ported
+   body with the official colour key and a `CBlurPC` ghost every fifth frame.
+6. **Coverage is complete**: `./tools/audit_rodecomp_coverage.py` reports 296 complete, 0
+   partial, 0 uncovered; the four `flag_only` skills (Berserk 359, Memorize 403, Fling 501,
+   Shrink 1002) are sprite-level effects rendered by the body-flag path. The remaining
+   id-drift decisions are recorded in `docs/skills/rodecomp-skill-drift-resolution.md`
+   (`SG_*_WARM` 428-430 -> `EF_FLOWERCAST` 488, `CG_LONGINGFREEDOM` 487 -> `EF_CHEMICALBODY`
+   500, `BD_ADAPTATION` 304 -> 2019 cast flash, no 2026 dance body).
      sprite-level flags - see `docs/skills/rodecomp-skill-drift-resolution.md`.
 
 ---

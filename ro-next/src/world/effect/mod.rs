@@ -76,6 +76,15 @@ pub trait EffectBase {
         None
     }
 
+    /// The official `EF_*` id of a ported effect body.
+    ///
+    /// The status handler uses it to delete the status-owned effects the
+    /// official `AM_STATUS_CHANGE` cleanup retires (`EFST_RUN` deletes
+    /// `EF_RUN`, `GameObject.cpp:2826-2840`).
+    fn ported_effect_id(&self) -> Option<ragnarok_packets::EffectId> {
+        None
+    }
+
     /// Applies the effect's per-frame caster-actor requests to the entity that
     /// owns it (`EffectHolder::add_unit`).
     ///
@@ -938,6 +947,18 @@ impl EffectHolder {
             .iter_mut()
             .filter(|(effect, _)| effect.status_visual_key() == Some(key))
             .for_each(|(effect, _)| effect.mark_for_deletion());
+    }
+
+    /// Retires every ported effect of one `EF_*` id owned by `entity_id`.
+    ///
+    /// The official status switches delete their status-owned effects by id
+    /// (`while (this->HasId(EF_RUN)) SendMsg(AM_DELETE_EFFECT, ...)`,
+    /// `GameObject.cpp:2826-2840`).
+    pub fn remove_effects_by_id(&mut self, entity_id: Option<EntityId>, effect: ragnarok_packets::EffectId) {
+        self.effects
+            .iter_mut()
+            .filter(|(visual, owner)| *owner == entity_id && visual.ported_effect_id() == Some(effect))
+            .for_each(|(visual, _)| visual.mark_for_deletion());
     }
 
     /// Whether a live status-launched visual with this key is in the list.

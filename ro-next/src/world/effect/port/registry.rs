@@ -18,7 +18,7 @@ use super::rag::{
     Devotion, DoubleThrowItem, EarthSpike, ElementalWeapon, EnchantPoison, EnchantPoisonCast, Endure, EnergyDrain2, EnergyDrain3,
     EnergyDrainBlack, Entry, Exit, FeatherBurst, FeatherRing, FireArrow, FireBall, FirePillar, FireSparks, FirstAid, ForestLight6,
     FrostDiver, FrostDiver2, FrostMysty, GlassWall, Glasswall2, Gloria, GrandCross, GrimTooth, GrimToothAtk, Guard2, Hated, HealBurst,
-    Foot, Foot2, Foot3, Foot4,
+    Flowercast, Foot, Foot2, Foot3, Foot4,
     HealRingSparkle, Hit2, HolyCross, IceArrow, IceWall, IncAgility, JumpKick, Kaizel, Kouenka, LineLink, LkConcentration, LockOn, Loud,
     MagicRing, Magnum2, MagnumBreak, MetallicSoundLine, NapalmBeat, NapalmValcan, Overthrust, ParentTint, PortalRings, PortalSpell,
     PotionPill, Pressure, Providence, QuadRingStack, RedParticleSpray, RejectSword, RemoveTrap, Revive, RingWave, RisingOrbs, RocketPunch,
@@ -117,6 +117,9 @@ pub fn spawn(effect: EffectId) -> Option<Box<dyn PortedEffect>> {
         EffectId::Hit2 => Box::new(Hit2::new(0)),
         // Footprint ground decals: `TexturedRise` prim 67, launched by
         // `CPlayer::UpdateFootprints` (`RagEffect.cpp:17077-17150`).
+        // `case EF_FLOWERCAST:` - `RagEffect.cpp:23605-23619` (the 2019
+        // "comfort" flower rings of `SG_*_WARM`).
+        EffectId::Flowercast => Box::new(Flowercast::new()),
         EffectId::Foot => Box::new(Foot::default()),
         EffectId::Foot2 => Box::new(Foot2::default()),
         EffectId::Foot3 => Box::new(Foot3::default()),
@@ -547,6 +550,7 @@ pub fn spawns_no_geometry(effect: EffectId) -> bool {
             | EffectId::Jumpbody
             | EffectId::Stoprun
             | EffectId::Bunsinjyutsu
+            | EffectId::Makeblur
     )
 }
 
@@ -610,6 +614,7 @@ pub fn ported_ids() -> Vec<EffectId> {
         EffectId::Twilight2,
         EffectId::Twilight3,
         EffectId::Bunsinjyutsu,
+        EffectId::Makeblur,
         EffectId::Meteorstorm,
         EffectId::Lord,
         EffectId::Hit2,
@@ -669,6 +674,7 @@ pub fn ported_ids() -> Vec<EffectId> {
         EffectId::Linelink3,
         EffectId::Chemicalprotection,
         EffectId::Firstaid,
+        EffectId::Flowercast,
         EffectId::Foot,
         EffectId::Foot2,
         EffectId::Foot3,

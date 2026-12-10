@@ -270,6 +270,7 @@ impl Client {
             runtime.position = [position.x, position.y, position.z];
             runtime.target_offset = runtime.position;
             runtime.param = 1.0;
+            runtime.source_status = status_key;
 
             if let Some(angle) = angle {
                 runtime.delta_pos2 = [f32::from(angle), 0.0, 0.0];

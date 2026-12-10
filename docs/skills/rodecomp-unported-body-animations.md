@@ -51,23 +51,38 @@ Implementation notes:
   (`rag_batch_j.rs`); the giant body also needed the `growPhase` register
   (`render_phase::grow_scale`, bridge in `port/visual.rs`).
 
-## 2. Remaining skill/status gaps
+## 2. Status-level animations (implemented)
 
-* **Run footprints (`0x8000`)** are implemented: `EF_FOOT3`/`EF_FOOT4` (and the
-  walking `EF_FOOT`/`EF_FOOT2`) spawn every 7/12 steps through the new
+* **Run footprints (`0x8000`)**: `EF_FOOT3`/`EF_FOOT4` (and the walking
+  `EF_FOOT`/`EF_FOOT2`) spawn every 7/12 steps through the new
   `TexturedRise` primitive 67 and the `Client::update_footprints` spawner (see
   `rodecomp-ground-decals.md`). That change also fixed the shared
   `RenderSizedSquare` anchor bug that put every halo/level-ring decal at the
   world origin.
-* **`EF_MAKEBLUR` afterimages** (Overthrust 25, Overthrust Max 188, Energy
-  Coat 31, Spear Quicken 68, One-Hand Quicken 161) are approximated by a tinted
-  glow; the exact ghost pass on the weapon/body sprite is not reproduced.
-* **Shadow Form (394)** `EF_CLOAKING3` `SetColor(50,0,0,0)`: the status row
-  reproduces the 0.20 alpha fade; the black silhouette is not applied.
-* **Kaite blue layer**: the status now draws the `RenderAura` trail and the
-  `0x96` body alpha, and the blue `EF_BLUEBODY` overlay is implemented as a
-  flag effect; the persistent status-side blue row is still approximated by the
-  skill's `BodyFlash` data.
+* **`EF_MAKEBLUR` afterimages** (166): ported as `missing::MakeBlur`. Every
+  change of status 2 (Two Hand Quicken), 161 (One Hand Quicken), 68 (Spear
+  Quicken), 25 (Overthrust), 188 (Overthrust Max) and 31 (Energy Coat) deletes
+  the previous instance and launches the body (`GameObject.cpp:2582-2875`,
+  `ReapplySkillEffects` `Player.cpp:3204-3250`). The body replays the official
+  `SETCOUNT_EFFECT_COLOR` colour (yellow / red / blue,
+  `RagEffect.cpp:14879-14917`) as the parent `SetColor` tint and a `CBlurPC`
+  afterimage every fifth frame (`request_body_ghost`).
+* **Shadow Form (394)**: `BodyFade` now carries an optional tint, so the row
+  applies the official `SetColor(50, 0, 0, 0)` black silhouette together with
+  the 0.20 alpha fade.
+* **Kaite blue layer**: `EFST_KAITE` now spawns `EF_REFLECTBODY` (the
+  `RenderAura` trail) **and** `EF_BLUEBODY` (`GameModePackets.cpp:19256-19262`),
+  so the blue body overlay plays for its 200-step lifetime while the aura
+  persists for the whole status.
+* **Run-stop flash**: `EFST_RUN` (133) changes delete the `EF_RUN` body
+  (`GameObject.cpp:2826-2840`); on the status end the client now removes the
+  ported run body (clearing `render.flags & 0x8000` and the run footprints) and
+  launches `EF_STOPEFFECT` (444), which plays `RunStop(0)`/`RunStop(45)` and
+  `T_효과음1.wav` (`RagEffect.cpp:25147-25154`).
+
+There are no remaining known missing status/cast animations; the only
+deliberate deviation is `TF_BACKSLIDING`'s idle pose (see the action audit) and
+the 2026-only class effects that the pre-renewal server cannot reach.
 
 The flag/tint-only skills from
 `tools/data/rodecomp_effect_coverage.json` now animate through the paths above

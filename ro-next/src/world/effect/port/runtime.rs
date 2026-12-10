@@ -276,6 +276,15 @@ pub struct EffectRuntime {
     /// bridge that copies it onto the caster entity is described in
     /// [`Self::set_parent_color`].
     pub parent_color: Option<[i16; 4]>,
+    /// The `EFST_*` status id that launched this effect, when known.
+    ///
+    /// The official client colours a shared body per status by sending
+    /// `AM_SETCOUNT, SETCOUNT_EFFECT_COLOR, <effect id>` right after the launch
+    /// (`RagEffect.cpp:14879-14917`); `EF_MAKEBLUR` is the first body that
+    /// needs it (Two Hand/One Hand/Spear Quicken yellow, Overthrust red,
+    /// Energy Coat blue). The status-launch spawner stores the status id here
+    /// so the body can select the colour without extending the launch schema.
+    pub source_status: Option<u16>,
     /// `state.parent->render.flags` bits the body requests this frame.
     ///
     /// The official actor clears `render.flags` after every rendered frame
@@ -500,6 +509,7 @@ impl EffectRuntime {
             str_player: None,
             str_offset: DEFAULT_STR_OFFSET,
             parent_color: None,
+            source_status: None,
             parent_flags: 0,
             parent_state: None,
             parent_outline_alpha: None,

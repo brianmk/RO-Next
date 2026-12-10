@@ -30,6 +30,7 @@ pub mod cylinder;
 pub mod electric;
 pub mod expand_pulse;
 pub mod first_aid;
+pub mod flower_cast;
 pub mod flash;
 pub mod flash_fade;
 pub mod floating_bubbles;
@@ -298,6 +299,11 @@ pub enum PrimitiveId {
     TextureSpin,
     /// prim 7 (`PP_3DPARTICLEORBIT`)
     Orbit,
+    /// `PP_FLOWERCAST` (108) - `CRagEffect::TexturedSlashAir`'s four flower
+    /// rings (`EF_FLOWERCAST`). Motion `PrimFlowerCast`
+    /// (`EffectPrimitiveMotion.cpp:3459-3522`); drawn by the shared
+    /// `Render3DCasting` (`EffectPrimitiveRendering.cpp:510`).
+    FlowerCast,
     /// prim 66 (`ForestLight`) - spawned only, the original has no motion case.
     ForestLight,
     /// prim 64 (`TexturedPulseKind`) - spawned only, no motion case either.
@@ -588,6 +594,7 @@ impl PrimitiveId {
             Self::RisingFan => 130,
             Self::RisingFan2 => 131,
             Self::Halo => 39,
+            Self::FlowerCast => 108,
             Self::MagicZone => 26,
             Self::DoubleRing => 28,
             Self::TexturedRise => 67,
@@ -1224,6 +1231,10 @@ impl EffectPrimitiveState {
             }
             PrimitiveId::TwinSpin => {
                 sized_square::twin_spin_on_process(self, master);
+                true
+            }
+            PrimitiveId::FlowerCast => {
+                flower_cast::on_process(self, angles, master);
                 true
             }
             PrimitiveId::TextureSpin => {

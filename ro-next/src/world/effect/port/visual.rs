@@ -475,6 +475,10 @@ impl EffectBase for PortedVisual {
         self.gets_deleted = true;
     }
 
+    fn ported_effect_id(&self) -> Option<ragnarok_packets::EffectId> {
+        self.holder.effect()
+    }
+
     fn status_visual_key(&self) -> Option<crate::world::effect::StatusVisualKey> {
         self.status_key
     }

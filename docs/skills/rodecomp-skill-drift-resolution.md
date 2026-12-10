@@ -61,13 +61,14 @@ Coverage (`./tools/audit_rodecomp_coverage.py`): complete **283** (was 269),
 partial **0** (was 11), uncovered **5** (was 8), flag_only 12, no_effect 157.
 The 5 remaining uncovered skills are deliberately unchanged (see below).
 
-## Remaining unresolved
+## Resolved in 0.2.149
 
-| skill | blocker | what would decide it |
+| skill | decision | implementation |
 | --- | --- | --- |
-| 304 `BD_ADAPTATION` | only official mapping is `EF_DANCE2` (848), whose name/semantics do not match a cast-speed self-buff; the 2019 table has no entry | the 2019 skill switch, or a client recording |
-| 428/429/430 `SG_*_WARM` | conflicting 2019-era evidence: the 2019 table maps them to `EF_FLOWERCAST` (488, sound `T_안락한마법` "comfort magic"), while the 2026 client uses `EF_DOUBLEGUMGANG`+`EF_REDLIGHTBODY`+`EF_HATED2` (418/544/572) and `EF_HATED2`'s sound is `T_따듯한마법` "warm magic" (present in `CondaRO.exe`); both effect ids exist in 2019 | the 2019 skill switch (`GameModePackets`) disassembly, or a recording of the three skills |
-| 487 `CG_LONGINGFREEDOM` | 2019 table says `EF_CHEMICALBODY` (500, a body-tint flag with no asset), 2026 says `EF_BEGINSPELL_N6` (843, a member of the newer `EF_BEGINSPELL_N*` family; the 2019 client's cast effects are `EF_BEGINSPELL2..7` = 54..59). Neither name matches the skill | the 2019 skill switch, or the 2019 implementation of 500 |
+| 428/429/430 `SG_*_WARM` | **2019 id 488 `EF_FLOWERCAST`** (2019 table, sound `T_안락한마법`; the 2026 ids are 2026-only) | ported `EF_FLOWERCAST` 488 + primitive 108 (`PP_FLOWERCAST`, `PrimFlowerCast`) and mapped all three skills to it |
+| 487 `CG_LONGINGFREEDOM` | **2019 id 500 `EF_CHEMICALBODY`** (2019 table) | mapped to the already ported `ChemicalBody`; its blue body tint/blend is rendered by the flag path |
+| 304 `BD_ADAPTATION` | **no 2026 dance body**: the 2019 table has no entry and `EF_DANCE2` does not match a cast-speed self-buff; keep the small 2019-era cast flash of `skill_effects.ron` | dropped the `EF_DANCE2` mapping (`CURATED_REMOVED_LANES` in `gen_ported_skill_map.py`) |
 
 `TK_HIGHJUMP` (426), `SL_KAUPE` (464) and the other `flag_only` skills remain
-sprite-level effects (section 4.4), not an id-drift problem.
+sprite-level effects (section 4.4), not an id-drift problem; they are covered by
+the body-flag renderer now.

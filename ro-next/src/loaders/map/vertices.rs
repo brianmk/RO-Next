@@ -1099,14 +1099,14 @@ mod terrain_tests {
     #[test]
     fn subdivision_produces_a_grid_of_triangles() {
         let mut vertices = Vec::new();
-        push_tessellated_surface(&mut vertices, 4, 0.0, &heightmap(128), CORNERS, UVS, COLORS, BAKED, 0);
+        push_tessellated_surface(&mut vertices, 4, 0.0, &heightmap(128), CORNERS, UVS, COLORS, BAKED, 0, 0.0, [0; 4]);
         assert_eq!(vertices.len(), 6 * 4 * 4);
     }
 
     #[test]
     fn displacement_fades_out_at_the_surface_border() {
         let mut vertices = Vec::new();
-        push_tessellated_surface(&mut vertices, 4, 2.0, &heightmap(255), CORNERS, UVS, COLORS, BAKED, 0);
+        push_tessellated_surface(&mut vertices, 4, 2.0, &heightmap(255), CORNERS, UVS, COLORS, BAKED, 0, 0.0, [0; 4]);
 
         let mut border_flat = true;
         let mut displaced = false;
@@ -1129,7 +1129,7 @@ mod terrain_tests {
     #[test]
     fn normals_stay_normalized() {
         let mut vertices = Vec::new();
-        push_tessellated_surface(&mut vertices, 2, 1.0, &heightmap(200), CORNERS, UVS, COLORS, BAKED, 0);
+        push_tessellated_surface(&mut vertices, 2, 1.0, &heightmap(200), CORNERS, UVS, COLORS, BAKED, 0, 0.0, [0; 4]);
         for vertex in &vertices {
             let length = (vertex.normal[0].powi(2) + vertex.normal[1].powi(2) + vertex.normal[2].powi(2)).sqrt();
             assert!((length - 1.0).abs() < 1e-4);

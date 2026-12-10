@@ -166,6 +166,16 @@ CURATED_SKILL_EFFECTS: dict[int, tuple[str, str]] = {
     # `Success`. `EF_STOPEFFECT` (444) remains unmapped (the stop effect has no
     # caster packet of its own in the port).
     411: ("Run", "Success"),
+    # 2019-era decisions for the remaining id drift (see
+    # `docs/skills/rodecomp-skill-drift-resolution.md`): the 2019 table maps the
+    # three Star Gladiator "warm" skills to `EF_FLOWERCAST` (488) and
+    # `CG_LONGINGFREEDOM` to `EF_CHEMICALBODY` (500); the 2026 decompilation
+    # plays newer effects (DoubleGumGang / BeginSpell_N6) that the 2019 client
+    # does not have.
+    428: ("Flowercast", "Success"),
+    429: ("Flowercast", "Success"),
+    430: ("Flowercast", "Success"),
+    487: ("Chemicalbody", "Success"),
 }
 
 #: Skill/phase lanes that must not be emitted even though the coverage data
@@ -173,7 +183,14 @@ CURATED_SKILL_EFFECTS: dict[int, tuple[str, str]] = {
 #: the official client launches it on the caster at cast start, never on a
 #: ground packet (`GameModePackets.cpp:19157-19162`); the lane would only ever
 #: spawn a decal at the target position.
-CURATED_REMOVED_LANES: set[tuple[int, str]] = {(411, "Ground")}
+CURATED_REMOVED_LANES: set[tuple[int, str]] = {
+    (411, "Ground"),
+    # `BD_ADAPTATION`'s only official mapping is the 2026 `EF_DANCE2` (848); the
+    # 2019 table has no entry and the effect does not match a cast-speed
+    # self-buff, so the port keeps the small 2019-era cast flash of
+    # `skill_effects.ron` instead of playing the dance body.
+    (304, "Success"),
+}
 
 # Additional lanes of a skill that the `SkillEffect` coverage data cannot see.
 # A skill can have a ported id on a lane that no `windows_client_skill_effects.json`

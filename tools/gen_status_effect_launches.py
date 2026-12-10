@@ -52,7 +52,75 @@ EXTRA_STATUS_LAUNCHES = [
                 "effect_id": 419,
                 "apply_line": 2734,
                 "reapply_lines": [3267],
+            },
+            {
+                # `SL_KAITE` launches `EF_REFLECTBODY` + `EF_BLUEBODY` on the
+                # target (`GameModePackets.cpp:19256-19262`); the status case
+                # only re-launches the aura, so the blue overlay is started
+                # with the status so it plays for its 200-step lifetime.
+                "effect": "EF_BLUEBODY",
+                "effect_id": 542,
+                "apply_line": 2734,
+                "reapply_lines": [3267],
             }
+        ],
+    },
+    # Afterimage statuses: `AM_STATUS_CHANGE` deletes the old `EF_MAKEBLUR`
+    # and launches a fresh one (`GameObject.cpp:2582-2875`), then
+    # `CPlayer::ReapplySkillEffects` re-launches it on actor rebuild. The body
+    # selects the official `SETCOUNT_EFFECT_COLOR` colour from the status id.
+    {
+        "status": "EFST_TWOHANDQUICKEN",
+        "status_id": 2,
+        "apply_range": [2582, 2592],
+        "deletes_before_launch": True,
+        "effects": [
+            {"effect": "EF_MAKEBLUR", "effect_id": 166, "apply_line": 2588, "reapply_lines": [3205]},
+        ],
+    },
+    {
+        "status": "EFST_ONEHANDQUICKEN",
+        "status_id": 161,
+        "apply_range": [2582, 2592],
+        "deletes_before_launch": True,
+        "effects": [
+            {"effect": "EF_MAKEBLUR", "effect_id": 166, "apply_line": 2588, "reapply_lines": [3212]},
+        ],
+    },
+    {
+        "status": "EFST_SPEARQUICKEN",
+        "status_id": 68,
+        "apply_range": [2595, 2606],
+        "deletes_before_launch": True,
+        "effects": [
+            {"effect": "EF_MAKEBLUR", "effect_id": 166, "apply_line": 2600, "reapply_lines": [3247]},
+        ],
+    },
+    {
+        "status": "EFST_OVERTHRUST",
+        "status_id": 25,
+        "apply_range": [2851, 2862],
+        "deletes_before_launch": True,
+        "effects": [
+            {"effect": "EF_MAKEBLUR", "effect_id": 166, "apply_line": 2857, "reapply_lines": [3226]},
+        ],
+    },
+    {
+        "status": "EFST_OVERTHRUSTMAX",
+        "status_id": 188,
+        "apply_range": [2852, 2863],
+        "deletes_before_launch": True,
+        "effects": [
+            {"effect": "EF_MAKEBLUR", "effect_id": 166, "apply_line": 2857, "reapply_lines": [3233]},
+        ],
+    },
+    {
+        "status": "EFST_ENERGYCOAT",
+        "status_id": 31,
+        "apply_range": [2864, 2875],
+        "deletes_before_launch": True,
+        "effects": [
+            {"effect": "EF_MAKEBLUR", "effect_id": 166, "apply_line": 2869, "reapply_lines": [3240]},
         ],
     },
 ]

@@ -996,10 +996,9 @@ impl Client {
                 let running = entity.render_flags() & 0x8000 != 0;
 
                 if !chase_walking && !running {
-                    if let Some(track) = self.footprint_tracks.get_mut(&entity_id) {
-                        track.counter = 0;
-                        track.last_position = Some(position);
-                    }
+                    let track = self.footprint_tracks.entry(entity_id).or_default();
+                    track.counter = 0;
+                    track.last_position = Some(position);
 
                     continue;
                 }

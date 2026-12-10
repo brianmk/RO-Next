@@ -64,8 +64,16 @@ pub enum StatusVisualKind {
         /// applies to the whole actor, like the official `SetColor`.
         scope: StatusVisualScope,
     },
-    /// Multiply the character alpha while the status is active.
-    BodyFade { alpha: f32, fade_in_ms: u32, fade_out_ms: u32 },
+    /// Multiply the character alpha while the status is active, optionally
+    /// tinting it too. Shadow Form (`EF_CLOAKING3`) calls
+    /// `SetColor(50, 0, 0, 0)`: alpha 50/255 *and* a black body, so its row
+    /// carries both the fade and the tint.
+    BodyFade {
+        alpha: f32,
+        fade_in_ms: u32,
+        fade_out_ms: u32,
+        tint: Option<Color>,
+    },
     /// Draw the equipped weapon only every other frame. The official client
     /// sets `render.flags |= 4` for `EF_LIGHTBLADE` (Magical Power) and skips
     /// the weapon layer on alternate frames.
@@ -138,6 +146,8 @@ enum StatusVisualKindFile {
         fade_in_ms: u32,
         #[serde(default)]
         fade_out_ms: u32,
+        #[serde(default)]
+        tint: Option<(u8, u8, u8)>,
     },
     WeaponBlink,
     LoopingEffect {
@@ -253,6 +263,7 @@ fn parse(content: &str) -> Result<StatusVisualTable, String> {
                 alpha,
                 fade_in_ms,
                 fade_out_ms,
+                tint,
             } => {
                 if !(0.0..=1.0).contains(&alpha) || !alpha.is_finite() {
                     return Err(format!("schema error: status {} alpha {} is outside 0..=1", row.id, alpha));
@@ -264,6 +275,7 @@ fn parse(content: &str) -> Result<StatusVisualTable, String> {
                     alpha,
                     fade_in_ms,
                     fade_out_ms,
+                    tint: tint.map(|(red, green, blue)| Color::rgb_u8(red, green, blue)),
                 }
             }
             StatusVisualKindFile::LoopingEffect {
@@ -438,9 +450,14 @@ pub fn resolve_state<'a>(kinds: impl IntoIterator<Item = &'a StatusVisualKind>) 
                     }
                 }
             }
-            StatusVisualKind::BodyFade { alpha, .. } => {
+            StatusVisualKind::BodyFade { alpha, tint, .. } => {
                 if state.alpha.is_none() {
                     state.alpha = Some(alpha);
+                }
+                if let Some(tint) = tint
+                    && state.tint.is_none()
+                {
+                    state.tint = Some(tint);
                 }
             }
             StatusVisualKind::WeaponBlink => state.weapon_blink = true,
@@ -637,6 +654,27 @@ mod tests {
         assert_eq!(state.tint, Some(Color::WHITE));
         assert!(!state.body_additive);
         assert!(state.weapon_additive);
+    }
+
+    #[test]
+    fn shadow_form_fades_and_tints_black() {
+        // `EF_CLOAKING3` calls `SetColor(50, 0, 0, 0)`: alpha 50/255 **and**
+        // black, unlike the plain `EF_CLOAKING2` fade statuses.
+        let visual = super::status_visual(394).expect("status 394 has a row");
+        let super::StatusVisualKind::BodyFade { alpha, tint, .. } = visual.kind else {
+            panic!("status 394 must be a body fade");
+        };
+        assert!((alpha - 0.20).abs() < f32::EPSILON);
+        assert_eq!(tint, Some(crate::graphics::Color::rgb_u8(0, 0, 0)));
+
+        let state = super::resolve_state([&visual.kind]);
+        assert!((state.alpha.unwrap() - 0.20).abs() < f32::EPSILON);
+        assert_eq!(state.tint, Some(crate::graphics::Color::rgb_u8(0, 0, 0)));
+
+        // A plain fade status keeps the actor colour.
+        let plain = super::status_visual(360).expect("status 360 has a row");
+        let resolved = super::resolve_state([&plain.kind]);
+        assert_eq!(resolved.tint, None);
     }
 
     #[test]

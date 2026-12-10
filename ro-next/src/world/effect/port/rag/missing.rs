@@ -1265,6 +1265,62 @@ impl PortedEffect for Bunsinjyutsu {
     }
 }
 
+
+/// `EF_MAKEBLUR` (166) - `RagEffect.cpp:24152-24154` -> `SpawnBlurAfterimage`
+/// (`:9850-9904`), lifetime 9999 (`EffectTypes.cpp:175`).
+///
+/// The official status cases launch the one body and then send
+/// `AM_SETCOUNT, SETCOUNT_EFFECT_COLOR, <effect id>`
+/// (`GameObject.cpp:2582-2606`, `:2851-2875`; `GameModePackets.cpp:2964-2981`),
+/// which `RagEffect.cpp:14879-14917` turns into the RGB used for both the
+/// parent `SetColor` tint and the `CBlurPC` afterimages:
+///
+/// * Two Hand / One Hand / Spear Quicken - `(200, 200, 0)`,
+/// * Overthrust / Overthrust Max - `(250, 150, 150)`,
+/// * Energy Coat - `(180, 180, 250)`.
+///
+/// `SpawnBlurAfterimage` spawns a `CBlurPC` copy every fifth frame; the port
+/// uses the existing body-ghost snapshot (the same path as
+/// `EF_BUNSINJYUTSU`'s `SpawnPaleBlur`).
+#[derive(Debug, Default)]
+pub struct MakeBlur;
+
+impl MakeBlur {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl PortedEffect for MakeBlur {
+    fn lifetime(&self) -> i32 {
+        9999
+    }
+
+    fn on_process(&mut self, runtime: &mut EffectRuntime) -> bool {
+        runtime.copy_parent_position();
+
+        let (red, green, blue): (u8, u8, u8) = match runtime.source_status {
+            // Two Hand Quicken (2), One Hand Quicken (161), Spear Quicken (68).
+            Some(2 | 68 | 161) => (200, 200, 0),
+            // Overthrust (25), Overthrust Max (188).
+            Some(25 | 188) => (250, 150, 150),
+            // Energy Coat (31).
+            Some(31) => (180, 180, 250),
+            // `SETCOUNT_EFFECT_COLOR_RESET` or an unknown launch.
+            _ => (200, 200, 0),
+        };
+
+        runtime.set_parent_color(-1, i16::from(red), i16::from(green), i16::from(blue));
+
+        // `stateCnt % 5 == 0` in `SpawnBlurAfterimage`.
+        if runtime.frame % 5 == 0 {
+            runtime.request_body_ghost(crate::graphics::Color::rgba_u8(red, green, blue, 255), 0.6);
+        }
+
+        true
+    }
+}
+
 pub fn spawn(effect: EffectId) -> Option<Box<dyn PortedEffect>> {
     Some(match effect {
         EffectId::ScreenQuake => Box::new(ScreenQuake),
@@ -1303,6 +1359,7 @@ pub fn spawn(effect: EffectId) -> Option<Box<dyn PortedEffect>> {
         EffectId::Twilight2 => Box::new(Twilight::new(1)),
         EffectId::Twilight3 => Box::new(Twilight::new(2)),
         EffectId::Bunsinjyutsu => Box::new(Bunsinjyutsu),
+        EffectId::Makeblur => Box::new(MakeBlur::new()),
         _ => return None,
     })
 }
@@ -1345,4 +1402,47 @@ pub fn ids() -> &'static [EffectId] {
         EffectId::Twilight3,
         EffectId::Bunsinjyutsu,
     ]
+}
+
+#[cfg(test)]
+mod makeblur_tests {
+    use super::MakeBlur;
+    use crate::world::effect::port::runtime::{EffectRuntime, step};
+
+    #[test]
+    fn the_body_uses_the_official_status_colours() {
+        // `RagEffect.cpp:14879-14917`: Two Hand / One Hand / Spear Quicken are
+        // yellow, Overthrust (Max) red, Energy Coat blue.
+        for (status, expected) in [
+            (2u16, [200, 200, 0]),
+            (161, [200, 200, 0]),
+            (68, [200, 200, 0]),
+            (25, [250, 150, 150]),
+            (188, [250, 150, 150]),
+            (31, [180, 180, 250]),
+        ] {
+            let mut effect = MakeBlur::new();
+            let mut runtime = EffectRuntime::new(9999, [0.0, 0.0], 1);
+            runtime.source_status = Some(status);
+
+            step(&mut effect, &mut runtime);
+
+            assert_eq!(
+                runtime.parent_color,
+                Some([-1, expected[0], expected[1], expected[2]]),
+                "status {status}"
+            );
+            assert!(runtime.parent_ghost_request.is_some(), "status {status} spawns an afterimage");
+        }
+    }
+
+    #[test]
+    fn an_unknown_status_falls_back_to_yellow() {
+        let mut effect = MakeBlur::new();
+        let mut runtime = EffectRuntime::new(9999, [0.0, 0.0], 1);
+
+        step(&mut effect, &mut runtime);
+
+        assert_eq!(runtime.parent_color, Some([-1, 200, 200, 0]));
+    }
 }

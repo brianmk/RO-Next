@@ -41,6 +41,12 @@ pub struct PortedEffectHolder {
     /// The exact `.str` files selected for this cast (Meteor Storm picks one
     /// of three from its seed; every other effect uses `str_resource.files`).
     str_files: Option<&'static [&'static str]>,
+    /// The official `EF_*` id this holder was created for, when known.
+    ///
+    /// Used by the status handler to retire the status-owned effects
+    /// (`EFST_RUN` deletes `EF_RUN` on every change, `GameObject.cpp:2826-2840`)
+    /// and by the run-stop flash. `None` for the synthetic test bodies.
+    effect: Option<EffectId>,
     /// `EZeffectClip::names` per `.str` clip, already resolved to the client
     /// loader's `effect\...` paths (`str_table::ClipSet::textures`). Empty
     /// until a resource is opened; the playback player does not need it, only
@@ -76,6 +82,7 @@ impl PortedEffectHolder {
     pub fn new(effect: EffectId, seed: u64) -> Option<Self> {
         let body = registry::spawn(effect)?;
         let mut holder = Self::with_body(body, seed);
+        holder.effect = Some(effect);
         holder.str_resource = str_table::str_resource(effect);
         holder.str_files = str_table::files_for_seed(effect, seed);
 
@@ -95,6 +102,7 @@ impl PortedEffectHolder {
             finished: false,
             str_resource: None,
             str_files: None,
+            effect: None,
             str_textures: Vec::new(),
             sprite_loader: None,
             action_loader: None,
@@ -106,6 +114,11 @@ impl PortedEffectHolder {
 
     /// Official `.str` files the effect opens at spawn (`CRagEffect::Init`),
     /// if any. Names are relative to `data\texture\effect\`.
+    /// The official `EF_*` id of this holder.
+    pub fn effect(&self) -> Option<EffectId> {
+        self.effect
+    }
+
     pub fn str_files(&self) -> Option<&'static [&'static str]> {
         self.str_files.or_else(|| self.str_resource.map(|resource| resource.files))
     }

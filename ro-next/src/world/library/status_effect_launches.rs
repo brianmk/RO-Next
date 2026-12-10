@@ -289,7 +289,10 @@ mod tests {
     #[test]
     fn compiled_launch_table_is_valid() {
         let count = validate_compiled().expect("compiled status effect launches");
-        assert_eq!(count, 4, "Steel Body, D Barrier, Soul Link and Soul Collect");
+        assert_eq!(
+            count, 11,
+            "Steel Body, D Barrier, Soul Link, Kaite, the five quicken/Overthrust/Energy Coat afterimage statuses and Soul Collect"
+        );
     }
 
     #[test]

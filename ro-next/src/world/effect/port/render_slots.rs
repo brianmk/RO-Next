@@ -445,6 +445,9 @@ pub fn renderer(state: &EffectPrimitiveState) -> Option<SlotRenderer> {
         // `EffectPrimitiveRendering.cpp:416-419`: ids 26/28/67/161 share the
         // same `RenderSizedSquare` arm as 39/88.
         PrimitiveId::MagicZone | PrimitiveId::DoubleRing | PrimitiveId::TexturedRise | PrimitiveId::TwinSpin => SlotRenderer::SizedSquare,
+        // `EffectPrimitiveRendering.cpp:505-515`: `PP_FLOWERCAST` draws the
+        // shared `Render3DCasting` casting rings.
+        PrimitiveId::FlowerCast => SlotRenderer::Casting,
         PrimitiveId::Wind => SlotRenderer::RiseArc,
         PrimitiveId::TextureSpin => SlotRenderer::GroundSquare,
         PrimitiveId::WanderingFlames => SlotRenderer::TwinGlowSquares,
@@ -6679,6 +6682,7 @@ mod tests {
             (PrimitiveId::RisingFan, SlotRenderer::FacingQuads),
             (PrimitiveId::RisingFan2, SlotRenderer::Ripple),
             (PrimitiveId::Halo, SlotRenderer::SizedSquare),
+            (PrimitiveId::FlowerCast, SlotRenderer::Casting),
             (PrimitiveId::MagicZone, SlotRenderer::SizedSquare),
             (PrimitiveId::DoubleRing, SlotRenderer::SizedSquare),
             (PrimitiveId::TexturedRise, SlotRenderer::SizedSquare),

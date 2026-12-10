@@ -56,7 +56,7 @@ ROWS: list[dict[str, object]] = [
     {"id": 113, "kind": "blink", "source": "official EF_LIGHTBLADE render.flags |= 4: weapon layer blinks (rodecomp)"},
     {"id": 360, "kind": "fade", "alpha": 0.20, "source": "official EF_CLOAKING2 SetColor(alpha 50/255) - EFST_CAMOUFLAGE (rodecomp)"},
     {"id": 379, "kind": "fade", "alpha": 0.20, "source": "official EF_CLOAKING2 SetColor(alpha 50/255) - EFST_STEALTHFIELD (rodecomp)"},
-    {"id": 394, "kind": "fade", "alpha": 0.20, "source": "official EF_CLOAKING3 SetColor(alpha 50/255) - EFST_SHADOWFORM (rodecomp)"},
+    {"id": 394, "kind": "fade", "alpha": 0.20, "tint": (0, 0, 0), "source": "official EF_CLOAKING3 SetColor(alpha 50/255, 0, 0, 0) - EFST_SHADOWFORM (rodecomp); black silhouette + alpha fade"},
     # Classic looping/ground visuals (B1 follow-up). Assets were checked in
     # the CondaRO data.grf: effect/maximizepower.str, effect/twohand.str and
     # effect/ring_blue.tga.
@@ -135,8 +135,16 @@ def render() -> str:
             alpha = float(row["alpha"])
             if not 0.0 < alpha < 1.0:
                 raise SystemExit(f"invalid alpha for status {status_id}")
+            tint = row.get("tint")
+            if tint is not None:
+                red, green, blue = tint
+                if not all(0 <= channel <= 255 for channel in (red, green, blue)):
+                    raise SystemExit(f"invalid fade tint for status {status_id}")
+                tint_field = f"tint: Some(({red}, {green}, {blue}))"
+            else:
+                tint_field = "tint: None"
             lines.append(
-                f'        (id: {status_id}, kind: BodyFade(alpha: {alpha:.2f}, fade_in_ms: 0, fade_out_ms: 0), source: "{source}"),\n'
+                f'        (id: {status_id}, kind: BodyFade(alpha: {alpha:.2f}, fade_in_ms: 0, fade_out_ms: 0, {tint_field}), source: "{source}"),\n'
             )
         elif kind == "ring":
             red, green, blue = row["color"]
