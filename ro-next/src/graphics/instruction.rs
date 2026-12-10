@@ -22,6 +22,8 @@ pub struct RenderInstruction<'a> {
     pub uniforms: Uniforms,
     /// Fraction of the forward buffer used for the AO target (`0` = disabled).
     pub ambient_occlusion_scale: f32,
+    /// SSCT ray-march steps (`0` disables contact shadows).
+    pub ambient_occlusion_steps: u32,
     pub indicator: Option<IndicatorInstruction>,
     pub interface: &'a [InterfaceRectangleInstruction],
     /// Between 3D world and effects.

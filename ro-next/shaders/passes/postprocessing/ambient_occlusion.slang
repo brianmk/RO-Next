@@ -3,6 +3,7 @@
 import depth_texture;
 import globals;
 import screen_space;
+import transform;
 
 [[vk::binding(0, 0)]] var global_uniforms: ConstantBuffer<GlobalUniforms>;
 [[vk::binding(0, 1)]] var scene_depth: DepthTexture2D;
@@ -63,6 +64,55 @@ func occlusion_at(uv: float2, depth: float, size: float2) -> float {
     return saturate(1.0 - (occlusion / max(total_weight, 1.0)) * 0.8);
 }
 
+
+/// Short screen-space raymarch from the surface toward the sun. This is the
+/// contact-shadow term: it catches lamp bases and wall/ground junctions that
+/// horizon AO cannot see because the occluder is vertical.
+func contact_shadow(uv: float2, surface_depth: float, size: float2) -> float {
+    let steps = uint(global_uniforms.brightness.w);
+    if (steps == 0) {
+        return 1.0;
+    }
+
+    let ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    let world_clip = float4(ndc, surface_depth, 1.0);
+    let world4 = mul(global_uniforms.inverse_view_projection, world_clip);
+    let world = world4.xyz / world4.w;
+    let sun = normalize(global_uniforms.sun_direction.xyz);
+    let start = world + float3(0.0, 0.04, 0.0);
+    let march_distance = 2.0;
+
+    for (var i = 1; i <= steps; i++) {
+        let t = march_distance * float(i) / float(steps);
+        let point = start + sun * t;
+        let point_clip = mul(global_uniforms.view_projection, float4(point, 1.0));
+        if (point_clip.w <= 0.0) {
+            break;
+        }
+
+        let point_ndc = point_clip.xy / point_clip.w;
+        let tap_uv = float2(point_ndc.x * 0.5 + 0.5, 0.5 - point_ndc.y * 0.5);
+        if (tap_uv.x <= 0.0 || tap_uv.x >= 1.0 || tap_uv.y <= 0.0 || tap_uv.y >= 1.0) {
+            continue;
+        }
+
+        let p = clamp(int2(floor(tap_uv * size)), int2(0, 0), int2(size) - int2(1, 1));
+        let sampled_depth = scene_depth.Load(int3(p, 0));
+        if (sampled_depth <= 0.0001) {
+            continue;
+        }
+
+        let scene_linear = depth::nonLinearToLinear(sampled_depth);
+        let point_linear = depth::nonLinearToLinear(point_clip.z / point_clip.w);
+        let difference = point_linear - scene_linear;
+        if (difference > 0.02 && difference < 0.8) {
+            return 0.0;
+        }
+    }
+
+    return 1.0;
+}
+
 [[shader("pixel")]]
 func fs_main(input: FullscreenVertex) -> float4 {
     // The AO target is half resolution, but depth is still full resolution.
@@ -98,6 +148,6 @@ func fs_main(input: FullscreenVertex) -> float4 {
         weight_sum += weight;
     }
 
-    let ao = saturate(ao_sum / weight_sum);
+    let ao = saturate(ao_sum / weight_sum * contact_shadow(input.uv, depth, size));
     return float4(ao, ao, ao, 1.0);
 }

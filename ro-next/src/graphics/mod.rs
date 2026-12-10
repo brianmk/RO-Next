@@ -131,13 +131,15 @@ pub(crate) struct GlobalUniforms {
     /// Final-image brightness multiplier (`x` = 1.0 = unchanged), applied by
     /// the screen blit.
     brightness: [f32; 4],
+    /// Direction from the surface toward the sun, for screen-space contact shadows.
+    sun_direction: [f32; 4],
 }
 
 // The shader's std140 `GlobalUniforms` is 608 bytes and wgpu binds the whole
 // buffer, so a size mismatch here silently shifts every field after
 // `lighting_view` instead of failing loudly. Sizes and offsets were checked
 // against `spirv-dis` output of the compiled forward pass.
-const _: () = assert!(std::mem::size_of::<GlobalUniforms>() == 624);
+const _: () = assert!(std::mem::size_of::<GlobalUniforms>() == 640);
 
 #[derive(Copy, Clone, Pod, Zeroable)]
 #[repr(C)]
@@ -573,8 +575,12 @@ impl Prepare for GlobalContext {
                 instructions.uniforms.brightness,
                 if instructions.uniforms.ambient_occlusion { 1.0 } else { 0.0 },
                 instructions.ambient_occlusion_scale,
-                0.0,
+                instructions.ambient_occlusion_steps as f32,
             ],
+            sun_direction: {
+                let d = instructions.directional_light.direction;
+                [-d.x, -d.y, -d.z, 0.0]
+            },
         };
 
         self.directional_light_uniforms = DirectionalLightUniforms {

@@ -42,4 +42,6 @@ public struct GlobalUniforms {
     // Final-image brightness multiplier (x = 1.0 = unchanged), applied by the
     // screen blit after the interface has been composited.
     public var brightness: float4;
+    // Direction from the surface toward the sun (world space), for SSCT.
+    public var sun_direction: float4;
 };

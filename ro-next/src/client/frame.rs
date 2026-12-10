@@ -2369,6 +2369,12 @@ impl Client {
             picker_position,
             uniforms,
             ambient_occlusion_scale: ambient_occlusion.scale(),
+            ambient_occlusion_steps: match ambient_occlusion {
+                crate::graphics::AmbientOcclusionQuality::Off => 0,
+                crate::graphics::AmbientOcclusionQuality::Low => 8,
+                crate::graphics::AmbientOcclusionQuality::Medium => 16,
+                crate::graphics::AmbientOcclusionQuality::High => 24,
+            },
             indicator: indicator_instruction,
             interface: interface_instructions.as_slice(),
             bottom_layer_rectangles: bottom_layer_instructions.as_slice(),
