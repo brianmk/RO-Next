@@ -236,9 +236,7 @@ func blend_ground(base: float3, input: ModelBindlessVertexOutput, uv: float2) ->
 func fragment(input: ModelBindlessVertexOutput) -> float4 {
     // Stochastic tiling belongs to GND terrain only. Applying world-space UVs
     // to building tops makes roof textures alias into a noisy grain.
-    let surface_uv = input.terrain_mask > 0.5
-        ? stochastic_uv(input.world_position, input.normal, input.texture_coordinates)
-        : input.texture_coordinates;
+    let surface_uv = input.texture_coordinates;
 
     var diffuse_color: float4;
     var alpha_channel: float;
@@ -251,7 +249,8 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
         alpha_channel = textures[input.texture_index].SampleLevel(nearest_sampler, surface_uv, 0.0).a;
     }
 
-    diffuse_color.rgb = blend_ground(diffuse_color.rgb, input, input.texture_coordinates);
+    // Border blending disabled until it can be made edge-local without
+    // introducing broad bands.
 
     var fragment_color = float4(0.0);
 
