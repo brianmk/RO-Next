@@ -130,6 +130,7 @@ pub fn ground_vertices(
             let albedo = texture_set_builder.register(texture);
             // Registered in lockstep so the normal array is indexed exactly
             // like the albedo array; a missing file becomes a flat normal.
+            texture_set_builder.register_height(&super::terrain::height_map_path(texture));
             if texture_set_builder.register_normal(&super::terrain::normal_map_path(texture)) {
                 ground_normal_maps += 1;
             }

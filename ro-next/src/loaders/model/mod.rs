@@ -535,7 +535,12 @@ impl ModelLoader {
 
         let model_textures: Vec<TextureSetTexture> = texture_names
             .iter()
-            .map(|texture_name| texture_set_builder.register(texture_name.as_ref()))
+            .map(|texture_name| {
+                let texture = texture_set_builder.register(texture_name.as_ref());
+                texture_set_builder.register_height(&crate::loaders::map::terrain::height_map_path(texture_name));
+                texture_set_builder.register_normal(&crate::loaders::map::terrain::normal_map_path(texture_name));
+                texture
+            })
             .collect();
 
         let texture_mapping = match version.equals_or_above(2, 3) {

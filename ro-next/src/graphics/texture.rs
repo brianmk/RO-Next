@@ -233,15 +233,17 @@ impl TextureSet {
         name: &str,
         textures: Vec<Arc<Texture>>,
         normal_textures: Vec<Arc<Texture>>,
+        height_textures: Vec<Arc<Texture>>,
     ) -> Self {
-        // Two texture arrays (albedo + normal) share the per-stage
-        // `max_binding_array_elements` budget, so each gets half of it.
-        let array_elements = (texture_set_size / 2).max(1);
+        // Three texture arrays (albedo + normal + height) share the per-stage
+        // `max_binding_array_elements` budget.
+        let array_elements = (texture_set_size / 3).max(1);
 
         let bind_group = match bindless_support {
             BindlessSupport::Full | BindlessSupport::Limited => {
                 let mut views = Vec::from_iter(textures.iter().map(|texture| texture.get_texture_view()));
                 let mut normal_views = Vec::from_iter(normal_textures.iter().map(|texture| texture.get_texture_view()));
+                let mut height_views = Vec::from_iter(height_textures.iter().map(|texture| texture.get_texture_view()));
 
                 if bindless_support == BindlessSupport::Limited && !textures.is_empty() {
                     let default_view = textures[0].get_texture_view();
@@ -251,6 +253,11 @@ impl TextureSet {
                 if bindless_support == BindlessSupport::Limited && !normal_views.is_empty() {
                     let default_view = normal_views[0];
                     normal_views.resize_with(array_elements as usize, || default_view);
+                }
+
+                if bindless_support == BindlessSupport::Limited && !height_views.is_empty() {
+                    let default_view = height_views[0];
+                    height_views.resize_with(array_elements as usize, || default_view);
                 }
 
                 let bind_group = device.create_bind_group(&BindGroupDescriptor {
@@ -264,6 +271,10 @@ impl TextureSet {
                         BindGroupEntry {
                             binding: 1,
                             resource: BindingResource::TextureViewArray(&normal_views),
+                        },
+                        BindGroupEntry {
+                            binding: 2,
+                            resource: BindingResource::TextureViewArray(&height_views),
                         },
                     ],
                 });
@@ -302,6 +313,16 @@ impl TextureSet {
                     },
                     BindGroupLayoutEntry {
                         binding: 1,
+                        visibility: ShaderStages::FRAGMENT,
+                        ty: BindingType::Texture {
+                            sample_type: TextureSampleType::Float { filterable: true },
+                            view_dimension: TextureViewDimension::D2,
+                            multisampled: false,
+                        },
+                        count: NonZeroU32::new(texture_set_size),
+                    },
+                    BindGroupLayoutEntry {
+                        binding: 2,
                         visibility: ShaderStages::FRAGMENT,
                         ty: BindingType::Texture {
                             sample_type: TextureSampleType::Float { filterable: true },

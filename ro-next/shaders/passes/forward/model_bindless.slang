@@ -61,6 +61,7 @@ struct ModelBindlessVertexOutput {
 /// Ground normal maps, indexed exactly like `textures`. Draws without normal
 /// maps bind a flat (0, 0, 1) 1x1 texture, so the perturbation is a no-op.
 [[vk::binding(1, 3)]] var normal_textures: Texture2D[];
+[[vk::binding(2, 3)]] var height_textures: Texture2D[];
 
 /// Flips the green channel if the maps ever need the DirectX convention.
 static const var NORMAL_MAP_Y_SIGN: float = 1.0;
@@ -199,6 +200,30 @@ func stochastic_uv(world_position: float4, normal: float3, uv: float2) -> float2
 }
 
 
+/// Parallax offset mapping. Height maps use 0.5 as the neutral plane, so
+/// materials without a height map (flat 0.5 fallback) are unchanged.
+func parallax_uv(input: ModelBindlessVertexOutput, uv: float2) -> float2 {
+    let height = height_textures[input.texture_index].SampleLevel(texture_sampler, uv, 0.0).r - 0.5;
+    if (abs(height) < 0.001) {
+        return uv;
+    }
+
+    let world_normal = normalize(input.normal);
+    let dp1 = ddx(input.world_position.xyz);
+    let dp2 = ddy(input.world_position.xyz);
+    var tangent = dp1 - world_normal * dot(world_normal, dp1);
+    if (length(tangent) < 1e-4) {
+        return uv;
+    }
+    tangent = normalize(tangent);
+    let bitangent = normalize(cross(world_normal, tangent));
+
+    let view = normalize(global_uniforms.camera_position.xyz - input.world_position.xyz);
+    let view_tangent = float3(dot(view, tangent), dot(view, bitangent), dot(view, world_normal));
+    let offset = (view_tangent.xy / max(abs(view_tangent.z), 0.12)) * height * 0.035;
+    return uv + offset;
+}
+
 func blend_ground(base: float3, input: ModelBindlessVertexOutput, uv: float2) -> float3 {
     if (input.terrain_mask < 0.5) {
         return base;
@@ -236,7 +261,7 @@ func blend_ground(base: float3, input: ModelBindlessVertexOutput, uv: float2) ->
 func fragment(input: ModelBindlessVertexOutput) -> float4 {
     // Stochastic tiling belongs to GND terrain only. Applying world-space UVs
     // to building tops makes roof textures alias into a noisy grain.
-    let surface_uv = input.texture_coordinates;
+    let surface_uv = parallax_uv(input, input.texture_coordinates);
 
     var diffuse_color: float4;
     var alpha_channel: float;

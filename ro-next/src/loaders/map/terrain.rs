@@ -237,7 +237,7 @@ fn texture_stem(name: &str) -> String {
 }
 
 /// `필드바닥\prt_도시01.bmp` -> `필드바닥\prt_도시01_h.png`
-fn height_map_path(name: &str) -> String {
+pub fn height_map_path(name: &str) -> String {
     sibling_path(name, "h")
 }
 

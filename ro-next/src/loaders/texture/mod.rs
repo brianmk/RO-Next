@@ -838,6 +838,8 @@ pub struct TextureSetBuilder {
     textures: Vec<Arc<Texture>>,
     /// Optional normal maps, parallel to `textures` (missing = flat).
     normal_textures: Vec<Option<Arc<Texture>>>,
+    /// Optional height maps, parallel to `textures` (missing = flat).
+    height_textures: Vec<Option<Arc<Texture>>>,
     videos: Vec<Video>,
     lookup: HashMap<String, i32>,
 }
@@ -850,6 +852,7 @@ impl TextureSetBuilder {
             name: name.into(),
             textures: Vec::new(),
             normal_textures: Vec::new(),
+            height_textures: Vec::new(),
             videos: Vec::new(),
             lookup: HashMap::default(),
         }
@@ -902,6 +905,28 @@ impl TextureSetBuilder {
                     .map(|texture| texture.or_else(|| flat.clone()).expect("flat normal fallback"))
                     .collect::<Vec<_>>()
             },
+            {
+                let flat_height = self
+                    .height_textures
+                    .iter()
+                    .any(Option::is_none)
+                    .then(|| {
+                        self.texture_loader.create_raw_with_data(
+                            "flat height",
+                            1,
+                            1,
+                            1,
+                            wgpu::TextureFormat::Rgba8Unorm,
+                            false,
+                            &[128, 128, 128, 255],
+                        )
+                    });
+
+                self.height_textures
+                    .into_iter()
+                    .map(|texture| texture.or_else(|| flat_height.clone()).expect("flat height fallback"))
+                    .collect::<Vec<_>>()
+            },
         );
         (set, self.videos)
     }
@@ -922,6 +947,7 @@ impl TextureSetBuilder {
         let index = i32::try_from(self.textures.len()).expect("texture set is full");
         self.textures.push(texture);
         self.normal_textures.push(None);
+        self.height_textures.push(None);
 
         TextureSetTexture {
             index,
@@ -942,6 +968,15 @@ impl TextureSetBuilder {
         let texture = self.texture_loader.load_normal(path);
         let found = texture.is_some();
         self.normal_textures.push(texture);
+        found
+    }
+
+    /// Registers the height map that belongs to the previously registered
+    /// albedo. Used for parallax occlusion mapping.
+    pub fn register_height(&mut self, path: &str) -> bool {
+        let texture = self.texture_loader.load_normal(path);
+        let found = texture.is_some();
+        self.height_textures.push(texture);
         found
     }
 
