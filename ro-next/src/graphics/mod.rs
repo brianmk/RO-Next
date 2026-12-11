@@ -133,13 +133,15 @@ pub(crate) struct GlobalUniforms {
     brightness: [f32; 4],
     /// Direction from the surface toward the sun, for screen-space contact shadows.
     sun_direction: [f32; 4],
+    /// Previous frame view-projection, for temporal AO reprojection.
+    previous_view_projection: [[f32; 4]; 4],
 }
 
 // The shader's std140 `GlobalUniforms` is 608 bytes and wgpu binds the whole
 // buffer, so a size mismatch here silently shifts every field after
 // `lighting_view` instead of failing loudly. Sizes and offsets were checked
 // against `spirv-dis` output of the compiled forward pass.
-const _: () = assert!(std::mem::size_of::<GlobalUniforms>() == 640);
+const _: () = assert!(std::mem::size_of::<GlobalUniforms>() == 704);
 
 #[derive(Copy, Clone, Pod, Zeroable)]
 #[repr(C)]
@@ -461,6 +463,7 @@ pub(crate) struct GlobalContext {
     pub(crate) directional_shadow_size: ScreenSize,
     pub(crate) point_shadow_size: ScreenSize,
     global_uniforms: GlobalUniforms,
+    previous_view_projection: Matrix4<f32>,
     directional_light_uniforms: DirectionalLightUniforms,
     directional_light_partitions_data: Vec<DirectionalLightPartition>,
     point_light_data: Vec<PointLightData>,
@@ -581,7 +584,9 @@ impl Prepare for GlobalContext {
                 let d = instructions.directional_light.direction;
                 [-d.x, -d.y, -d.z, 0.0]
             },
+            previous_view_projection: self.previous_view_projection.into(),
         };
+        self.previous_view_projection = view_projection;
 
         self.directional_light_uniforms = DirectionalLightUniforms {
             view_projection: instructions.directional_light.view_projection_matrix.into(),
@@ -981,6 +986,7 @@ impl GlobalContext {
             directional_shadow_size,
             point_shadow_size,
             global_uniforms: GlobalUniforms::default(),
+            previous_view_projection: Matrix4::identity(),
             directional_light_uniforms: DirectionalLightUniforms::default(),
             directional_light_partitions_data: Vec::default(),
             point_light_data: Vec::default(),

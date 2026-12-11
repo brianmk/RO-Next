@@ -7,6 +7,7 @@ import transform;
 
 [[vk::binding(0, 0)]] var global_uniforms: ConstantBuffer<GlobalUniforms>;
 [[vk::binding(0, 1)]] var scene_depth: DepthTexture2D;
+[[vk::binding(1, 1)]] var previous_ao: Texture2D;
 
 [[shader("vertex")]]
 func vs_main(uint vertex_index : SV_VulkanVertexID) -> FullscreenVertex {
@@ -174,6 +175,24 @@ func fs_main(input: FullscreenVertex) -> float4 {
         weight_sum += weight;
     }
 
-    let ao = saturate(ao_sum / weight_sum * contact_shadow(input.uv, depth, size));
-    return float4(ao, ao, ao, 1.0);
+    let current_ao = saturate(ao_sum / weight_sum * contact_shadow(input.uv, depth, size));
+
+    // Temporal reprojection: reconstruct world position, project it with the
+    // previous frame's view-projection and blend the history AO. The history
+    // is clamped around the current estimate to suppress ghosting.
+    let ndc = float2(input.uv.x * 2.0 - 1.0, 1.0 - input.uv.y * 2.0);
+    let world_clip = mul(global_uniforms.inverse_view_projection, float4(ndc, depth, 1.0));
+    let world = world_clip.xyz / world_clip.w;
+    let prev_clip = mul(global_uniforms.previous_view_projection, float4(world, 1.0));
+    let prev_ndc = prev_clip.xy / max(prev_clip.w, 0.0001);
+    let prev_uv = float2(prev_ndc.x * 0.5 + 0.5, 0.5 - prev_ndc.y * 0.5);
+
+    if (prev_uv.x > 0.0 && prev_uv.x < 1.0 && prev_uv.y > 0.0 && prev_uv.y < 1.0) {
+        let prev_pixel = clamp(int2(floor(prev_uv * ao_size)), int2(0, 0), int2(ao_size) - int2(1, 1));
+        let history = clamp(previous_ao.Load(int3(prev_pixel, 0)).r, current_ao - 0.2, current_ao + 0.2);
+        let ao = lerp(current_ao, saturate(history), 0.2);
+        return float4(ao, ao, ao, 1.0);
+    }
+
+    return float4(current_ao, current_ao, current_ao, 1.0);
 }

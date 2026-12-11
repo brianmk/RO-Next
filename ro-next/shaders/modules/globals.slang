@@ -44,4 +44,5 @@ public struct GlobalUniforms {
     public var brightness: float4;
     // Direction from the surface toward the sun (world space), for SSCT.
     public var sun_direction: float4;
+    public var previous_view_projection: float4x4;
 };
