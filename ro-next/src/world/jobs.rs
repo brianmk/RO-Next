@@ -250,6 +250,11 @@ impl JobProfile {
         JobId(self.id)
     }
 
+    /// Display name of the job (`Novice`, `Swordman`, `Lord Knight`, ...).
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
     /// Verified body sprite stem that the client uses for the job.
     pub fn sprite(&self) -> &str {
         &self.sprite
@@ -632,7 +637,6 @@ pub fn validate_compiled() -> Result<usize, String> {
 }
 
 /// Returns the profile of a known job id.
-#[cfg(test)]
 pub fn profile(job_id: JobId) -> Option<&'static JobProfile> {
     registry().job(job_id.0)
 }

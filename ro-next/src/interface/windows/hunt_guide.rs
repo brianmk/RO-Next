@@ -1,13 +1,14 @@
-//! Monster guide, rebuilt from the RO Classic Plus `HuntGuide` idea.
+//! Hunt guide: where to hunt next, for the current character.
 //!
-//! One row per monster (not one row per spawn map): the list is filtered by the
-//! search field over names, Aegis names and maps, and the selected monster is
-//! shown with its idle sprite, server stats (HP, EXP, attack, defence, size,
-//! race, element), every spawn map and its drop table.
+//! Unlike the monster guide (which is a lookup of every monster), this window
+//! ranks hunting targets for the player's base level and job: monsters close
+//! to the player's level with a good EXP/HP ratio come first, and the ranking
+//! is nudged by the job's damage profile (magic jobs favour low magic defence,
+//! melee jobs low defence, support jobs get a bonus on undead/demon targets for
+//! holy damage).
 //!
-//! The stats and drops come from `data\monster_stats.ron`, exported from the
-//! rAthena mob database; the spawn maps and sprite come from the client's
-//! navigation table.
+//! Everything is built from the client-side databases, so the window needs no
+//! server round-trip.
 
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
@@ -15,7 +16,7 @@ use std::sync::Arc;
 use ragnarok_packets::JobId;
 use ro_next_interface::element::store::{ElementStore, ElementStoreMut};
 use ro_next_interface::element::Element;
-use ro_next_interface::event::{ClickHandler, Event, EventQueue, InputHandler};
+use ro_next_interface::event::{ClickHandler, EventQueue};
 use ro_next_interface::layout::area::Area;
 use ro_next_interface::layout::{MouseButton, Resolvers, WindowLayout, with_single_resolver};
 use ro_next_interface::window::{CustomWindow, Window};
@@ -28,14 +29,15 @@ use crate::interface::windows::WindowClass;
 use crate::loaders::{FontSize, SpriteLoader};
 use crate::state::theme::InterfaceThemeType;
 use crate::state::ClientState;
-use crate::world::{MonsterDatabase, MonsterEntry};
-use crate::world::MonsterStatsDatabase;
+use crate::world::{MonsterDatabase, MonsterStats, MonsterStatsDatabase};
 
-const WIDTH: f32 = 900.0;
-const HEIGHT: f32 = 620.0;
+const WIDTH: f32 = 780.0;
+const HEIGHT: f32 = 560.0;
 const TITLE_HEIGHT: f32 = 44.0;
-const LIST_WIDTH: f32 = 400.0;
+const LIST_WIDTH: f32 = 470.0;
 const ROW_HEIGHT: f32 = 24.0;
+const HEADER_HEIGHT: f32 = 22.0;
+const ROWS_VISIBLE: usize = 18;
 
 const BG: Color = Color::rgb_u8(26, 31, 40);
 const RAISED: Color = Color::rgb_u8(31, 37, 48);
@@ -55,65 +57,93 @@ const F_BODY: FontSize = FontSize(11.0);
 const F_NAME: FontSize = FontSize(12.0);
 const F_TITLE: FontSize = FontSize(15.0);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum JobFamily {
+    Melee,
+    Magic,
+    Ranged,
+    Support,
+}
+
+impl JobFamily {
+    /// Coarse damage profile of a job, used only for the ranking nudge.
+    fn of(job_name: &str) -> Self {
+        let name = job_name.to_lowercase();
+
+        if ["priest", "acolyte", "monk", "sura", "bishop", "arch bishop", "champion"]
+            .iter()
+            .any(|job| name.contains(job))
+        {
+            Self::Support
+        } else if ["mage", "wizard", "sage", "warlock", "sorcerer", "professor"]
+            .iter()
+            .any(|job| name.contains(job))
+        {
+            Self::Magic
+        } else if ["archer", "hunter", "sniper", "bard", "dancer", "muse", "clown", "gypsy", "minstrel"]
+            .iter()
+            .any(|job| name.contains(job))
+        {
+            Self::Ranged
+        } else {
+            Self::Melee
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Melee => "melee",
+            Self::Magic => "magic",
+            Self::Ranged => "ranged",
+            Self::Support => "support",
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Action {
     Drag,
     Select(JobId),
-    FocusSearch,
     Close,
 }
 
-/// One monster, merged across every job id / spawn row with the same name.
-///
-/// The navigation table lists some monsters once per spawn map (with different
-/// job ids), so the guide groups by display name: one Poring row with all of
-/// its maps, not one row per map.
-#[derive(Clone)]
-struct GuideMonster {
+/// One ranked hunting target.
+struct HuntRecommendation {
     job_id: JobId,
     name: String,
-    aegis_name: String,
-    level: Option<u16>,
-    mvp: bool,
-    maps: Vec<String>,
+    level: u16,
+    base_exp: u32,
+    job_exp: u32,
+    hp: u32,
+    defense: u16,
+    magic_defense: u16,
+    race: String,
+    element: String,
     sprite: String,
+    drops: Vec<(String, u32)>,
+    maps: Vec<String>,
+    score: i32,
+    /// Why this target fits the current job, when there is a reason.
+    hint: Option<String>,
 }
 
-impl GuideMonster {
-    fn empty(entry: &MonsterEntry) -> Self {
-        Self {
-            job_id: entry.job_id,
-            name: entry.name.clone(),
-            aegis_name: String::new(),
-            level: entry.level,
-            mvp: false,
-            maps: Vec::new(),
-            sprite: String::new(),
-        }
+fn format_rate(rate: u32) -> String {
+    let percent = rate as f32 / 100.0;
+
+    match percent {
+        percent if percent >= 10.0 => format!("{percent:.0}%"),
+        percent if percent >= 1.0 => format!("{percent:.1}%"),
+        _ => format!("{percent:.2}%"),
+    }
+}
+
+impl HuntRecommendation {
+    fn total_exp(&self) -> u32 {
+        self.base_exp + self.job_exp
     }
 
-    fn merge(&mut self, entry: &MonsterEntry, has_stats: bool) {
-        self.maps.extend(entry.maps.iter().cloned());
-        self.mvp |= entry.mvp;
-        self.level = match (self.level, entry.level) {
-            (Some(left), Some(right)) => Some(left.min(right)),
-            (None, right) => right,
-            (left, None) => left,
-        };
-
-        if self.aegis_name.is_empty() && !entry.aegis_name.is_empty() {
-            self.aegis_name = entry.aegis_name.clone();
-        }
-
-        // Prefer the canonical job id (the one the server mob database knows)
-        // for stats, sprite and drops; fall back to the first entry.
-        if has_stats && self.sprite != entry.sprite {
-            self.job_id = entry.job_id;
-            self.sprite = entry.sprite.clone();
-        } else if self.sprite.is_empty() {
-            self.job_id = entry.job_id;
-            self.sprite = entry.sprite.clone();
-        }
+    fn exp_per_hp(&self) -> f32 {
+        self.total_exp() as f32 / self.hp.max(1) as f32
     }
 }
 
@@ -122,6 +152,8 @@ pub struct HuntGuideWindow {
     stats: Arc<MonsterStatsDatabase>,
     sprite_loader: Arc<SpriteLoader>,
     player_level: u16,
+    job_id: Option<JobId>,
+    job_name: String,
 }
 
 impl HuntGuideWindow {
@@ -130,101 +162,209 @@ impl HuntGuideWindow {
         stats: Arc<MonsterStatsDatabase>,
         sprite_loader: Arc<SpriteLoader>,
         player_level: u16,
+        job_id: Option<JobId>,
+        job_name: String,
     ) -> Self {
         Self {
             database,
             stats,
             sprite_loader,
             player_level,
+            job_id,
+            job_name,
         }
     }
 }
 
-struct GuidePanel {
+/// Monsters merged across navigation rows with the same display name, carrying
+/// the server stats of their canonical entry.
+struct Candidate {
+    job_id: JobId,
+    name: String,
+    level: u16,
+    sprite: String,
+    maps: Vec<String>,
+    stats: MonsterStats,
+}
+
+struct HuntPanel {
     database: Arc<MonsterDatabase>,
     stats: Arc<MonsterStatsDatabase>,
     sprite_loader: Arc<SpriteLoader>,
     player_level: u16,
+    job_name: String,
     hovered: RefCell<Option<Action>>,
-    query: RefCell<String>,
-    focused: Cell<bool>,
     selected: Cell<Option<JobId>>,
     preview: RefCell<Option<(u32, Option<Arc<Texture>>)>>,
-    element_id: Cell<Option<ro_next_interface::element::id::ElementId>>,
 }
 
-impl GuidePanel {
+impl HuntPanel {
     fn new(
         database: Arc<MonsterDatabase>,
         stats: Arc<MonsterStatsDatabase>,
         sprite_loader: Arc<SpriteLoader>,
         player_level: u16,
+        _job_id: Option<JobId>,
+        job_name: String,
     ) -> Self {
         Self {
             database,
             stats,
             sprite_loader,
             player_level,
+            job_name,
             hovered: RefCell::new(None),
-            query: RefCell::new(String::new()),
-            focused: Cell::new(false),
             selected: Cell::new(None),
             preview: RefCell::new(None),
-            element_id: Cell::new(None),
         }
     }
 
-    fn results(&self) -> Vec<GuideMonster> {
-        let query = self.query.borrow().trim().to_lowercase();
-        let mut groups: hashbrown::HashMap<String, GuideMonster> = hashbrown::HashMap::new();
+    fn candidates(&self) -> Vec<Candidate> {
+        let mut groups: hashbrown::HashMap<String, Candidate> = hashbrown::HashMap::new();
 
-        // NPCs are not in the server mob database; requiring an entry there
-        // keeps the guide to actual monsters (the navigation table also lists
-        // NPCs and other non-monster spawn rows).
         for entry in self.database.iter().filter(|entry| !entry.maps.is_empty()) {
-            let has_stats = self.stats.get_for(entry.job_id, &entry.aegis_name).is_some();
-
-            if !has_stats {
+            let Some(stats) = self.stats.get_for(entry.job_id, &entry.aegis_name) else {
                 continue;
-            }
-            let key = entry.name.to_lowercase();
+            };
 
+            let key = entry.name.to_lowercase();
             match groups.get_mut(&key) {
-                Some(group) => group.merge(entry, has_stats),
+                Some(candidate) => {
+                    candidate.maps.extend(entry.maps.iter().cloned());
+                    candidate.level = candidate.level.min(stats.level);
+                }
                 None => {
-                    let mut group = GuideMonster::empty(entry);
-                    group.merge(entry, has_stats);
-                    groups.insert(key, group);
+                    groups.insert(
+                        key,
+                        Candidate {
+                            job_id: entry.job_id,
+                            name: entry.name.clone(),
+                            level: stats.level,
+                            sprite: entry.sprite.clone(),
+                            maps: entry.maps.clone(),
+                            stats: stats.clone(),
+                        },
+                    );
                 }
             }
         }
 
-        let mut results: Vec<_> = groups
+        groups
             .into_values()
-            .filter(|monster| {
-                query.is_empty()
-                    || monster.name.to_lowercase().contains(&query)
-                    || monster.aegis_name.to_lowercase().contains(&query)
-                    || monster.maps.iter().any(|map| map.to_lowercase().contains(&query))
+            .map(|mut candidate| {
+                candidate.maps.sort();
+                candidate.maps.dedup();
+                candidate
+            })
+            .collect()
+    }
+
+    fn recommendations(&self) -> Vec<HuntRecommendation> {
+        let family = JobFamily::of(&self.job_name);
+        let player_level = self.player_level.max(1);
+        let candidates = self.candidates();
+
+        // Prefer a level band around the player; widen it when the band is too
+        // empty, so low-level and max-level characters still get suggestions.
+        let band = |low: i32, high: i32| -> Vec<&Candidate> {
+            candidates
+                .iter()
+                .filter(|candidate| {
+                    let delta = candidate.level as i32 - player_level as i32;
+                    delta >= low && delta <= high
+                })
+                .collect()
+        };
+
+        let mut pool = band(-12, 8);
+
+        if pool.len() < 12 {
+            pool = band(-20, 12);
+        }
+
+        if pool.len() < 8 {
+            pool = candidates.iter().collect();
+        }
+
+        let mut recommendations: Vec<_> = pool
+            .into_iter()
+            .map(|candidate| {
+                let delta = (candidate.level as i32 - player_level as i32).abs();
+                let level_score = (60 - delta * 4).max(0);
+
+                let exp = candidate.stats.base_exp + candidate.stats.job_exp;
+                let exp_score = ((exp as f32 / candidate.stats.hp.max(1) as f32) * 60.0).min(60.0) as i32;
+
+                let mut score = level_score + exp_score;
+                let mut hint = None;
+
+                match family {
+                    JobFamily::Magic => {
+                        let bonus = (60 - candidate.stats.magic_defense.min(60) as i32) / 3;
+                        score += bonus;
+
+                        if candidate.stats.magic_defense <= 15 {
+                            hint = Some(format!("low M.DEF ({}) — magic friendly", candidate.stats.magic_defense));
+                        }
+                    }
+                    JobFamily::Melee => {
+                        let bonus = (60 - candidate.stats.defense.min(60) as i32) / 3;
+                        score += bonus;
+
+                        if candidate.stats.defense <= 15 {
+                            hint = Some(format!("low DEF ({}) — melee friendly", candidate.stats.defense));
+                        }
+                    }
+                    JobFamily::Ranged => {
+                        score += (30 - candidate.stats.attack_range.min(30) as i32) / 6;
+                    }
+                    JobFamily::Support => {
+                        if ["undead", "demon"].iter().any(|race| candidate.stats.race.to_lowercase() == *race) {
+                            score += 22;
+                            hint = Some(format!("{} — holy damage bonus", candidate.stats.race));
+                        }
+                    }
+                }
+
+                HuntRecommendation {
+                    job_id: candidate.job_id,
+                    name: candidate.name.clone(),
+                    level: candidate.level,
+                    base_exp: candidate.stats.base_exp,
+                    job_exp: candidate.stats.job_exp,
+                    hp: candidate.stats.hp,
+                    defense: candidate.stats.defense,
+                    magic_defense: candidate.stats.magic_defense,
+                    race: candidate.stats.race.clone(),
+                    element: candidate.stats.element_label(),
+                    sprite: candidate.sprite.clone(),
+                    drops: candidate
+                        .stats
+                        .drops
+                        .iter()
+                        .map(|drop| (drop.name.clone(), drop.rate))
+                        .collect(),
+                    maps: candidate.maps.clone(),
+                    score,
+                    hint,
+                }
             })
             .collect();
 
-        results.sort_by(|left, right| {
-            left.level
-                .cmp(&right.level)
+        recommendations.sort_by(|left, right| {
+            right
+                .score
+                .cmp(&left.score)
+                .then_with(|| left.level.cmp(&right.level))
                 .then_with(|| left.name.cmp(&right.name))
         });
+        recommendations.truncate(ROWS_VISIBLE);
 
-        for monster in &mut results {
-            monster.maps.sort();
-            monster.maps.dedup();
-        }
-
-        results
+        recommendations
     }
 
-    fn preview_texture(&self, entry: &GuideMonster) -> Option<Arc<Texture>> {
-        let id = entry.job_id.0 as u32;
+    fn preview_texture(&self, recommendation: &HuntRecommendation) -> Option<Arc<Texture>> {
+        let id = recommendation.job_id.0 as u32;
 
         {
             let preview = self.preview.borrow();
@@ -236,7 +376,7 @@ impl GuidePanel {
             }
         }
 
-        let path = format!("{}.spr", entry.sprite);
+        let path = format!("{}.spr", recommendation.sprite);
         let texture = self
             .sprite_loader
             .get_or_load(&path, None)
@@ -250,18 +390,16 @@ impl GuidePanel {
     fn paint<'a>(&'a self, area: &'a Area, layout: &mut WindowLayout<'a, ClientState>) {
         let x = area.left;
         let y = area.top;
-        let results = self.results();
+        let recommendations = self.recommendations();
+        let family = JobFamily::of(&self.job_name);
 
         self.hovered.replace(None);
 
-        // Dragging: painted windows have no framework title area, so the
-        // painted title bar starts the window move itself. Buttons painted
-        // below overwrite this action when they are hovered.
         let drag_area = Area {
             left: x,
             top: y,
             width: WIDTH,
-            height: 44.0,
+            height: TITLE_HEIGHT,
         };
         if painter::hovered(drag_area, layout) {
             self.hovered.replace(Some(Action::Drag));
@@ -270,23 +408,20 @@ impl GuidePanel {
         painter::frame(layout, x, y, WIDTH, HEIGHT, 10.0, BG, BORDER_BRIGHT);
 
         // Titlebar.
-        painter::rect(layout, x + 1.0, y + 1.0, WIDTH - 2.0, 43.0, 9.0, RAISED);
+        painter::rect(layout, x + 1.0, y + 1.0, WIDTH - 2.0, TITLE_HEIGHT - 1.0, 9.0, RAISED);
         painter::divider(layout, x + 1.0, y + TITLE_HEIGHT, WIDTH - 2.0, BORDER);
-        painter::t(layout, x + 14.0, y + 6.0, 420.0, 26.0, "Monster Guide", F_TITLE, TEXT);
+        painter::t(layout, x + 14.0, y + 5.0, 360.0, 26.0, "Hunt Guide", F_TITLE, TEXT);
         painter::t(
             layout,
             x + 14.0,
-            y + 26.0,
+            y + 25.0,
             520.0,
             14.0,
             &format!(
-                "{} monsters with spawn data",
-                self.database
-                    .iter()
-                    .filter(|entry| !entry.maps.is_empty() && self.stats.get_for(entry.job_id, &entry.aegis_name).is_some())
-                    .map(|entry| entry.name.to_lowercase())
-                    .collect::<hashbrown::HashSet<_>>()
-                    .len()
+                "Recommendations for Lv {} {} ({} profile) — ranked by level fit, EXP/HP and job",
+                self.player_level,
+                if self.job_name.is_empty() { "Novice" } else { &self.job_name },
+                family.label(),
             ),
             F_SM,
             FAINT,
@@ -315,329 +450,213 @@ impl GuidePanel {
             self.hovered.replace(Some(Action::Close));
         }
 
-        // Search field.
-        let search_rect = Area {
-            left: x + 12.0,
-            top: y + 52.0,
-            width: WIDTH - 24.0,
-            height: 26.0,
-        };
-        let search_hover = painter::hovered(search_rect, layout);
+        // Table header.
+        let list_x = x + 12.0;
+        let list_top = y + 54.0;
+        painter::rect(layout, list_x, list_top, LIST_WIDTH, HEADER_HEIGHT, 4.0, RAISED);
+        painter::t(layout, list_x + 8.0, list_top, 34.0, HEADER_HEIGHT, "#", F_SM, FAINT);
+        painter::t(layout, list_x + 38.0, list_top, 190.0, HEADER_HEIGHT, "MONSTER", F_SM, FAINT);
+        painter::tr(layout, list_x + 228.0, list_top, 34.0, HEADER_HEIGHT, "LV", F_SM, FAINT);
+        painter::tr(layout, list_x + 262.0, list_top, 52.0, HEADER_HEIGHT, "EXP", F_SM, FAINT);
+        painter::tr(layout, list_x + 314.0, list_top, 48.0, HEADER_HEIGHT, "EFF", F_SM, FAINT);
+        painter::t(layout, list_x + 368.0, list_top, 100.0, HEADER_HEIGHT, "BEST MAP", F_SM, FAINT);
 
-        painter::frame(
-            layout,
-            search_rect.left,
-            search_rect.top,
-            search_rect.width,
-            search_rect.height,
-            5.0,
-            SUNKEN,
-            if self.focused.get() { ACCENT } else if search_hover { BORDER_BRIGHT } else { BORDER },
-        );
+        let rows_top = list_top + HEADER_HEIGHT;
+        let selected = self.selected.get().or_else(|| recommendations.first().map(|recommendation| recommendation.job_id));
 
-        let query = self.query.borrow();
+        for (index, recommendation) in recommendations.iter().enumerate() {
+            let row = Area {
+                left: list_x,
+                top: rows_top + index as f32 * ROW_HEIGHT,
+                width: LIST_WIDTH,
+                height: ROW_HEIGHT,
+            };
+            let hover = painter::hovered(row, layout);
+            let is_selected = selected == Some(recommendation.job_id);
 
-        if query.is_empty() {
-            painter::t(layout, search_rect.left + 10.0, search_rect.top, search_rect.width - 20.0, 26.0, "Search a monster, map or Aegis name…", F_BODY, FAINT);
-        } else {
-            painter::t(layout, search_rect.left + 10.0, search_rect.top, search_rect.width - 20.0, 26.0, &query, F_BODY, TEXT);
-        }
-
-        if self.focused.get() {
-            let width = query.chars().count() as f32 * 6.0;
-            painter::rect(layout, search_rect.left + 11.0 + width.min(search_rect.width - 30.0), search_rect.top + 5.0, 1.0, 16.0, 0.0, ACCENT);
-        }
-
-        if search_hover {
-            self.hovered.replace(Some(Action::FocusSearch));
-        }
-
-        // Result list.
-        let list_top = y + 90.0;
-        let list_height = HEIGHT - 102.0;
-        painter::frame(layout, x + 12.0, list_top, LIST_WIDTH, list_height, 6.0, SUNKEN, BORDER);
-
-        let visible_rows = (list_height / ROW_HEIGHT).floor() as usize;
-        let query = self.query.borrow().trim().to_lowercase();
-        let selected_entry = self
-            .selected
-            .get()
-            .and_then(|selected| results.iter().find(|entry| entry.job_id == selected))
-            // A search for an exact name shows that monster first (`Poring`
-            // selects Poring, not Elusive Poring).
-            .or_else(|| results.iter().find(|entry| entry.name.to_lowercase() == query))
-            .or_else(|| results.first());
-
-        if results.is_empty() {
-            painter::tc(layout, x + 12.0, list_top, LIST_WIDTH, list_height, "No monster matches the search.", F_BODY, FAINT);
-        } else {
-            for (index, entry) in results.iter().take(visible_rows).enumerate() {
-                let row = Area {
-                    left: x + 14.0,
-                    top: list_top + 2.0 + index as f32 * ROW_HEIGHT,
-                    width: LIST_WIDTH - 4.0,
-                    height: ROW_HEIGHT - 2.0,
-                };
-                let hover = painter::hovered(row, layout);
-                let selected = selected_entry.is_some_and(|selected| selected.job_id == entry.job_id);
-
-                if selected {
-                    painter::rect(layout, row.left, row.top, row.width, row.height, 4.0, RAISED);
-                    painter::rect(layout, row.left, row.top, 2.0, row.height, 1.0, ACCENT);
-                } else if hover {
-                    painter::rect(layout, row.left, row.top, row.width, row.height, 4.0, BG);
-                }
-
-                painter::t(layout, row.left + 10.0, row.top, 220.0, row.height, &entry.name, F_BODY, if selected { TEXT } else { DIM });
-
-                let level = match entry.level {
-                    Some(level) => format!("Lv {level}"),
-                    None => "Lv ?".to_owned(),
-                };
-                painter::t(layout, row.left + 240.0, row.top, 70.0, row.height, &level, F_SM, FAINT);
-
-                if entry.mvp {
-                    painter::t(layout, row.left + 300.0, row.top, 40.0, row.height, "MVP", F_SM, GOLD);
-                }
-
-                painter::tr(
-                    layout,
-                    row.left,
-                    row.top,
-                    row.width - 10.0,
-                    row.height,
-                    &format!("{} map{}", entry.maps.len(), if entry.maps.len() == 1 { "" } else { "s" }),
-                    F_SM,
-                    FAINT,
-                );
-
-                if hover {
-                    self.hovered.replace(Some(Action::Select(entry.job_id)));
-                }
+            if hover || is_selected {
+                painter::rect(layout, row.left, row.top, row.width, row.height - 1.0, 0.0, RAISED);
             }
 
-            if results.len() > visible_rows {
-                painter::tr(
-                    layout,
-                    x + 12.0,
-                    list_top + list_height - 18.0,
-                    LIST_WIDTH - 10.0,
-                    16.0,
-                    &format!("+{} more, refine the search", results.len() - visible_rows),
-                    F_SM,
-                    FAINT,
-                );
+            if hover {
+                self.hovered.replace(Some(Action::Select(recommendation.job_id)));
             }
-        }
 
-        painter::t(
-            layout,
-            x + 12.0,
-            y + HEIGHT - 18.0 + 12.0,
-            280.0,
-            14.0,
-            &format!("{}/{} shown", results.len().min(visible_rows), results.len()),
-            F_SM,
-            FAINT,
-        );
+            let text_color = if is_selected { ACCENT } else { TEXT };
 
-        // Detail pane.
-        let Some(entry) = selected_entry else {
-            self.finish(area, layout);
-            return;
-        };
-
-        let detail_x = x + 424.0;
-        let detail_w = WIDTH - 424.0 - 12.0;
-
-        // Preview.
-        let preview = Area {
-            left: detail_x,
-            top: y + 92.0,
-            width: 140.0,
-            height: 140.0,
-        };
-        painter::frame(layout, preview.left, preview.top, preview.width, preview.height, 6.0, SUNKEN, BORDER);
-
-        match self.preview_texture(entry) {
-            Some(texture) => {
-                let size = texture.get_size();
-                let scale = (preview.width - 8.0) / size.width.max(1) as f32;
-                let scale = scale.min((preview.height - 8.0) / size.height.max(1) as f32).min(2.0);
-                let width = size.width as f32 * scale;
-                let height = size.height as f32 * scale;
-
-                painter::texture(
-                    layout,
-                    Area {
-                        left: preview.left + (preview.width - width) * 0.5,
-                        top: preview.top + (preview.height - height) * 0.5,
-                        width,
-                        height,
-                    },
-                    texture,
-                );
-            }
-            None => {
-                painter::tc(layout, preview.left, preview.top, preview.width, preview.height, "no sprite", F_SM, FAINT);
-            }
-        }
-
-        painter::t(layout, detail_x + 152.0, y + 94.0, detail_w - 152.0, 24.0, &entry.name, F_TITLE, TEXT);
-
-        let mut subtitle = match entry.level {
-            Some(level) => format!("Level {level}"),
-            None => "Level unknown".to_owned(),
-        };
-
-        if entry.mvp {
-            subtitle.push_str("  •  MVP");
-        }
-
-        if !entry.aegis_name.is_empty() {
-            subtitle.push_str(&format!("  •  {}", entry.aegis_name));
-        }
-
-        painter::t(layout, detail_x + 152.0, y + 122.0, detail_w - 152.0, 16.0, &subtitle, F_CAPTION, DIM);
-
-        let stats = self.stats.get_for(entry.job_id, &entry.aegis_name);
-
-        if let Some(stats) = stats {
-            painter::t(
+            painter::t(layout, row.left + 8.0, row.top, 30.0, ROW_HEIGHT, &format!("{}", index + 1), F_CAPTION, FAINT);
+            painter::t(layout, row.left + 38.0, row.top, 190.0, ROW_HEIGHT, &recommendation.name, F_BODY, text_color);
+            painter::tr(layout, row.left + 228.0, row.top, 34.0, ROW_HEIGHT, &format!("{}", recommendation.level), F_BODY, DIM);
+            painter::tr(
                 layout,
-                detail_x + 152.0,
-                y + 144.0,
-                detail_w - 152.0,
-                16.0,
-                &format!("HP {}   EXP {} / {}", stats.hp, stats.base_exp, stats.job_exp),
-                F_CAPTION,
+                row.left + 262.0,
+                row.top,
+                52.0,
+                ROW_HEIGHT,
+                &format!("{}", recommendation.total_exp()),
+                F_BODY,
                 GOOD,
             );
-            painter::t(
+            painter::tr(
                 layout,
-                detail_x + 152.0,
-                y + 164.0,
-                detail_w - 152.0,
-                16.0,
-                &format!("ATK {}   DEF {}   MDEF {}", stats.attack_label(), stats.defense, stats.magic_defense),
-                F_CAPTION,
-                DIM,
+                row.left + 314.0,
+                row.top,
+                48.0,
+                ROW_HEIGHT,
+                &format!("{:.0}", recommendation.exp_per_hp() * 100.0),
+                F_BODY,
+                GOLD,
             );
             painter::t(
                 layout,
-                detail_x + 152.0,
-                y + 184.0,
-                detail_w - 152.0,
-                16.0,
-                &format!("{}   {}   {}", stats.size, stats.race, stats.element_label()),
-                F_CAPTION,
+                row.left + 368.0,
+                row.top,
+                100.0,
+                ROW_HEIGHT,
+                recommendation.maps.first().map(String::as_str).unwrap_or("-"),
+                F_SM,
                 DIM,
-            );
-        } else {
-            painter::t(
-                layout,
-                detail_x + 152.0,
-                y + 144.0,
-                detail_w - 152.0,
-                16.0,
-                "Stats: not in data\\monster_stats.ron",
-                F_CAPTION,
-                FAINT,
             );
         }
 
-        // Maps.
-        let maps_card = Area {
-            left: detail_x,
-            top: y + 242.0,
-            width: detail_w * 0.46,
-            height: HEIGHT - 242.0 - 14.0,
-        };
-        painter::frame(layout, maps_card.left, maps_card.top, maps_card.width, maps_card.height, 6.0, SUNKEN, BORDER);
-        painter::t(layout, maps_card.left + 10.0, maps_card.top + 6.0, maps_card.width - 20.0, 18.0, "Maps", F_BODY, TEXT);
+        let hint = format!("Top {} of {} monsters with spawn data", recommendations.len(), self.database.len());
+        painter::t(layout, list_x, y + HEIGHT - 18.0, 360.0, 14.0, &hint, F_SM, FAINT);
 
-        if entry.maps.is_empty() {
-            painter::t(layout, maps_card.left + 10.0, maps_card.top + 28.0, maps_card.width - 20.0, 16.0, "No spawn map in the navigation data.", F_SM, FAINT);
-        } else {
-            let visible = ((maps_card.height - 34.0) / 16.0).floor() as usize;
+        // Detail pane.
+        let detail_x = x + LIST_WIDTH + 34.0;
+        let detail_y = y + 54.0;
+        let detail_width = WIDTH - LIST_WIDTH - 46.0;
+        painter::rect(layout, detail_x, detail_y, detail_width, HEIGHT - 76.0, 8.0, SUNKEN);
+        painter::divider(layout, detail_x, detail_y + 26.0, detail_width, BORDER);
 
-            for (index, map) in entry.maps.iter().take(visible).enumerate() {
+        match selected.and_then(|job_id| recommendations.iter().find(|recommendation| recommendation.job_id == job_id)) {
+            Some(recommendation) => {
+                painter::t(layout, detail_x + 10.0, detail_y + 4.0, detail_width - 20.0, 22.0, &recommendation.name, F_NAME, TEXT);
+
+                // Idle sprite of the monster, like the monster guide.
+                let preview_rect = Area {
+                    left: detail_x + 10.0,
+                    top: detail_y + 32.0,
+                    width: 64.0,
+                    height: 64.0,
+                };
+                painter::rect(layout, preview_rect.left, preview_rect.top, preview_rect.width, preview_rect.height, 6.0, BG);
+
+                match self.preview_texture(recommendation) {
+                    Some(texture) => painter::texture(layout, preview_rect, texture),
+                    None => painter::tc(layout, preview_rect.left, preview_rect.top, preview_rect.width, preview_rect.height, "?", F_NAME, FAINT),
+                }
+
+                let stat_x = detail_x + 84.0;
+                let stat_width = detail_width - 94.0;
+                painter::t(layout, stat_x, detail_y + 34.0, stat_width, 14.0, &format!("Lv {}   {}", recommendation.level, recommendation.race), F_SM, DIM);
+                painter::t(layout, stat_x, detail_y + 50.0, stat_width, 14.0, &format!("Element {}", recommendation.element), F_SM, DIM);
+                painter::t(layout, stat_x, detail_y + 66.0, stat_width, 14.0, &format!("HP {}   EXP {}", recommendation.hp, recommendation.total_exp()), F_SM, DIM);
                 painter::t(
                     layout,
-                    maps_card.left + 10.0,
-                    maps_card.top + 28.0 + index as f32 * 16.0,
-                    maps_card.width - 20.0,
-                    16.0,
-                    map,
+                    stat_x,
+                    detail_y + 82.0,
+                    stat_width,
+                    14.0,
+                    &format!(
+                        "DEF {}   M.DEF {}   EFF {}",
+                        recommendation.defense,
+                        recommendation.magic_defense,
+                        (recommendation.exp_per_hp() * 100.0).round() as i32
+                    ),
                     F_SM,
                     DIM,
                 );
-            }
 
-            if entry.maps.len() > visible {
-                painter::tr(
-                    layout,
-                    maps_card.left,
-                    maps_card.top + maps_card.height - 18.0,
-                    maps_card.width - 10.0,
-                    16.0,
-                    &format!("+{} more", entry.maps.len() - visible),
-                    F_SM,
-                    FAINT,
-                );
-            }
-        }
-
-        // Drops.
-        let drops_card = Area {
-            left: detail_x + detail_w * 0.48,
-            top: y + 242.0,
-            width: detail_w * 0.52,
-            height: HEIGHT - 242.0 - 14.0,
-        };
-        painter::frame(layout, drops_card.left, drops_card.top, drops_card.width, drops_card.height, 6.0, SUNKEN, BORDER);
-        painter::t(layout, drops_card.left + 10.0, drops_card.top + 6.0, drops_card.width - 20.0, 18.0, "Drops", F_BODY, TEXT);
-
-        match stats {
-            Some(stats) if !stats.drops.is_empty() => {
-                let visible = ((drops_card.height - 34.0) / 16.0).floor() as usize;
-
-                for (index, drop) in stats.drops.iter().take(visible).enumerate() {
-                    let row_y = drops_card.top + 28.0 + index as f32 * 16.0;
-                    painter::t(layout, drops_card.left + 10.0, row_y, drops_card.width - 70.0, 16.0, &drop.name, F_SM, DIM);
-                    painter::tr(
-                        layout,
-                        drops_card.left,
-                        row_y,
-                        drops_card.width - 10.0,
-                        16.0,
-                        &format_rate(drop.rate),
-                        F_SM,
-                        if drop.rate >= 1000 { GOOD } else { FAINT },
-                    );
+                let mut line = detail_y + 104.0;
+                if let Some(hint) = &recommendation.hint {
+                    painter::t(layout, detail_x + 10.0, line, detail_width - 20.0, 14.0, hint, F_SM, GOOD);
+                    line += 18.0;
                 }
 
-                if stats.drops.len() > visible {
-                    painter::tr(
+                // Drops come from the server mob database.
+                painter::divider(layout, detail_x + 10.0, line, detail_width - 20.0, BORDER);
+                line += 6.0;
+                painter::t(layout, detail_x + 10.0, line, detail_width - 20.0, 14.0, "DROPS", F_SM, FAINT);
+                line += 16.0;
+
+                if recommendation.drops.is_empty() {
+                    painter::t(layout, detail_x + 16.0, line, detail_width - 26.0, 13.0, "No drop data", F_SM, FAINT);
+                    line += 13.0;
+                } else {
+                    let visible = recommendation.drops.len().min(6);
+
+                    for (name, rate) in recommendation.drops.iter().take(visible) {
+                        painter::t(layout, detail_x + 16.0, line, detail_width - 80.0, 13.0, name, F_SM, TEXT);
+                        painter::tr(
+                            layout,
+                            detail_x + detail_width - 74.0,
+                            line,
+                            60.0,
+                            13.0,
+                            &format_rate(*rate),
+                            F_SM,
+                            GOLD,
+                        );
+                        line += 13.0;
+                    }
+
+                    if recommendation.drops.len() > visible {
+                        painter::t(
+                            layout,
+                            detail_x + 16.0,
+                            line,
+                            detail_width - 26.0,
+                            13.0,
+                            &format!("+{} more drops", recommendation.drops.len() - visible),
+                            F_SM,
+                            FAINT,
+                        );
+                        line += 13.0;
+                    }
+                }
+
+                // Spawn maps below the drops.
+                line += 4.0;
+                painter::divider(layout, detail_x + 10.0, line, detail_width - 20.0, BORDER);
+                line += 6.0;
+                painter::t(layout, detail_x + 10.0, line, detail_width - 20.0, 14.0, "HUNT ON", F_SM, FAINT);
+                line += 16.0;
+
+                let remaining = (((detail_y + HEIGHT - 84.0) - line) / 13.0).floor().max(0.0) as usize;
+                let visible_maps = recommendation.maps.len().min(remaining);
+
+                for map in recommendation.maps.iter().take(visible_maps) {
+                    painter::t(layout, detail_x + 16.0, line, detail_width - 26.0, 13.0, map, F_SM, TEXT);
+                    line += 13.0;
+                }
+
+                if recommendation.maps.len() > visible_maps {
+                    painter::t(
                         layout,
-                        drops_card.left,
-                        drops_card.top + drops_card.height - 18.0,
-                        drops_card.width - 10.0,
-                        16.0,
-                        &format!("+{} more", stats.drops.len() - visible),
+                        detail_x + 16.0,
+                        line,
+                        detail_width - 26.0,
+                        13.0,
+                        &format!("+{} more maps", recommendation.maps.len() - visible_maps),
                         F_SM,
                         FAINT,
                     );
                 }
             }
-            _ => {
-                painter::t(layout, drops_card.left + 10.0, drops_card.top + 28.0, drops_card.width - 20.0, 16.0, "No drop data.", F_SM, FAINT);
+            None => {
+                painter::t(
+                    layout,
+                    detail_x + 10.0,
+                    detail_y + 32.0,
+                    detail_width - 20.0,
+                    40.0,
+                    "No hunting targets for this level yet.",
+                    F_CAPTION,
+                    FAINT,
+                );
             }
         }
-
-        // Reference the player level so the field is not dead; the header uses
-        // it to note that the guide is independent of the ranking.
-        let _ = self.player_level;
 
         self.finish(area, layout);
     }
@@ -645,25 +664,11 @@ impl GuidePanel {
     fn finish<'a>(&'a self, area: &'a Area, layout: &mut WindowLayout<'a, ClientState>) {
         if painter::consume_hover(*area, layout) {
             layout.register_click_handler(MouseButton::Left, self);
-
-            if self.element_id.get().is_some_and(|element_id| layout.is_element_focused(element_id)) {
-                layout.register_input_handler(self);
-            }
         }
     }
 }
 
-fn format_rate(rate: u32) -> String {
-    let percent = rate as f32 / 100.0;
-
-    match percent {
-        percent if percent >= 10.0 => format!("{percent:.0}%"),
-        percent if percent >= 1.0 => format!("{percent:.1}%"),
-        _ => format!("{percent:.2}%"),
-    }
-}
-
-impl ClickHandler<ClientState> for GuidePanel {
+impl ClickHandler<ClientState> for HuntPanel {
     fn handle_click(&self, _: &State<ClientState>, queue: &mut EventQueue<ClientState>) {
         let Some(action) = *self.hovered.borrow() else {
             return;
@@ -671,45 +676,13 @@ impl ClickHandler<ClientState> for GuidePanel {
 
         match action {
             Action::Select(job_id) => self.selected.set(Some(job_id)),
-            Action::FocusSearch => {
-                self.focused.set(true);
-
-                if let Some(element_id) = self.element_id.get() {
-                    queue.queue(Event::FocusElementPost { element_id });
-                }
-            }
             Action::Drag => queue.queue(InputEvent::BeginWindowDrag { class: WindowClass::HuntGuide }),
             Action::Close => queue.queue(InputEvent::ToggleHuntGuideWindow),
         }
     }
 }
 
-impl InputHandler<ClientState> for GuidePanel {
-    fn handle_character(&self, _: &State<ClientState>, queue: &mut EventQueue<ClientState>, character: char) {
-        if !self.focused.get() {
-            return;
-        }
-
-        match character {
-            '\r' => {
-                if let Some(first) = self.results().first() {
-                    self.selected.set(Some(first.job_id));
-                }
-            }
-            '\x1b' => {
-                self.focused.set(false);
-                queue.queue(Event::Unfocus);
-            }
-            '\x08' => {
-                self.query.borrow_mut().pop();
-            }
-            character if !character.is_control() => self.query.borrow_mut().push(character),
-            _ => {}
-        }
-    }
-}
-
-impl Element<ClientState> for GuidePanel {
+impl Element<ClientState> for HuntPanel {
     type LayoutInfo = Area;
 
     fn create_layout_info(
@@ -728,7 +701,7 @@ impl Element<ClientState> for GuidePanel {
         area: &'a Area,
         layout: &mut WindowLayout<'a, ClientState>,
     ) {
-        self.element_id.set(Some(store.get_element_id()));
+        let _ = store;
         self.paint(area, layout);
     }
 }
@@ -742,7 +715,7 @@ impl CustomWindow<ClientState> for HuntGuideWindow {
         use ro_next_interface::prelude::*;
 
         window! {
-            title: "Monster Guide",
+            title: "Hunt Guide",
             class: Self::window_class(),
             theme: InterfaceThemeType::InGame,
             closable: false,
@@ -753,7 +726,14 @@ impl CustomWindow<ClientState> for HuntGuideWindow {
             maximum_width: WIDTH,
             minimum_height: HEIGHT,
             maximum_height: HEIGHT,
-            elements: (GuidePanel::new(self.database, self.stats, self.sprite_loader, self.player_level),),
+            elements: (HuntPanel::new(
+                self.database,
+                self.stats,
+                self.sprite_loader,
+                self.player_level,
+                self.job_id,
+                self.job_name,
+            ),),
         }
     }
 }

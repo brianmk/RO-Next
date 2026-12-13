@@ -484,8 +484,18 @@ impl Client {
         ));
 
         if !self.interface.is_window_with_class_open(WindowClass::MonsterDatabase) {
-            self.interface
-                .open_window(MonsterDatabaseWindow::new(self.library.monster_database()));
+            let player_level = self
+                .client_state
+                .try_follow(this_player())
+                .map(|player| player.base_level as u16)
+                .unwrap_or(1);
+
+            self.interface.open_window(MonsterGuideWindow::new(
+                self.library.monster_database(),
+                self.library.monster_stats(),
+                self.sprite_loader.clone(),
+                player_level,
+            ));
         }
     }
 }

@@ -862,11 +862,27 @@ impl Client {
         // Monster guide preview for the exact-UI rebuild.
         if std::env::var_os("RO_GUIDE_DEMO").is_some() {
             interface.open_window_at(
-                crate::interface::windows::HuntGuideWindow::new(
+                crate::interface::windows::MonsterGuideWindow::new(
                     library.monster_database(),
                     library.monster_stats(),
                     sprite_loader.clone(),
                     1,
+                ),
+                ScreenPosition { left: 40.0, top: 40.0 },
+            );
+        }
+
+        // Hunt guide preview: a level-70 hunter profile exercises the level
+        // band and the ranged job ranking.
+        if std::env::var_os("RO_HUNT_DEMO").is_some() {
+            interface.open_window_at(
+                crate::interface::windows::HuntGuideWindow::new(
+                    library.monster_database(),
+                    library.monster_stats(),
+                    sprite_loader.clone(),
+                    70,
+                    Some(ragnarok_packets::JobId(11)),
+                    "Hunter".to_string(),
                 ),
                 ScreenPosition { left: 40.0, top: 40.0 },
             );
