@@ -183,6 +183,7 @@ impl WindowCache {
             let mut cache = Self { entries };
             cache.merge_missing_defaults();
             cache.apply_layout_revision_v2();
+            cache.apply_layout_revision_v3();
             crate::logging::log_debug!("settings: loaded window cache with {} entries", cache.entries.len());
             return Some(cache);
         }
@@ -193,6 +194,7 @@ impl WindowCache {
         if let Some(entries) = Self::read_entries(Self::DEFAULT_FILE_NAME) {
             let mut cache = Self { entries };
             cache.apply_layout_revision_v2();
+            cache.apply_layout_revision_v3();
             crate::logging::log_info!(
                 "settings: no personal window cache; using the default layout from {} ({} entries)",
                 Self::DEFAULT_FILE_NAME,
@@ -245,6 +247,32 @@ impl WindowCache {
         self.save();
         let _ = std::fs::write(&marker, b"1");
         crate::logging::log_info!("settings: applied window layout revision 2 (chat/overview anchors)");
+    }
+
+    /// One-time layout revision: the skill tree was saved with a capture-time
+    /// `CenterRight` offset far off-screen, so it opens over the hotbar and the
+    /// new footer falls off the bottom. Put it at the top-left like the other
+    /// HUD windows.
+    fn apply_layout_revision_v3(&mut self) {
+        let marker = format!("{}.layout_v3", Self::FILE_NAME);
+
+        if std::path::Path::new(&marker).exists() {
+            return;
+        }
+
+        self.entries.insert(
+            WindowClass::SkillTree,
+            WindowState::new(
+                Anchor::top_left(ScreenPosition { left: 40.0, top: 60.0 }),
+                ScreenSize {
+                    width: 0.0,
+                    height: f32::MAX,
+                },
+            ),
+        );
+        self.save();
+        let _ = std::fs::write(&marker, b"1");
+        crate::logging::log_info!("settings: applied window layout revision 3 (skill tree position)");
     }
 
     /// Replaces the cached layout with the shipped default and persists it.

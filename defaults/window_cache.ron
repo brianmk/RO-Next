@@ -351,10 +351,10 @@
     ),
     SkillTree: (
         anchor: (
-            anchor_point: CenterRight,
+            anchor_point: TopLeft,
             offset: (
-                left: -1320.3711,
-                top: 46.234375,
+                left: 40.0,
+                top: 60.0,
             ),
             initializing: false,
         ),

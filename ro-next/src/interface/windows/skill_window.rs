@@ -29,7 +29,7 @@ use crate::graphics::Color;
 use crate::renderer::LayoutExt;
 use crate::input::InputEvent;
 use crate::interface::painter;
-use crate::interface::windows::WindowClass;
+use crate::interface::windows::{SkillTreeWindowStatePathExt, WindowClass};
 use crate::loaders::FontSize;
 use crate::SkillTreePathExt;
 use crate::state::skills::{LearnableSkill, LearnedSkill, SkillTabLayout, SkillTreeLayout};
@@ -45,6 +45,7 @@ const CELL_HEIGHT: f32 = 112.0;
 const CELL_GAP_X: f32 = 4.0;
 const ROW_GAP: f32 = 10.0;
 const COLUMNS: usize = 7;
+const FOOTER_HEIGHT: f32 = 44.0;
 
 const BG: Color = Color::rgb_u8(26, 31, 40);
 const RAISED: Color = Color::rgb_u8(31, 37, 48);
@@ -66,7 +67,8 @@ const F_TITLE: FontSize = FontSize(13.0);
 
 /// Height of the panel for `rows` rows of cells.
 pub fn height_for_rows(rows: usize) -> f32 {
-    (TITLE_HEIGHT + TABS_HEIGHT + 16.0 + 40.0 + rows.max(1) as f32 * (CELL_HEIGHT + ROW_GAP) + 14.0).clamp(240.0, 660.0)
+    (TITLE_HEIGHT + TABS_HEIGHT + 16.0 + 40.0 + rows.max(1) as f32 * (CELL_HEIGHT + ROW_GAP) + FOOTER_HEIGHT + 14.0)
+        .clamp(240.0, 700.0)
 }
 
 #[derive(Clone, Copy)]
@@ -75,6 +77,9 @@ enum Action {
     Tab(usize),
     Select(SkillId),
     Raise,
+    RaiseSkill(SkillId),
+    Apply,
+    Reset,
     ToggleList,
     ToggleTips,
     Close,
@@ -82,18 +87,21 @@ enum Action {
 
 pub struct SkillTreeWindow {
     height: f32,
+    class_tabs: Vec<String>,
 }
 
 impl SkillTreeWindow {
-    pub fn new(rows: usize) -> Self {
+    pub fn new(rows: usize, class_tabs: Vec<String>) -> Self {
         Self {
             height: height_for_rows(rows),
+            class_tabs,
         }
     }
 }
 
 struct SkillPanel {
     height: f32,
+    class_tabs: Vec<String>,
     hovered: RefCell<Option<Action>>,
     tab: Cell<usize>,
     selected: Cell<Option<SkillId>>,
@@ -102,9 +110,10 @@ struct SkillPanel {
 }
 
 impl SkillPanel {
-    fn new(height: f32) -> Self {
+    fn new(height: f32, class_tabs: Vec<String>) -> Self {
         Self {
             height,
+            class_tabs,
             hovered: RefCell::new(None),
             tab: Cell::new(0),
             selected: Cell::new(None),
@@ -115,7 +124,7 @@ impl SkillPanel {
 }
 
 impl ClickHandler<ClientState> for SkillPanel {
-    fn handle_click(&self, _: &State<ClientState>, queue: &mut EventQueue<ClientState>) {
+    fn handle_click(&self, state: &State<ClientState>, queue: &mut EventQueue<ClientState>) {
         let Some(action) = *self.hovered.borrow() else {
             return;
         };
@@ -128,6 +137,17 @@ impl ClickHandler<ClientState> for SkillPanel {
                     queue.queue(InputEvent::DistributePointsForSkill { skill_id });
                 }
             }
+            Action::RaiseSkill(skill_id) => queue.queue(InputEvent::DistributePointsForSkill { skill_id }),
+            Action::Apply => {
+                let pending = state
+                    .follow(client_state().skill_tree_window().pending_skill_points())
+                    .clone();
+
+                if !pending.is_empty() {
+                    queue.queue(InputEvent::LevelUpSkills { skill_ids: pending });
+                }
+            }
+            Action::Reset => queue.queue(InputEvent::ResetSkillPoints),
             Action::ToggleList => self.list_view.set(!self.list_view.get()),
             Action::ToggleTips => self.hover_tips.set(!self.hover_tips.get()),
             Action::Drag => queue.queue(InputEvent::BeginWindowDrag { class: WindowClass::SkillTree }),
@@ -169,6 +189,8 @@ impl SkillPanel {
             .try_follow_any(crate::state::this_player().manually_asserted().skill_points())
             .copied()
             .unwrap_or(0);
+        let pending: &[SkillId] = state.follow(client_state().skill_tree_window().pending_skill_points());
+        let open_points = (points as usize).saturating_sub(pending.len());
 
         let x = area.left;
         let y = area.top;
@@ -304,11 +326,18 @@ impl SkillPanel {
                 painter::rect(layout, rect.left, rect.top, rect.width, 2.0, 0.0, ACCENT);
             }
 
-            let name = layout_data
+            let fallback = layout_data
                 .tabs
                 .get(index)
                 .map(|tab| tab.name.as_str())
                 .unwrap_or("Skills");
+            // Classic Plus labels the tabs with the class names of the job
+            // chain (Novice, Swordsman, Knight, ...), the client Lua only has
+            // "First/Second/Third".
+            let name = match index {
+                0 => "Novice",
+                _ => self.class_tabs.get(index - 1).map(String::as_str).unwrap_or(fallback),
+            };
 
             painter::tc(
                 layout,
@@ -354,9 +383,9 @@ impl SkillPanel {
             plus_rect.top,
             plus_rect.width,
             plus_rect.height,
-            5.0,
+            13.0,
             if plus_hover { RAISED } else { BG },
-            if plus_hover { ACCENT } else { BORDER },
+            if self.selected.get().is_some() { BORDER_BRIGHT } else { BORDER },
         );
         painter::tc(
             layout,
@@ -389,14 +418,111 @@ impl SkillPanel {
         };
 
         let grid_top = panel_top + 40.0;
+        let content_bottom = y + self.height - FOOTER_HEIGHT - 6.0;
 
         if self.list_view.get() {
-            self.paint_list(layout, tab, learned, x + 22.0, grid_top, y + self.height - 14.0);
+            self.paint_list(layout, tab, learned, pending, x + 22.0, grid_top, content_bottom);
         } else {
-            self.paint_grid(layout, tab, learned, x + 20.0, grid_top, y + self.height - 14.0);
+            self.paint_grid(layout, tab, learned, pending, x + 20.0, grid_top, content_bottom);
         }
 
+        self.paint_footer(layout, x, y, open_points, pending.is_empty());
+
         self.finish(layout, area);
+    }
+
+    fn paint_footer<'a>(
+        &'a self,
+        layout: &mut WindowLayout<'a, ClientState>,
+        x: f32,
+        y: f32,
+        open_points: usize,
+        pending_empty: bool,
+    ) {
+        let footer_top = y + self.height - FOOTER_HEIGHT;
+        painter::divider(layout, x + 20.0, footer_top, WIDTH - 40.0, BORDER);
+
+        painter::t(layout, x + 24.0, footer_top + 12.0, 120.0, 18.0, "SKILL POINTS", F_SM, FAINT);
+        painter::t(
+            layout,
+            x + 132.0,
+            footer_top + 8.0,
+            60.0,
+            22.0,
+            &open_points.to_string(),
+            F_NAME,
+            ACCENT,
+        );
+
+        let reset_rect = Area {
+            left: x + WIDTH - 196.0,
+            top: footer_top + 8.0,
+            width: 74.0,
+            height: 28.0,
+        };
+        let reset_hover = painter::hovered(reset_rect, layout);
+        painter::frame(
+            layout,
+            reset_rect.left,
+            reset_rect.top,
+            reset_rect.width,
+            reset_rect.height,
+            7.0,
+            if reset_hover && !pending_empty { RAISED } else { SUNKEN },
+            if reset_hover { ACCENT } else { BORDER },
+        );
+        painter::tc(
+            layout,
+            reset_rect.left,
+            reset_rect.top,
+            reset_rect.width,
+            reset_rect.height,
+            "Reset",
+            F_CAPTION,
+            match (pending_empty, reset_hover) {
+                (true, _) => FAINT,
+                (false, true) => ACCENT,
+                (false, false) => DIM,
+            },
+        );
+        if reset_hover {
+            self.hovered.replace(Some(Action::Reset));
+        }
+
+        let apply_rect = Area {
+            left: x + WIDTH - 112.0,
+            top: footer_top + 8.0,
+            width: 84.0,
+            height: 28.0,
+        };
+        let apply_hover = painter::hovered(apply_rect, layout);
+        painter::frame(
+            layout,
+            apply_rect.left,
+            apply_rect.top,
+            apply_rect.width,
+            apply_rect.height,
+            7.0,
+            if apply_hover && !pending_empty { ACCENT } else if pending_empty { SUNKEN } else { RAISED },
+            if apply_hover { ACCENT } else if pending_empty { BORDER } else { BORDER_BRIGHT },
+        );
+        painter::tc(
+            layout,
+            apply_rect.left,
+            apply_rect.top,
+            apply_rect.width,
+            apply_rect.height,
+            "Apply",
+            F_CAPTION,
+            match (pending_empty, apply_hover) {
+                (true, _) => FAINT,
+                (false, true) => DIM,
+                (false, false) => ACCENT,
+            },
+        );
+        if apply_hover {
+            self.hovered.replace(Some(Action::Apply));
+        }
     }
 
     fn paint_grid<'a>(
@@ -404,15 +530,19 @@ impl SkillPanel {
         layout: &mut WindowLayout<'a, ClientState>,
         tab: &'a SkillTabLayout,
         learned: &'a [LearnedSkill],
+        pending: &'a [SkillId],
         origin_left: f32,
         grid_top: f32,
         bottom: f32,
     ) {
         let mut tooltip: Option<(&LearnableSkill, Option<&LearnedSkill>, f32, f32)> = None;
 
-        for (index, skill) in tab.skills.iter() {
-            let row = *index / COLUMNS;
-            let column = *index % COLUMNS;
+        let mut entries: Vec<_> = tab.skills.iter().collect();
+        entries.sort_by_key(|(slot, _)| **slot);
+
+        for (order, (_, skill)) in entries.into_iter().enumerate() {
+            let row = order / COLUMNS;
+            let column = order % COLUMNS;
             let cell_x = origin_left + column as f32 * (CELL_WIDTH + CELL_GAP_X);
             let cell_y = grid_top + row as f32 * (CELL_HEIGHT + ROW_GAP);
 
@@ -420,11 +550,13 @@ impl SkillPanel {
                 continue;
             }
 
-            let level = learned
+            let learned_level = learned
                 .iter()
                 .find(|learned| learned.skill_id == skill.skill_id)
                 .map(|learned| learned.skill_level.0)
                 .unwrap_or(0);
+            let pending_count = pending.iter().filter(|pending| **pending == skill.skill_id).count() as u16;
+            let level = learned_level.saturating_add(pending_count);
 
             let rect = Area {
                 left: cell_x,
@@ -506,8 +638,27 @@ impl SkillPanel {
                 13.0,
                 &format!("{level}/{}", skill.maximum_level.0),
                 F_SM,
-                if level > 0 { GOLD } else { FAINT },
+                match (pending_count > 0, level > 0) {
+                    (true, _) => GOLD,
+                    (false, true) => GOLD,
+                    (false, false) => FAINT,
+                },
             );
+
+            // Pending increase, the same "+n" badge the reference shows.
+            if pending_count > 0 {
+                painter::rect(layout, cell_x + 64.0, cell_y + 8.0, 14.0, 13.0, 4.0, Color::rgba_u8(232, 180, 76, 60));
+                painter::tc(
+                    layout,
+                    cell_x + 64.0,
+                    cell_y + 8.0,
+                    14.0,
+                    13.0,
+                    &format!("+{pending_count}"),
+                    F_SM,
+                    GOLD,
+                );
+            }
 
             painter::paragraph(
                 layout,
@@ -531,6 +682,41 @@ impl SkillPanel {
                     cell_y,
                 ));
             }
+            if hover || selected {
+                // Small round "+" on the card raises this skill directly.
+                let raise_rect = Area {
+                    left: cell_x + CELL_WIDTH - 18.0,
+                    top: cell_y + 4.0,
+                    width: 14.0,
+                    height: 14.0,
+                };
+                let raise_hover = painter::hovered(raise_rect, layout);
+
+                painter::rect(
+                    layout,
+                    raise_rect.left,
+                    raise_rect.top,
+                    raise_rect.width,
+                    raise_rect.height,
+                    7.0,
+                    if raise_hover { ACCENT } else { RAISED },
+                );
+                painter::tc(
+                    layout,
+                    raise_rect.left,
+                    raise_rect.top,
+                    raise_rect.width,
+                    raise_rect.height,
+                    "+",
+                    F_SM,
+                    if raise_hover { BG } else { ACCENT },
+                );
+
+                if raise_hover {
+                    self.hovered.replace(Some(Action::RaiseSkill(skill.skill_id)));
+                }
+            }
+
         }
 
         if self.hover_tips.get()
@@ -603,6 +789,7 @@ impl SkillPanel {
         layout: &mut WindowLayout<'a, ClientState>,
         tab: &SkillTabLayout,
         learned: &[LearnedSkill],
+        pending: &[SkillId],
         origin_left: f32,
         grid_top: f32,
         bottom: f32,
@@ -614,11 +801,13 @@ impl SkillPanel {
         entries.sort_by_key(|(index, _)| **index);
 
         for (_, skill) in entries {
-            let level = learned
+            let learned_level = learned
                 .iter()
                 .find(|learned| learned.skill_id == skill.skill_id)
                 .map(|learned| learned.skill_level.0)
                 .unwrap_or(0);
+            let pending_count = pending.iter().filter(|pending| **pending == skill.skill_id).count() as u16;
+            let level = learned_level.saturating_add(pending_count);
 
             if row_y + 22.0 > bottom {
                 break;
@@ -651,7 +840,7 @@ impl SkillPanel {
                 rect.height,
                 &format!("{level}/{}", skill.maximum_level.0),
                 F_SM,
-                if level > 0 { GOLD } else { FAINT },
+                if pending_count > 0 || level > 0 { GOLD } else { FAINT },
             );
             if hover {
                 self.hovered.replace(Some(Action::Select(skill.skill_id)));
@@ -666,6 +855,50 @@ impl SkillPanel {
             layout.register_click_handler(MouseButton::Left, self);
         }
     }
+}
+
+/// Classic Plus class names for the skill tree tabs of a job.
+///
+/// The client data names the tabs "First"/"Second"/"Third"; the reference UI
+/// labels them with the class progression instead (Novice, Swordsman, Knight).
+pub(crate) fn class_tab_names(job_aegis: &str) -> Vec<String> {
+    let name = job_aegis.to_uppercase();
+
+    let matches = |keys: &[&str]| keys.iter().any(|key| name.contains(key));
+    let names: &[&str] = if matches(&[
+        "SWORDMAN",
+        "KNIGHT",
+        "CRUSADER",
+        "PALADIN",
+        "LORD_KNIGHT",
+        "RUNE_KNIGHT",
+        "ROYAL_GUARD",
+    ]) {
+        &["Swordsman", "Knight", "Lord Knight"]
+    } else if matches(&[
+        "MAGICIAN",
+        "WIZARD",
+        "SAGE",
+        "PROFESSOR",
+        "HIGH_WIZARD",
+        "ARCH_MAGE",
+        "WARLOCK",
+        "SORCERER",
+    ]) {
+        &["Magician", "Wizard", "High Wizard"]
+    } else if matches(&["ARCHER", "HUNTER", "BARD", "DANCER", "SNIPER", "MINSTREL", "GYPSY", "RANGER", "MAESTRO", "TROUBADOUR"]) {
+        &["Archer", "Hunter", "Sniper"]
+    } else if matches(&["ACOLYTE", "PRIEST", "MONK", "CHAMPION", "ARCH_BISHOP", "SURA"]) {
+        &["Acolyte", "Priest", "Arch Bishop"]
+    } else if matches(&["MERCHANT", "BLACKSMITH", "ALCHEMIST", "WHITESMITH", "CREATOR", "MECHANIC", "GENETIC"]) {
+        &["Merchant", "Blacksmith", "Whitesmith"]
+    } else if matches(&["THIEF", "ASSASSIN", "ROGUE", "STALKER", "GUILLOTINE_CROSS", "SHADOW_CHASER"]) {
+        &["Thief", "Assassin", "Assassin Cross"]
+    } else {
+        &[]
+    };
+
+    names.iter().map(|name| (*name).to_owned()).collect()
 }
 
 fn framed_switch(layout: &mut WindowLayout<'_, ClientState>, x: f32, y: f32, on: bool, accent: Color) {
@@ -695,7 +928,7 @@ impl CustomWindow<ClientState> for SkillTreeWindow {
             maximum_width: WIDTH,
             minimum_height: height,
             maximum_height: height,
-            elements: (SkillPanel::new(height),),
+            elements: (SkillPanel::new(height, self.class_tabs),),
         }
     }
 }

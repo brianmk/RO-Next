@@ -854,7 +854,7 @@ impl Client {
         // Skill tree preview for the exact-UI rebuild.
         if std::env::var_os("RO_SKILL_DEMO").is_some() {
             interface.open_window_at(
-                crate::interface::windows::SkillTreeWindow::new(2),
+                crate::interface::windows::SkillTreeWindow::new(2, crate::interface::windows::class_tab_names("JOB_SWORDMAN")),
                 ScreenPosition { left: 40.0, top: 40.0 },
             );
         }

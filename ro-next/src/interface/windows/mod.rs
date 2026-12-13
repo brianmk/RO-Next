@@ -152,6 +152,7 @@ pub use self::skill_description::SkillDescriptionWindow;
 mod skill_window;
 pub use self::skill_tree::{SkillTreeWindowState, SkillTreeWindowStatePathExt};
 pub use self::skill_window::SkillTreeWindow;
+pub(crate) use self::skill_window::class_tab_names;
 pub use self::stats::StatsWindow;
 pub use self::storage::StorageWindow;
 #[cfg(feature = "debug")]

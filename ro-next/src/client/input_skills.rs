@@ -22,14 +22,25 @@ impl Client {
                 true => self.interface.close_window_with_class(WindowClass::SkillTree),
                 false => {
                     let layout = self.client_state.follow(client_state().skill_tree().layout());
+                    // The window lays skills out row-major (7 per row), so
+                    // the row count is how many skills a tab has, not the
+                    // largest tree slot index.
                     let rows = layout
                         .tabs
                         .iter()
-                        .map(|tab| tab.skills.keys().max().map_or(1, |index| *index / 7 + 1))
+                        .map(|tab| tab.skills.len().div_ceil(7).max(1))
                         .max()
                         .unwrap_or(1);
 
-                    self.interface.open_window(SkillTreeWindow::new(rows))
+                    let job_name = self
+                        .client_state
+                        .try_follow(this_player())
+                        .and_then(|player| crate::world::jobs::profile(player.common.job_id))
+                        .map(|profile| profile.name().to_string())
+                        .unwrap_or_default();
+                    let class_tabs = crate::interface::windows::class_tab_names(&job_name);
+
+                    self.interface.open_window(SkillTreeWindow::new(rows, class_tabs))
                 }
             }
         }
@@ -676,5 +687,27 @@ impl Client {
                 break;
             }
         }
+
+        // The server answers with the new skill levels; the pending list is a
+        // UI-only overlay and must not survive the request.
+        self.client_state
+            .follow_mut(client_state().skill_tree_window().pending_skill_points())
+            .clear();
+    }
+
+    /// `InputEvent::ResetSkillPoints`.
+    pub(crate) fn handle_input_reset_skill_points(
+        &mut self,
+        event: InputEvent,
+        _input_report: &InputReport,
+        _client_tick: ClientTick,
+    ) {
+        let InputEvent::ResetSkillPoints = event else {
+            unreachable!("handle_input_reset_skill_points called with a different event variant");
+        };
+
+        self.client_state
+            .follow_mut(client_state().skill_tree_window().pending_skill_points())
+            .clear();
     }
 }

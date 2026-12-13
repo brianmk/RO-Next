@@ -362,6 +362,7 @@ impl Client {
                     self.handle_input_distribute_points_for_skill(event, input_report, client_tick)
                 }
                 InputEvent::LevelUpSkills { .. } => self.handle_input_level_up_skills(event, input_report, client_tick),
+                InputEvent::ResetSkillPoints => self.handle_input_reset_skill_points(event, input_report, client_tick),
                 #[cfg(feature = "debug")]
                 InputEvent::ReloadLanguage => {
                     let language = *self.client_state.follow(client_state().interface_settings().language());

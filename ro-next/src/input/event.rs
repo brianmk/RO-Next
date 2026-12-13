@@ -505,6 +505,9 @@ pub enum InputEvent {
         /// Id of the skill to level up.
         skill_id: SkillId,
     },
+    /// Discard the skill points that were distributed in the skill window but
+    /// not applied yet.
+    ResetSkillPoints,
     /// Level up a skill.
     LevelUpSkills {
         /// List of skills to level up by one. This list is allowed to contain
