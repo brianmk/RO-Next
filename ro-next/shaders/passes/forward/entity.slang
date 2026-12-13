@@ -299,7 +299,12 @@ func fragment(input: ForwardEntityVertexOutput) -> ForwardEntityFragmentOutput {
             }
         }
 
-        let directional_light_contribution = directional_light.color.rgb * light_percent * visibility;
+                // Keep 45% of the sun in shadow as a cheap sky/bounce fill:
+        // bright outdoor maps have low authored ambient (prt_fild01: 0.3) and
+        // the baked lightmap that used to fill shadows was removed, so fully
+        // shadowed ground read almost black.
+        let sun_visibility = lerp(0.45, 1.0, visibility);
+        let directional_light_contribution = directional_light.color.rgb * light_percent * sun_visibility;
 
         // Point lights
         var point_light_contribution = float3(0.0);

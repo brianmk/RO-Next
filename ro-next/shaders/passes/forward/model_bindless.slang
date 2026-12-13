@@ -428,7 +428,12 @@ func fragment(input: ModelBindlessVertexOutput) -> float4 {
         let visibility_term = 0.25 / max((no_l * (1.0 - k) + k) * (no_v * (1.0 - k) + k), 1e-4);
         let fresnel = 0.04 + 0.96 * pow(1.0 - vo_h, 5.0);
         let specular = min(distribution * visibility_term * fresnel * no_l, 2.0);
-        let directional_light_contribution = directional_light.color.rgb * (light_percent + specular) * visibility * baked_sun;
+                // Keep 45% of the sun in shadow as a cheap sky/bounce fill:
+        // bright outdoor maps have low authored ambient (prt_fild01: 0.3) and
+        // the baked lightmap that used to fill shadows was removed, so fully
+        // shadowed ground read almost black.
+        let sun_visibility = lerp(0.45, 1.0, visibility);
+        let directional_light_contribution = directional_light.color.rgb * (light_percent + specular) * sun_visibility * baked_sun;
 
         var point_light_contribution = float3(0.0);
         var accent_contribution = float3(0.0);

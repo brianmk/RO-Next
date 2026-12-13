@@ -129,8 +129,8 @@
         anchor: (
             anchor_point: TopLeft,
             offset: (
-                left: -0.3173828,
-                top: 0.0,
+                left: 8.0,
+                top: 8.0,
             ),
             initializing: false,
         ),
@@ -325,8 +325,8 @@
         anchor: (
             anchor_point: BottomLeft,
             offset: (
-                left: 18.774414,
-                top: -514.6533,
+                left: 8.0,
+                top: -388.78317,
             ),
             initializing: false,
         ),

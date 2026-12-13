@@ -305,7 +305,12 @@ func fragment(input: ModelVertexOutput) -> float4 {
         let translucence = shadow_translucence.SampleLevel(linear_sampler, float3(shadow_coords.xy, partition_index), 0.0).r;
         visibility *= translucence;
 
-        let directional_light_contribution = directional_light.color.rgb * light_percent * visibility * baked_sun;
+                // Keep 45% of the sun in shadow as a cheap sky/bounce fill:
+        // bright outdoor maps have low authored ambient (prt_fild01: 0.3) and
+        // the baked lightmap that used to fill shadows was removed, so fully
+        // shadowed ground read almost black.
+        let sun_visibility = lerp(0.45, 1.0, visibility);
+        let directional_light_contribution = directional_light.color.rgb * light_percent * sun_visibility * baked_sun;
 
         var point_light_contribution = float3(0.0);
         var accent_contribution = float3(0.0);

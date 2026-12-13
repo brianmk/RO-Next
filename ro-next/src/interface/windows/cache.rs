@@ -182,6 +182,7 @@ impl WindowCache {
         if let Some(entries) = Self::read_entries(Self::FILE_NAME) {
             let mut cache = Self { entries };
             cache.merge_missing_defaults();
+            cache.apply_layout_revision_v2();
             crate::logging::log_debug!("settings: loaded window cache with {} entries", cache.entries.len());
             return Some(cache);
         }
@@ -190,7 +191,8 @@ impl WindowCache {
         // default layout. The next save writes it to `client/window_cache.ron`,
         // so later boots use the player's own layout even if they move windows.
         if let Some(entries) = Self::read_entries(Self::DEFAULT_FILE_NAME) {
-            let cache = Self { entries };
+            let mut cache = Self { entries };
+            cache.apply_layout_revision_v2();
             crate::logging::log_info!(
                 "settings: no personal window cache; using the default layout from {} ({} entries)",
                 Self::DEFAULT_FILE_NAME,
@@ -205,6 +207,44 @@ impl WindowCache {
             Self::DEFAULT_FILE_NAME
         );
         None
+    }
+
+    /// One-time layout revision: the chat window was anchored mid-left and the
+    /// character overview at the very edge. Both move once to their designed
+    /// positions (chat bottom-left, overview top-left) for existing profiles.
+    fn apply_layout_revision_v2(&mut self) {
+        let marker = format!("{}.layout_v2", Self::FILE_NAME);
+
+        if std::path::Path::new(&marker).exists() {
+            return;
+        }
+
+        self.entries.insert(
+            WindowClass::Chat,
+            WindowState::new(
+                Anchor::new(AnchorPoint::BottomLeft, ScreenPosition {
+                    left: 8.0,
+                    top: -388.78317,
+                }),
+                ScreenSize {
+                    width: 300.0,
+                    height: 380.78317,
+                },
+            ),
+        );
+        self.entries.insert(
+            WindowClass::CharacterOverview,
+            WindowState::new(
+                Anchor::top_left(ScreenPosition { left: 8.0, top: 8.0 }),
+                ScreenSize {
+                    width: 0.0,
+                    height: f32::MAX,
+                },
+            ),
+        );
+        self.save();
+        let _ = std::fs::write(&marker, b"1");
+        crate::logging::log_info!("settings: applied window layout revision 2 (chat/overview anchors)");
     }
 
     /// Replaces the cached layout with the shipped default and persists it.
