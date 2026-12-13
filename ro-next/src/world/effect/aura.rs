@@ -628,7 +628,6 @@ impl Aura {
                     corners,
                     texture_coordinates,
                 );
-
             }
         }
     }

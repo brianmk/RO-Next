@@ -7,6 +7,7 @@
 
 use encoding_rs::EUC_KR;
 use hashbrown::HashMap;
+
 use crate::loaders::GameFileLoader;
 
 pub struct MapNames {
@@ -69,8 +70,9 @@ impl MapNames {
 
 #[cfg(test)]
 mod tests {
-    use super::MapNames;
     use hashbrown::HashMap;
+
+    use super::MapNames;
 
     #[test]
     fn parses_the_official_mapnametable_format() {

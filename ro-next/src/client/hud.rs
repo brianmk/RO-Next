@@ -23,7 +23,8 @@ impl Client {
             top: 100.0,
         };
 
-        self.interface.open_window_at(PartyWindow, position);
+        let member_count = self.client_state.follow(client_state().party()).members.len();
+        self.interface.open_window_at(PartyWindow::new(member_count), position);
     }
 
     /// Open (or re-open) the hotbar at the bottom center of the screen.
@@ -153,6 +154,62 @@ impl Client {
         } else {
             self.interface
                 .open_window(MonsterDatabaseWindow::new(self.library.monster_database()));
+        }
+    }
+
+    /// Open or close the hunting guide window.
+    ///
+    /// The guide is derived from the client-side monster database, so opening
+    /// it needs no server round-trip; the player's base level only selects
+    /// the initial ranking.
+    pub(crate) fn toggle_hunt_guide_window(&mut self) {
+        if self.interface.is_window_with_class_open(WindowClass::HuntGuide) {
+            self.interface.close_window_with_class(WindowClass::HuntGuide);
+        } else {
+            let player_level = self
+                .client_state
+                .try_follow(this_player())
+                .map(|player| player.base_level as u16)
+                .unwrap_or(1);
+            let database = self.library.monster_database();
+            let stats = self.library.monster_stats();
+
+            self.interface.open_window(HuntGuideWindow::new(
+                database,
+                stats,
+                self.sprite_loader.clone(),
+                player_level,
+            ));
+        }
+    }
+
+    /// Open or close the wardrobe window.
+    ///
+    /// The catalogue is built from the client archives (accname/accessoryid),
+    /// so it is static for the lifetime of the window; only the selection is
+    /// remembered in the client state.
+    pub(crate) fn toggle_wardrobe_window(&mut self) {
+        if self.interface.is_window_with_class_open(WindowClass::Wardrobe) {
+            self.interface.close_window_with_class(WindowClass::Wardrobe);
+        } else {
+            let entries = self.library.wardrobe_entries();
+            let first_view_id = entries.first().map(|entry| entry.view_id);
+            let has_selection = self.client_state.follow(client_state().wardrobe()).selected.is_some();
+
+            if !has_selection && let Some(view_id) = first_view_id {
+                self.client_state.follow_mut(client_state().wardrobe()).select(view_id);
+            }
+
+            self.interface.open_window(WardrobeWindow::new(entries));
+        }
+    }
+
+    /// Open or close the aura picker window.
+    pub(crate) fn toggle_aura_window(&mut self) {
+        if self.interface.is_window_with_class_open(WindowClass::Aura) {
+            self.interface.close_window_with_class(WindowClass::Aura);
+        } else {
+            self.interface.open_window(AuraWindow);
         }
     }
 

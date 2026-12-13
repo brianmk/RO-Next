@@ -31,6 +31,10 @@ struct ForwardEntityBindlessVertexOutput {
     [[vk::location(9)]] var flags: uint;
     [[vk::location(8)]] var color: float4;
     [[vk::location(10)]] var extra_light: float4;
+    // Ground-level anchor of this sprite part: the sun shadow is sampled here
+    // once per part instead of per fragment, so a tall billboard cannot be
+    // split into a lit and a shadowed half (e.g. while on a ladder).
+    [[vk::location(11)]] var shadow_anchor: float4;
 };
 
 [[vk::binding(0, 0)]] var global_uniforms: ConstantBuffer<GlobalUniforms>;
@@ -90,6 +94,7 @@ func vs_main(input: EntityVertexInput) -> ForwardEntityBindlessVertexOutput {
     output.color = instance.color;
     output.flags = instance.flags;
     output.extra_light = instance.extra_light;
+    output.shadow_anchor = mul(instance.world, float4(0.0, 0.0, 0.0, 1.0));
     return output;
 }
 
@@ -206,18 +211,22 @@ func fragment(input: ForwardEntityBindlessVertexOutput) -> ForwardEntityFragment
             light_percent = max(dot(light_direction, normal), 0.0);
         }
 
-        // Shadow calculation
-        let linear_view_z = depth::nonLinearToLinear(input.position.z);
+        // Shadow calculation. The sun shadow is sampled at the sprite part's
+        // ground anchor instead of the fragment position: a billboard is tall
+        // and can cross a shadow edge, which used to light (or shadow) only
+        // half of the character (most visible while climbing a ladder).
+        let anchor_clip = mul(global_uniforms.view_projection, input.shadow_anchor);
+        let anchor_linear_view_z = depth::nonLinearToLinear(anchor_clip.z / anchor_clip.w);
 
         var partition_index: uint = 0;
         [unroll]
         for (var i: uint = 0; i < (PARTITION_COUNT - 1); i++) {
-            if (linear_view_z >= directional_light_partitions[i].interval_end) {
+            if (anchor_linear_view_z >= directional_light_partitions[i].interval_end) {
                 partition_index++;
             }
         }
 
-        let shadow_position = mul(directional_light_partitions[partition_index].view_projection, adjusted_world_position);
+        let shadow_position = mul(directional_light_partitions[partition_index].view_projection, input.shadow_anchor);
         var shadow_coords = shadow_position.xyz / shadow_position.w;
         let bias = global_uniforms.use_sdsm ? SDSM_ENTITY_DEPTH_BIAS : PPSM_ENTITY_DEPTH_BIAS;
         shadow_coords = float3(

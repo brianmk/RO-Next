@@ -46,7 +46,7 @@ import tempfile
 import time
 import zlib
 from dataclasses import dataclass, asdict
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 try:
     import numpy as np
@@ -154,7 +154,7 @@ def all_map_names(client: Path) -> list[str]:
         for name in grf_file_names(grf):
             lowered = name.lower()
             if lowered.startswith("data\\") and lowered.endswith(".rsw") and lowered.count("\\") == 1:
-                maps.add(Path(name).stem)
+                maps.add(PureWindowsPath(name).stem)
         if maps:
             return sorted(maps)
     raise SystemExit("no .grf with maps found -- pass --client (the dir with client/game_archives.ron)")
@@ -224,7 +224,11 @@ def command_dump(args) -> int:
         if map_dir.is_dir() and not args.force:
             shutil.rmtree(map_dir)
         map_dir.mkdir(parents=True, exist_ok=True)
-        written, unique = run_dumper(dumper, client, map_name, map_dir)
+        try:
+            written, unique = run_dumper(dumper, client, map_name, map_dir)
+        except SystemExit as error:
+            print(f"[{index}/{len(maps)}] {map_name}: SKIPPED ({error})", flush=True)
+            continue
         total_seen += unique
 
         new_for_map = 0

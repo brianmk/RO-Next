@@ -16,7 +16,9 @@ use crate::input::ShortcutAction;
 use crate::interface::resource::{ItemSource, SkillSource};
 use crate::loaders::ServiceId;
 use crate::state::ClientState;
+use crate::settings::AuraStyle;
 use crate::state::chat_markup::ChatMarkupLink;
+use crate::state::guild::GuildTab;
 use crate::state::skills::LearnableSkill;
 #[cfg(feature = "debug")]
 use crate::world::MarkerIdentifier;
@@ -67,8 +69,16 @@ pub enum InputEvent {
     ToggleEquipmentWindow,
     /// Open or close the skill tree window. Only works while playing.
     ToggleSkillTreeWindow,
+    /// Start dragging the window of `class` from its painted title bar.
+    BeginWindowDrag {
+        class: crate::interface::windows::WindowClass,
+    },
     /// Open or close the stats window. Only works while playing.
     ToggleStatsWindow,
+    /// Re-open the stats window after the Details toggle changed its width.
+    SetStatsDetails {
+        visible: bool,
+    },
     /// Open or close the game settings window.
     ToggleGameSettingsWindow,
     /// Open or close the interface settings window.
@@ -635,6 +645,10 @@ pub enum InputEvent {
     },
     /// Open or close the guild window. Only works while playing.
     ToggleGuildWindow,
+    /// Select a sidebar section of the guild window.
+    SetGuildTab {
+        tab: GuildTab,
+    },
     /// Open/close the personal rates window (`ZC_PERSONAL_INFOMATION`).
     TogglePersonalInfoWindow,
     /// Ask the map server for the guild skill list (`CZ_REQ_GUILD_INFO` type 3).
@@ -835,6 +849,21 @@ pub enum InputEvent {
     ToggleNavigationWindow,
     /// Open or close the monster database window.
     ToggleMonsterDatabaseWindow,
+    /// Open or close the hunting guide window.
+    ToggleHuntGuideWindow,
+    /// Switch the hunting guide between the best-now and all-grounds views.
+    /// Open or close the wardrobe window.
+    ToggleWardrobeWindow,
+    /// Open or close the aura picker window.
+    ToggleAuraWindow,
+    /// Set the local level-99 aura style (same as `/aura <style>`).
+    SetAuraStyle {
+        style: AuraStyle,
+    },
+    /// Select a headgear in the wardrobe window.
+    SelectWardrobeView {
+        view_id: u16,
+    },
     /// Claim the reward of a completed achievement (`CZ_REQ_ACH_REWARD`).
     ClaimAchievementReward {
         achievement_id: u32,

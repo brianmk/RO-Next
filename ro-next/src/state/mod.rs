@@ -19,6 +19,7 @@ pub mod lifecycle;
 pub mod localization;
 pub mod mail;
 pub mod minimap;
+pub mod wardrobe;
 pub mod monster_database;
 pub mod navigation;
 pub mod notifications;
@@ -100,6 +101,7 @@ use crate::state::mail::Mailbox;
 use crate::state::minimap::Minimap;
 use crate::state::monster_database::MonsterDatabaseState;
 use crate::state::navigation::Navigation;
+use crate::state::wardrobe::Wardrobe;
 use crate::state::notifications::NotificationHud;
 use crate::state::personal_info::PersonalInfo;
 use crate::state::party::Party;
@@ -421,6 +423,9 @@ pub struct ClientState {
     achievement: AchievementState,
     /// Client-side navigation destination, route and search field.
     navigation: Navigation,
+    /// Search text and sort order of the hunting guide window.
+    /// Search text and selection of the wardrobe window.
+    wardrobe: Wardrobe,
     /// Monster database search field and last Sense (`ZC_MONSTER_INFO`)
     /// result.
     monster_database: MonsterDatabaseState,
@@ -804,6 +809,7 @@ impl ClientState {
             quest_log: QuestLog::default(),
             achievement: AchievementState::default(),
             navigation: Navigation::default(),
+            wardrobe: Wardrobe::default(),
             monster_database: MonsterDatabaseState::default(),
             mail: Mailbox::default(),
             trade: Trade::default(),

@@ -217,12 +217,8 @@ impl Client {
                             self.session.map_assets_loaded();
                             self.current_map_name = Some(map_name.clone());
                             let map = self.map.insert(map);
-                            self.map_name_display = map.display_name.as_ref().map(|name| MapNameDisplay {
-                                name: name.clone(),
-                                subtitle: None,
-                                background: None,
-                                started_at: std::time::Instant::now(),
-                            });
+                            let display_name = map.display_name.clone();
+                            self.map_name_display = Self::build_map_name_display(&map_name, display_name.as_deref(), &self.texture_loader);
 
                             // A 0x0AC7 server move waits for the destination
                             // map to load before connecting to the new
@@ -297,6 +293,50 @@ impl Client {
                 _ => {}
             }
         }
+    }
+
+    /// Builds the map-name banner for a freshly loaded map.
+    ///
+    /// Maps with official sign data (see [`map_sign`]) show a decorative banner
+    /// logo with the sign name on it, like roBrowser and the official client;
+    /// all other maps keep the plain display-name text from the mapnametable.
+    fn build_map_name_display(map_name: &str, display_name: Option<&str>, texture_loader: &TextureLoader) -> Option<MapNameDisplay> {
+        let started_at = std::time::Instant::now();
+
+        // The official client only announces the maps flagged `notifyEnter`.
+        if let Some(sign) = map_sign(map_name).filter(|sign| sign.notify_enter) {
+            if let Some(title) = sign.main_title.or(sign.display_name) {
+                let subtitle = sign.sub_title.map(str::to_owned);
+
+                // Load the 500x190 decorative banner from the client's
+                // `data\texture\유저인터페이스\display_mapname\` folder. Probe for
+                // it first, because `get_or_load` substitutes a placeholder for
+                // missing files and we would rather draw the text alone.
+                let background = sign.background_bmp.and_then(|bmp| {
+                    let path = format!("유저인터페이스\\display_mapname\\{bmp}.png");
+
+                    if texture_loader.file_exists(&path) {
+                        texture_loader.get_or_load(&path, ImageType::Color).ok()
+                    } else {
+                        None
+                    }
+                });
+
+                return Some(MapNameDisplay {
+                    name: title.to_owned(),
+                    subtitle,
+                    background,
+                    started_at,
+                });
+            }
+        }
+
+        display_name.map(|name| MapNameDisplay {
+            name: name.to_owned(),
+            subtitle: None,
+            background: None,
+            started_at,
+        })
     }
 
     #[inline(always)]

@@ -35,8 +35,7 @@ use crate::graphics::{
     DebugAabbInstruction, DebugCircleInstruction, DebugRectangleInstruction, ModelBatch, RenderOptions, ScreenPosition, ScreenSize,
 };
 use crate::graphics::{EntityInstruction, IndicatorInstruction, ModelInstruction, Texture, TextureSet, WaterInstruction, WaterVertex};
-use crate::loaders::{GAT_TILE_SIZE, GROUND_TILE_SIZE};
-use crate::loaders::{CHUNK_TILES, GroundChunk, LOD_DISTANCE};
+use crate::loaders::{CHUNK_TILES, GAT_TILE_SIZE, GROUND_TILE_SIZE, GroundChunk, LOD_DISTANCE};
 #[cfg(feature = "debug")]
 use crate::renderer::MarkerRenderer;
 use crate::world::pathing::Traversable;

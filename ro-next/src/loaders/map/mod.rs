@@ -484,18 +484,32 @@ fn create_index_buffer(device: &Device, queue: &Queue, resource: &str, label: &s
 }
 
 /// Legacy server map names that map to the same client resource under a
-/// different name. `new_1-1`..`new_1-4` are the pre-renewal training-ground
-/// names; the current archives only contain `new_zone01`..`new_zone04`.
+/// different name.
+///
+/// The pre-renewal training grounds are `new_<corridor>-<room>` (`new_1-1` up
+/// to `new_5-4`, 20 names in `mapnametable.txt`), while the current archives
+/// only contain the four `new_zone01`..`new_zone04` maps. The room number is
+/// the second component, so every corridor resolves to the same four files:
+/// `new_2-1` and `new_3-1` are the same room as `new_1-1`.
+///
+/// Names that do not follow the pattern (including `new_event` and already
+/// resolved `new_zoneXX` maps) are returned unchanged.
 fn resolve_map_alias(resource_file: &str) -> &str {
     let lower = resource_file.to_ascii_lowercase();
 
-    match lower.as_str() {
-        "new_1-1" => "new_zone01",
-        "new_1-2" => "new_zone02",
-        "new_1-3" => "new_zone03",
-        "new_1-4" => "new_zone04",
-        _ => resource_file,
+    if lower.starts_with("new_") && !lower.starts_with("new_zone") {
+        if let Some((_, room)) = lower.split_once('-') {
+            return match room {
+                "1" => "new_zone01",
+                "2" => "new_zone02",
+                "3" => "new_zone03",
+                "4" => "new_zone04",
+                _ => resource_file,
+            };
+        }
     }
+
+    resource_file
 }
 
 #[cfg(test)]
@@ -513,7 +527,14 @@ mod tests {
         assert_eq!(super::resolve_map_alias("new_1-2"), "new_zone02");
         assert_eq!(super::resolve_map_alias("new_1-3"), "new_zone03");
         assert_eq!(super::resolve_map_alias("new_1-4"), "new_zone04");
+        // Every corridor resolves by its room number: the server's training
+        // grounds can be on any of the 20 legacy names.
+        assert_eq!(super::resolve_map_alias("new_2-1"), "new_zone01");
+        assert_eq!(super::resolve_map_alias("new_3-1"), "new_zone01");
+        assert_eq!(super::resolve_map_alias("new_5-4"), "new_zone04");
         assert_eq!(super::resolve_map_alias("NEW_1-2"), "new_zone02");
+        assert_eq!(super::resolve_map_alias("new_zone03"), "new_zone03");
+        assert_eq!(super::resolve_map_alias("new_event"), "new_event");
         assert_eq!(super::resolve_map_alias("prontera"), "prontera");
     }
 

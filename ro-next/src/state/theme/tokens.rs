@@ -289,6 +289,82 @@ impl ColorTokens {
             ..Self::default()
         }
     }
+
+    /// Tokens of the "Classic Plus" interface.
+    ///
+    /// The ported RO Classic Plus design language: deep blue-slate surfaces,
+    /// warm gold for values and rewards, a cold blue accent for interaction,
+    /// hairline borders and squared, compact geometry. Based on the client's
+    /// CSS palette (`--ro-bg: #1a1f28`, `--ro-accent: #8ec5ff`,
+    /// `--ro-gold: #e8b64b`) rather than on the official light RO skin.
+    pub fn classic_plus() -> Self {
+        Self {
+            surface_base: Color::rgb_u8(23, 29, 39),
+            surface_raised: Color::rgb_u8(31, 37, 48),
+            surface_panel: Color::rgba_u8(41, 48, 62, 220),
+            surface_overlay: Color::rgba_u8(10, 13, 19, 200),
+            surface_sunken: Color::rgb_u8(16, 21, 29),
+            surface_selected: Color::rgb_u8(43, 60, 86),
+            surface_highlight: Color::rgb_u8(45, 53, 68),
+            border: Color::rgba_u8(120, 165, 220, 70),
+            divider: Color::rgba_u8(120, 165, 220, 40),
+            text_primary: Color::rgb_u8(244, 246, 250),
+            text_secondary: Color::rgb_u8(180, 189, 208),
+            text_disabled: Color::rgb_u8(94, 103, 122),
+            text_accent: Color::rgb_u8(142, 197, 255),
+            text_value: Color::rgb_u8(232, 182, 75),
+            text_inverse: Color::rgb_u8(15, 23, 34),
+            text_overlay: Color::rgb_u8(255, 255, 255),
+            text_overlay_accent: Color::rgb_u8(232, 182, 75),
+            state_hover: Color::rgb_u8(45, 53, 68),
+            state_active: Color::rgb_u8(54, 62, 78),
+            state_disabled: Color::rgb_u8(31, 37, 48),
+            state_danger: Color::rgb_u8(240, 128, 136),
+            state_success: Color::rgb_u8(127, 214, 164),
+            state_warning: Color::rgb_u8(232, 182, 75),
+            state_info: Color::rgb_u8(142, 197, 255),
+            state_favorite: Color::rgb_u8(232, 182, 75),
+            focus_ring: Color::rgb_u8(142, 197, 255),
+            selection: Color::rgb_u8(61, 93, 138),
+            shadow: Color::rgba_u8(0, 0, 0, 200),
+            slot_background: Color::rgba_u8(16, 21, 29, 200),
+            slot_hovered_background: Color::rgb_u8(38, 48, 67),
+            slot_drag_background: Color::rgb_u8(232, 182, 75),
+            slot_drag_hovered_background: Color::rgb_u8(142, 197, 255),
+            slot_border: Color::rgba_u8(120, 165, 220, 90),
+            slot_filled_border: Color::rgba_u8(232, 182, 75, 200),
+            slot_label: Color::rgba_u8(148, 158, 178, 180),
+            canvas_background: Color::rgba_u8(26, 31, 40, 140),
+            refine_text: Color::rgb_u8(232, 182, 75),
+            refine_background: Color::rgba_u8(10, 13, 19, 190),
+            chat_text: Color::rgb_u8(244, 246, 250),
+            chat_broadcast: Color::rgb_u8(232, 182, 75),
+            chat_server: Color::rgb_u8(180, 189, 208),
+            chat_information: Color::rgb_u8(142, 197, 255),
+            chat_error: Color::rgb_u8(240, 128, 136),
+            chat_input_focused_background: Color::rgba_u8(10, 13, 19, 210),
+            bar_value_text: Color::rgba_u8(255, 255, 255, 235),
+            minimap_background: Color::rgb_u8(16, 21, 29),
+            minimap_marker_fallback: Color::rgb_u8(127, 214, 164),
+            minimap_marker_outline: Color::rgba_u8(0, 0, 0, 200),
+            spirit_sphere_empty: Color::rgba_u8(16, 21, 29, 200),
+            // Classic Plus party frames use a red health bar, not the classic
+            // green one.
+            party_health_fill: Color::rgb_u8(208, 70, 63),
+            overlay_secondary_text: Color::rgb_u8(180, 189, 208),
+            overlay_highlight: Color::rgba_u8(255, 255, 255, 80),
+            profiler_bar_hot: Color::rgba_u8(240, 128, 136, 160),
+            text_hint: Color::rgb_u8(148, 158, 178),
+            chat_ghost_text: Color::rgba_u8(148, 158, 178, 230),
+            item_slot_background: Color::rgba_u8(16, 21, 29, 170),
+            item_slot_border: Color::rgba_u8(120, 165, 220, 80),
+            item_slot_inner: Color::rgba_u8(0, 0, 0, 80),
+            item_slot_unavailable_background: Color::rgba_u8(31, 37, 48, 130),
+            item_slot_unavailable_border: Color::rgba_u8(94, 103, 122, 70),
+            item_slot_unavailable_text: Color::rgba_u8(120, 130, 150, 120),
+            item_slot_card_name: Color::rgba_u8(244, 246, 250, 220),
+        }
+    }
 }
 
 /// Semantic typography tokens.
@@ -429,6 +505,54 @@ impl DesignTokens {
             ..Self::default()
         }
     }
+
+    /// Token set of the ported RO Classic Plus interface.
+    ///
+    /// Compact and squared like the source client: body text is one step
+    /// larger than the dark default, corners are small, and the spacing scale
+    /// is tighter so more rows fit in the same window.
+    pub fn classic_plus() -> Self {
+        Self {
+            color: ColorTokens::classic_plus(),
+            typography: TypographyTokens {
+                font_xs: FontSize(9.0),
+                font_sm: FontSize(10.0),
+                font_caption: FontSize(11.0),
+                font_label: FontSize(12.0),
+                font_body: FontSize(13.0),
+                font_button: FontSize(13.0),
+                font_body_lg: FontSize(14.0),
+                font_subtitle: FontSize(15.0),
+                font_lg: FontSize(16.0),
+                font_title: FontSize(18.0),
+                font_heading: FontSize(18.0),
+            },
+            spacing: SpacingTokens {
+                none: 0.0,
+                xxs: 1.0,
+                xs: 2.0,
+                sm: 2.0,
+                md: 3.0,
+                lg: 4.0,
+                xl: 5.0,
+                xxl: 6.0,
+                xxxl: 8.0,
+                chat_message_gap: 4.0,
+                text_border: 3.0,
+                icon_gap: 2.0,
+                bar_padding: 2.0,
+                card_padding: 3.0,
+            },
+            radius: RadiusTokens {
+                none: CornerDiameter::uniform(0.0),
+                small: CornerDiameter::uniform(2.0),
+                medium: CornerDiameter::uniform(4.0),
+                large: CornerDiameter::uniform(6.0),
+                extra_large: CornerDiameter::uniform(10.0),
+                pill: CornerDiameter::uniform(16.0),
+            },
+        }
+    }
 }
 
 #[cfg(test)]
@@ -442,7 +566,11 @@ mod tests {
     /// The two text roles that every theme has to keep readable.
     #[test]
     fn text_tokens_have_enough_contrast_in_both_themes() {
-        let themes = [("default", DesignTokens::default()), ("classic", DesignTokens::classic())];
+        let themes = [
+            ("default", DesignTokens::default()),
+            ("classic", DesignTokens::classic()),
+            ("classic_plus", DesignTokens::classic_plus()),
+        ];
 
         for (name, tokens) in themes {
             let primary = luminance(tokens.color.text_primary);

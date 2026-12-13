@@ -17,6 +17,8 @@ mod head_marks;
 mod item_details;
 pub(crate) mod jobs;
 mod library;
+pub(crate) use self::library::monster_stats::{MonsterStats, MonsterStatsDatabase};
+pub(crate) use self::library::wardrobe;
 pub(crate) mod skills;
 pub(crate) use self::library::{
     LayerAnchor, LayerKind, LayerPlacement, LayerPrimitive, LayerVertical, MAX_LAYERS_PER_PHASE, MonsterDatabase, MonsterEntry,

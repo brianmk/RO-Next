@@ -159,7 +159,9 @@ impl Client {
                 InputEvent::ToggleInventoryWindow => self.handle_input_toggle_inventory_window(event, input_report, client_tick),
                 InputEvent::ToggleEquipmentWindow => self.handle_input_toggle_equipment_window(event, input_report, client_tick),
                 InputEvent::ToggleSkillTreeWindow => self.handle_input_toggle_skill_tree_window(event, input_report, client_tick),
+                InputEvent::BeginWindowDrag { .. } => self.handle_input_begin_window_drag(event, input_report, client_tick),
                 InputEvent::ToggleStatsWindow => self.handle_input_toggle_stats_window(event, input_report, client_tick),
+                InputEvent::SetStatsDetails { .. } => self.handle_input_set_stats_details(event, input_report, client_tick),
                 InputEvent::ToggleGameSettingsWindow => self.handle_input_toggle_game_settings_window(event, input_report, client_tick),
                 InputEvent::ToggleInterfaceSettingsWindow => {
                     self.handle_input_toggle_interface_settings_window(event, input_report, client_tick)
@@ -232,6 +234,14 @@ impl Client {
                 InputEvent::ToggleMonsterDatabaseWindow => {
                     self.handle_input_toggle_monster_database_window(event, input_report, client_tick)
                 }
+                InputEvent::ToggleHuntGuideWindow => {
+                    self.handle_input_toggle_hunt_guide_window(event, input_report, client_tick)
+                }
+                InputEvent::ToggleWardrobeWindow => self.handle_input_toggle_wardrobe_window(event, input_report, client_tick),
+                InputEvent::SelectWardrobeView { .. } => self.handle_input_select_wardrobe_view(event, input_report, client_tick),
+                InputEvent::SetGuildTab { .. } => self.handle_input_set_guild_tab(event, input_report, client_tick),
+                InputEvent::ToggleAuraWindow => self.handle_input_toggle_aura_window(event, input_report, client_tick),
+                InputEvent::SetAuraStyle { .. } => self.handle_input_set_aura_style(event, input_report, client_tick),
                 InputEvent::ClaimAchievementReward { .. } => self.handle_input_claim_achievement_reward(event, input_report, client_tick),
                 InputEvent::NavigateToDestination { .. } => self.handle_input_navigate_to_destination(event, input_report, client_tick),
                 InputEvent::ClearNavigationDestination => self.handle_input_clear_navigation_destination(event, input_report, client_tick),

@@ -1,4 +1,5 @@
 mod accessory_name;
+mod accessory_symbol;
 mod aliases;
 mod card_composition;
 mod item_description;
@@ -11,7 +12,10 @@ mod item_stats_fallback;
 pub(crate) mod job_alias;
 mod job_identity;
 mod map_names;
+mod map_signs;
 mod map_sky_data;
+pub(crate) mod monster_stats;
+pub(crate) mod wardrobe;
 mod monster_database;
 mod monster_skill_actions;
 mod monster_sprite;
@@ -42,6 +46,7 @@ use ragnarok_packets::{ItemId, JobId, Sex, SkillId};
 use ro_next_loaders::FileLoader;
 
 pub use self::accessory_name::AccessoryName;
+pub use self::accessory_symbol::AccessorySymbol;
 pub use self::aliases::AliasesSummary;
 pub(crate) use self::aliases::{validate as validate_alias_data, validate_compiled as validate_compiled_aliases};
 use self::card_composition::{CardComposition, compose_item_name};
@@ -58,6 +63,7 @@ pub(crate) use self::item_stats::{
 };
 pub use self::job_identity::JobIdentity;
 pub use self::map_names::MapNames;
+pub use self::map_signs::map_sign;
 pub use self::map_sky_data::MapSkyData;
 pub use self::monster_database::{MonsterDatabase, MonsterEntry};
 pub(crate) use self::monster_skill_actions::{MonsterSkillAction, action_for_name as monster_skill_action_for_name};
@@ -104,8 +110,10 @@ pub struct Library {
     npc_sprites: NpcSprites,
     navigation: Arc<NavigationData>,
     monster_database: Arc<MonsterDatabase>,
+    monster_stats: Arc<monster_stats::MonsterStatsDatabase>,
     skill_icons: SkillIcons,
     accessory_name_table: <AccessoryName as Table>::Storage,
+    accessory_symbol_table: <AccessorySymbol as Table>::Storage,
     card_composition: CardComposition,
     item_descriptions: ItemDescriptions,
 }
@@ -141,8 +149,10 @@ impl Library {
         let monster_database = Arc::new(MonsterDatabase::build(&navigation, &job_identity_table, |job_id| {
             monster_sprites.path(job_id).to_owned()
         }));
+        let monster_stats = Arc::new(monster_stats::MonsterStatsDatabase::load(game_file_loader));
         let skill_icons = SkillIcons::load(game_file_loader, &skill_information_table);
         let accessory_name_table = AccessoryName::load(game_file_loader)?;
+        let accessory_symbol_table = AccessorySymbol::load(game_file_loader)?;
         let card_composition = CardComposition::load(game_file_loader);
         let item_descriptions = ItemDescriptions::load(game_file_loader);
         skill_actions::load(game_file_loader);
@@ -185,8 +195,10 @@ impl Library {
             npc_sprites,
             navigation,
             monster_database,
+            monster_stats,
             skill_icons,
             accessory_name_table,
+            accessory_symbol_table,
             card_composition,
             item_descriptions,
         })
@@ -338,6 +350,10 @@ impl Library {
 
     /// Client-side monster database (navigation names/levels/locations plus
     /// the job identity sprite names).
+    pub fn monster_stats(&self) -> Arc<monster_stats::MonsterStatsDatabase> {
+        self.monster_stats.clone()
+    }
+
     pub fn monster_database(&self) -> Arc<MonsterDatabase> {
         self.monster_database.clone()
     }
@@ -377,6 +393,16 @@ impl Library {
     /// sprite exists in the archives.
     pub(crate) fn accessory_view_ids(&self) -> impl Iterator<Item = u16> + '_ {
         self.accessory_name_table.keys().copied()
+    }
+
+    /// `accname.lub` resource name of a headgear view id (with leading `_`).
+    pub(crate) fn accessory_resource(&self, view_id: u16) -> Option<&str> {
+        self.accessory_name_table.get(&view_id).map(AccessoryName::name)
+    }
+
+    /// `accessoryid.lub` symbolic name of a headgear view id.
+    pub(crate) fn accessory_symbol(&self, view_id: u16) -> Option<&str> {
+        self.accessory_symbol_table.get(&view_id).map(AccessorySymbol::name)
     }
 }
 

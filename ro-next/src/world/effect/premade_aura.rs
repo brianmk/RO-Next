@@ -78,7 +78,7 @@ impl PremadeAura {
         };
         const SEGMENTS: usize = 48;
         let radius = 5.6 * self.style.scale;
-        let center = anchor + Vector3::new(0.0, 0.08, 0.0);
+        let center = anchor + Vector3::new(0.0, 0.38, 0.0);
         let center_uv = Vector2::new(0.5, 0.5);
 
         for segment in 0..SEGMENTS {
@@ -116,9 +116,9 @@ impl PremadeAura {
         let scale = self.style.scale;
         let bottom_radius = 3.1 * scale;
         let top_radius = 0.65 * scale;
-        let height = 2.1 * scale;
+        let height = 2.4 * scale;
         let rotation = self.time * 0.35;
-        let bottom = anchor + Vector3::new(0.0, 0.05, 0.0);
+        let bottom = anchor + Vector3::new(0.0, 0.32, 0.0);
         let up = Vector3::new(0.0, height, 0.0);
 
         for segment in 0..SEGMENTS {

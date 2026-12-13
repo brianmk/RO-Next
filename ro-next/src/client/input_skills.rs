@@ -20,12 +20,17 @@ impl Client {
         if self.client_state.try_follow(this_entity()).is_some() {
             match self.interface.is_window_with_class_open(WindowClass::SkillTree) {
                 true => self.interface.close_window_with_class(WindowClass::SkillTree),
-                false => self.interface.open_window(SkillTreeWindow::new(
-                    client_state().skill_tree_window(),
-                    client_state().skill_tree().layout(),
-                    client_state().skill_tree().skills(),
-                    this_player().manually_asserted().skill_points(),
-                )),
+                false => {
+                    let layout = self.client_state.follow(client_state().skill_tree().layout());
+                    let rows = layout
+                        .tabs
+                        .iter()
+                        .map(|tab| tab.skills.keys().max().map_or(1, |index| *index / 7 + 1))
+                        .max()
+                        .unwrap_or(1);
+
+                    self.interface.open_window(SkillTreeWindow::new(rows))
+                }
             }
         }
     }

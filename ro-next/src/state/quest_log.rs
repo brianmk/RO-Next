@@ -70,6 +70,19 @@ impl QuestLog {
         self.entries.iter().filter(|entry| entry.active)
     }
 
+    pub fn inactive(&self) -> impl Iterator<Item = &QuestEntry> {
+        self.entries.iter().filter(|entry| !entry.active)
+    }
+
+    pub fn all(&self) -> impl Iterator<Item = &QuestEntry> {
+        self.entries.iter()
+    }
+
+    /// Replaces the whole log. Used by the quest-menu preview and tests.
+    pub fn set_entries(&mut self, entries: Vec<QuestEntry>) {
+        self.entries = entries;
+    }
+
     #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()

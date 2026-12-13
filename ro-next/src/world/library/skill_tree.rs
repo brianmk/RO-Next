@@ -108,9 +108,7 @@ impl SkillTreeLayout {
     /// empty tree); the client reports that as an error because the fallback
     /// shows the base class' skills instead of the class' own skills.
     pub(crate) fn has_own_tree(library: &Library, job_id: JobId) -> bool {
-        <Self as Table>::try_get(library, job_id).is_some_and(|skill_tree| {
-            skill_tree.tabs.iter().any(|tab| !tab.skills.is_empty())
-        })
+        <Self as Table>::try_get(library, job_id).is_some_and(|skill_tree| skill_tree.tabs.iter().any(|tab| !tab.skills.is_empty()))
     }
 
     /// Resolves the layout for a job, including the generated fallback table.

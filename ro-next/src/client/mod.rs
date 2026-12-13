@@ -41,8 +41,17 @@ use crate::*;
 pub(crate) static NEXT_POSITION_EFFECT_LIGHT_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x5000_0000);
 
 /// Temporary map-name banner shown after a map finishes loading.
+///
+/// Maps that carry official map-sign data show a decorative banner logo with
+/// the sign name over it; maps without sign data fall back to the plain
+/// display-name text from the mapnametable.
 pub(crate) struct MapNameDisplay {
+    /// Main title text (the map name) drawn on the banner.
     pub name: String,
+    /// Optional smaller subtitle drawn above the main title.
+    pub subtitle: Option<String>,
+    /// Optional decorative banner logo drawn behind the text.
+    pub background: Option<Arc<Texture>>,
     pub started_at: std::time::Instant,
 }
 

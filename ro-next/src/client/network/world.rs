@@ -583,6 +583,28 @@ impl Client {
             }
         }
 
+        // `case EFST_RUN:` (`GameObject.cpp:2826-2840`): every status change
+        // deletes `EF_RUN` (`while (this->HasId(EF_RUN)) SendMsg(AM_DELETE...)`);
+        // the TK_RUN stop toggle then plays `EF_STOPEFFECT`
+        // (`GameModePackets.cpp:19157-19162`). The port removes the run body on
+        // status end (which clears `render.flags & 0x8000` and stops the
+        // footprint decals) and starts the official stop flash there.
+        if status_index == 133 {
+            self.effect_holder
+                .remove_effects_by_id(Some(entity_id), ragnarok_packets::EffectId::Run);
+
+            if !active && let Some(position) = self.entity_position(entity_id) {
+                let seed = u64::from(launch_client_tick.0) ^ (u64::from(entity_id.0) << 32) ^ 0x5354_4F50;
+                self.spawn_ported_effect(
+                    ragnarok_packets::EffectId::Stopeffect,
+                    position,
+                    Some(entity_id),
+                    None,
+                    seed,
+                );
+            }
+        }
+
         // `EFST_CHANGE_SIZE` / `EFST_CHANGE_SIZE_MONSTER`
         // (1420/1421): the server `val1` is the size in percent.
         if matches!(status_index, 1420 | 1421)
@@ -716,6 +738,9 @@ impl Client {
             // `CRagEffect::state.deltaPos`; status launches do not travel.
             runtime.target_offset = runtime.position;
             runtime.param = 1.0;
+            // Shared bodies (`EF_MAKEBLUR`) select their official
+            // `SETCOUNT_EFFECT_COLOR` colour from the launching status.
+            runtime.source_status = status_key;
 
             if let Some(listener) = listener {
                 runtime.listener_position = [listener.x, listener.y, listener.z];
@@ -1376,6 +1401,8 @@ impl Client {
         let NetworkEvent::AuraStyleChanged { entity_id, style_id } = event else {
             unreachable!("handle_aura_style_changed called with a different event variant");
         };
+
+        crate::logging::log_debug!("aura packet: entity {:?} style_id {}", entity_id, style_id);
 
         if style_id >= 7 && crate::world::premade_aura_style(style_id).is_some() {
             self.level_99_premade_auras.insert(entity_id, style_id);

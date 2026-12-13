@@ -215,7 +215,10 @@ impl PointLightManager {
             color,
             range,
             final_range,
-            casts_shadow: true,
+            // Effect auras are soft fill lights. A cube shadow map from one
+            // produces acned, dithery pools on the ground mesh; they do not
+            // need to shadow anything.
+            casts_shadow: false,
             accent: false,
         });
     }
@@ -580,7 +583,11 @@ mod tests {
 
         // The blue channel has the full tint, so it carries the whole intensity.
         let expected = share * strength / POINT_LIGHT_SHADER_GAIN;
-        assert!((linear[2] - expected).abs() < 1e-4, "linear intensity was {}, expected {expected}", linear[2]);
+        assert!(
+            (linear[2] - expected).abs() < 1e-4,
+            "linear intensity was {}, expected {expected}",
+            linear[2]
+        );
 
         // And the shader multiplies by ten again, so the light contributes the
         // share of the light sum it was designed to.

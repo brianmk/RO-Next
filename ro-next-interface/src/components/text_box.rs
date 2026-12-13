@@ -273,11 +273,25 @@ where
                 }
             }
 
+            // Measure the *actual* text for the caret. Using the ghost text
+            // width while focused-but-empty placed the caret after the ghost
+            // placeholder (far to the right) instead of at the start of the
+            // input line.
+            let text_for_caret = display_text;
+            let (caret_size, font_size) = resolver.get_text_dimensions(
+                text_for_caret,
+                *state.get(&self.foreground_color),
+                *state.get(&self.highlight_color),
+                *state.get(&self.font_size),
+                *state.get(&self.horizontal_alignment),
+                *state.get(&self.overflow_behavior),
+            );
+
             if display_text.is_empty() {
                 display_text = state.get(&self.ghost_text).as_ref();
             }
 
-            let (size, font_size) = resolver.get_text_dimensions(
+            let (size, _) = resolver.get_text_dimensions(
                 display_text,
                 *state.get(&self.foreground_color),
                 *state.get(&self.highlight_color),
@@ -289,7 +303,7 @@ where
             Self::LayoutInfo {
                 area: resolver.with_height(height.max(size.height())),
                 font_size,
-                text_width: size.width(),
+                text_width: caret_size.width(),
             }
         })
     }

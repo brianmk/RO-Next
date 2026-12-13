@@ -664,7 +664,6 @@ mod tests {
 
     #[test]
     fn reads_the_official_layer_direction_lua_schema() {
-
         use mlua::Lua;
 
         use super::{LayerSize, read_inherit_table, read_layer_size_table, read_layer_table};

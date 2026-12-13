@@ -5,8 +5,7 @@
 //! through `ZC_RO_NEXT_AURA`; old clients never see those ids and keep the
 //! stock aura.
 
-use crate::loaders::TextureLoader;
-use crate::world::effect::{EffectCenter, PremadeAura, PremadeAuraStyle};
+use crate::world::effect::PremadeAuraStyle;
 
 pub static PREMADE_AURA_STYLES: &[PremadeAuraStyle] = &[
     PremadeAuraStyle {

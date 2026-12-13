@@ -65,8 +65,7 @@ pub struct EnvironmentSample {
     pub scene_fog: Option<SceneFog>,
 }
 
-impl EnvironmentSample {
-}
+impl EnvironmentSample {}
 
 /// Pins the day/night cycle for reproducible captures (the offscreen test
 /// harness and manual A/B screenshots). Without it two runs minutes apart can
@@ -87,9 +86,9 @@ pub fn cycle_disabled_by_cli() -> bool {
 
 /// Cycle fraction for the fixed environment, if the variable asks for one.
 ///
-/// The cycle is `DAY_SECONDS` of day followed by `NIGHT_SECONDS` of night with a
-/// one-minute twilight at each boundary, so "day" is the middle of the day and
-/// "night" the middle of the night.
+/// The cycle is `DAY_SECONDS` of day followed by `NIGHT_SECONDS` of night with
+/// a one-minute twilight at each boundary, so "day" is the middle of the day
+/// and "night" the middle of the night.
 fn fixed_cycle_fraction() -> Option<f32> {
     let value = std::env::var(ENVIRONMENT_FIXED_VARIABLE).ok()?;
 
@@ -104,9 +103,11 @@ fn fixed_cycle_fraction() -> Option<f32> {
 /// Day/night clock and the current local weather.
 pub struct Environment {
     elapsed: f32,
-    /// Fixed cycle fraction that overrides the clock (see [`ENVIRONMENT_FIXED_VARIABLE`]).
+    /// Fixed cycle fraction that overrides the clock (see
+    /// [`ENVIRONMENT_FIXED_VARIABLE`]).
     fixed: Option<f32>,
-    /// `GameSettings::day_night_cycle`; when false the light is pinned to midday.
+    /// `GameSettings::day_night_cycle`; when false the light is pinned to
+    /// midday.
     cycle_enabled: bool,
     weather: Weather,
     sun_texture: Option<std::sync::Arc<crate::graphics::Texture>>,
@@ -390,23 +391,15 @@ impl Environment {
     }
 
     /// Direction toward the sun during the day and the moon at night.
+    ///
+    /// The sun no longer travels across the sky: lighting is clamped to a fixed
+    /// day direction and a fixed night direction (the same ones used for the
+    /// visible sun/moon billboard), so shadows stay put during a phase instead
+    /// of swinging around as the clock advances.
     pub fn celestial_direction(&self) -> Vector3<f32> {
-        if self.night_factor() >= 0.5 {
-            let phase = ((self.elapsed - DAY_SECONDS) / NIGHT_SECONDS).rem_euclid(1.0);
-            Vector3::new(
-                -(std::f32::consts::PI * phase).cos(),
-                (std::f32::consts::PI * phase).sin().max(0.15),
-                0.0,
-            )
-            .normalize()
-        } else {
-            let phase = (self.elapsed / DAY_SECONDS).clamp(0.0, 1.0);
-            Vector3::new(
-                (std::f32::consts::PI * phase).cos(),
-                (std::f32::consts::PI * phase).sin().max(0.15),
-                0.0,
-            )
-            .normalize()
+        match self.night_factor() >= 0.5 {
+            true => night_moon_direction(),
+            false => day_sun_direction(),
         }
     }
 
@@ -447,6 +440,18 @@ impl Environment {
         self.rng = self.rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         self.rng
     }
+}
+
+/// Fixed sun direction used for both the directional light and the visible
+/// sun billboard. High and slightly to the side so sprites still get some
+/// shading instead of a completely flat overhead light.
+pub(crate) fn day_sun_direction() -> Vector3<f32> {
+    Vector3::new(0.25, 0.95, 0.16).normalize()
+}
+
+/// Fixed moon direction for the night phase.
+pub(crate) fn night_moon_direction() -> Vector3<f32> {
+    Vector3::new(-0.28, 0.86, 0.18).normalize()
 }
 
 fn is_prontera(map_name: &str) -> bool {
@@ -500,10 +505,26 @@ fn lerp_color(from: Color, to: Color, amount: f32) -> Color {
 
 #[cfg(test)]
 mod tests {
+    use cgmath::InnerSpace;
+
     use super::{CYCLE_SECONDS, DAY_SECONDS, night_factor};
 
     fn assert_close(left: f32, right: f32) {
         assert!((left - right).abs() < 1e-4, "{left} != {right}");
+    }
+
+    #[test]
+    fn sun_and_moon_directions_are_fixed() {
+        let day = super::day_sun_direction();
+        let night = super::night_moon_direction();
+
+        assert!((day.magnitude() - 1.0).abs() < 1e-4);
+        assert!((night.magnitude() - 1.0).abs() < 1e-4);
+        assert!(day.y > 0.0);
+        assert!(night.y > 0.0);
+        // The day sun and the night moon do not share the same direction, so
+        // the two phases still read differently.
+        assert!((day - night).magnitude() > 0.1);
     }
 
     #[test]
@@ -537,7 +558,13 @@ mod environment_tests {
         let day = 0.25 * CYCLE_SECONDS;
         let night = 0.75 * CYCLE_SECONDS;
         assert!(day < DUSK_START, "the fixed day must not sit in twilight");
-        assert!(night > DAY_SECONDS + TWILIGHT_SECONDS, "the fixed night must start after dusk ends");
-        assert!(night < CYCLE_SECONDS - TWILIGHT_SECONDS, "the fixed night must end before dawn starts");
+        assert!(
+            night > DAY_SECONDS + TWILIGHT_SECONDS,
+            "the fixed night must start after dusk ends"
+        );
+        assert!(
+            night < CYCLE_SECONDS - TWILIGHT_SECONDS,
+            "the fixed night must end before dawn starts"
+        );
     }
 }

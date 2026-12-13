@@ -309,10 +309,15 @@ impl Client {
 
             match AuraStyle::from_style_name(style_name) {
                 Some(style) => self.set_aura_style(style),
-                None if style_name.is_empty() => self.push_localized_chat(client_state().localization().chat_aura_usage(), &[(
-                    "styles",
-                    AuraStyle::style_names(),
-                )]),
+                None if style_name.is_empty() => {
+                    // `/aura` without an argument opens the picker window; the
+                    // chat still lists the style names for people who type it.
+                    self.push_localized_chat(client_state().localization().chat_aura_usage(), &[(
+                        "styles",
+                        AuraStyle::style_names(),
+                    )]);
+                    self.toggle_aura_window();
+                }
                 None => self.push_localized_chat(client_state().localization().chat_aura_unknown(), &[
                     ("style", style_name),
                     ("styles", AuraStyle::style_names()),

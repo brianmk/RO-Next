@@ -363,6 +363,36 @@ IN_GAME_SCREENS = [
         window="CharacterOverviewWindow",
         keys=[],
     ),
+    Screen(
+        name="stats",
+        window="StatsWindow",
+        keys=[("a", {"alt": True})],
+        toggle_keys=[("a", {"alt": True})],
+    ),
+    Screen(
+        name="skill_tree",
+        window="SkillTreeWindow",
+        keys=[("s", {"alt": True})],
+        toggle_keys=[("s", {"alt": True})],
+    ),
+    Screen(
+        name="party",
+        window="PartyWindow",
+        keys=[("p", {"alt": True})],
+        toggle_keys=[("p", {"alt": True})],
+    ),
+    Screen(
+        name="guild",
+        window="GuildWindow",
+        keys=[("g", {"alt": True})],
+        toggle_keys=[("g", {"alt": True})],
+    ),
+    Screen(
+        name="quest",
+        window="QuestWindow",
+        keys=[("j", {"alt": True})],
+        toggle_keys=[("j", {"alt": True})],
+    ),
 ]
 
 

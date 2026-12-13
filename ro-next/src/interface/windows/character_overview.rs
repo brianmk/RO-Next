@@ -628,32 +628,63 @@ where
                         },
                     ),
                 },
-                split! {
+                fragment! {
                     gaps: 3.0,
                     children: (
-                        button! {
-                            text: "Guild",
-                            height: ACTION_BUTTON_HEIGHT,
-                            font_size: client_theme().tokens().typography().font_caption(),
-                            overflow_behavior: OverflowBehavior::Shrink,
-                            event: InputEvent::ToggleGuildWindow,
+                        split! {
+                            gaps: 3.0,
+                            children: (
+                                button! {
+                                    text: "Guild",
+                                    height: ACTION_BUTTON_HEIGHT,
+                                    font_size: client_theme().tokens().typography().font_caption(),
+                                    overflow_behavior: OverflowBehavior::Shrink,
+                                    event: InputEvent::ToggleGuildWindow,
+                                },
+                                button! {
+                                    // Party lives where the chat shortcut used to be; the
+                                    // chat window itself stays reachable via its hotkey
+                                    // (Alt+C) and is still opened on login/whisper.
+                                    text: client_state().localization().party_window_title(),
+                                    height: ACTION_BUTTON_HEIGHT,
+                                    font_size: client_theme().tokens().typography().font_caption(),
+                                    overflow_behavior: OverflowBehavior::Shrink,
+                                    event: InputEvent::TogglePartyWindow,
+                                },
+                            ),
                         },
-                        button! {
-                            // Party lives where the chat shortcut used to be; the
-                            // chat window itself stays reachable via its hotkey
-                            // (Alt+C) and is still opened on login/whisper.
-                            text: client_state().localization().party_window_title(),
-                            height: ACTION_BUTTON_HEIGHT,
-                            font_size: client_theme().tokens().typography().font_caption(),
-                            overflow_behavior: OverflowBehavior::Shrink,
-                            event: InputEvent::TogglePartyWindow,
-                        },
-                        button! {
-                            text: "Monster DB",
-                            height: ACTION_BUTTON_HEIGHT,
-                            font_size: client_theme().tokens().typography().font_caption(),
-                            overflow_behavior: OverflowBehavior::Shrink,
-                            event: InputEvent::ToggleMonsterDatabaseWindow,
+                        split! {
+                            gaps: 3.0,
+                            children: (
+                                button! {
+                                    text: "Monster DB",
+                                    height: ACTION_BUTTON_HEIGHT,
+                                    font_size: client_theme().tokens().typography().font_caption(),
+                                    overflow_behavior: OverflowBehavior::Shrink,
+                                    event: InputEvent::ToggleMonsterDatabaseWindow,
+                                },
+                                button! {
+                                    text: "Hunt Guide",
+                                    height: ACTION_BUTTON_HEIGHT,
+                                    font_size: client_theme().tokens().typography().font_caption(),
+                                    overflow_behavior: OverflowBehavior::Shrink,
+                                    event: InputEvent::ToggleHuntGuideWindow,
+                                },
+                                button! {
+                                    text: "Wardrobe",
+                                    height: ACTION_BUTTON_HEIGHT,
+                                    font_size: client_theme().tokens().typography().font_caption(),
+                                    overflow_behavior: OverflowBehavior::Shrink,
+                                    event: InputEvent::ToggleWardrobeWindow,
+                                },
+                                button! {
+                                    text: "Auras",
+                                    height: ACTION_BUTTON_HEIGHT,
+                                    font_size: client_theme().tokens().typography().font_caption(),
+                                    overflow_behavior: OverflowBehavior::Shrink,
+                                    event: InputEvent::ToggleAuraWindow,
+                                },
+                            ),
                         },
                     ),
                 },

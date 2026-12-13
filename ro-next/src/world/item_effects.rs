@@ -96,9 +96,7 @@ fn read_data<T: DeserializeOwned>(loader: &GameFileLoader, path: &str, fallback:
                 }
             },
             Err(error) => {
-                crate::logging::log_error!(
-                    "item effects: archive {path} is not valid UTF-8 ({error}); falling back to the compiled table"
-                );
+                crate::logging::log_error!("item effects: archive {path} is not valid UTF-8 ({error}); falling back to the compiled table");
             }
         },
         Err(error) => {
@@ -117,9 +115,7 @@ fn read_data<T: DeserializeOwned>(loader: &GameFileLoader, path: &str, fallback:
             Some(data)
         }
         Err(error) => {
-            crate::logging::log_error!(
-                "item effects: the compiled fallback for {path} is invalid ({error}); item effects are disabled"
-            );
+            crate::logging::log_error!("item effects: the compiled fallback for {path} is invalid ({error}); item effects are disabled");
             None
         }
     }
@@ -142,10 +138,15 @@ fn report_coverage(table: &ItemEffectTable) {
         crate::logging::log_error!("item effects: the visual table is empty; every item effect will be skipped");
     }
 
-    let missing_visuals = table.items.values().filter(|effect_id| !table.visuals.contains_key(effect_id)).count();
+    let missing_visuals = table
+        .items
+        .values()
+        .filter(|effect_id| !table.visuals.contains_key(effect_id))
+        .count();
     if missing_visuals > 0 {
         crate::logging::log_warn!(
-            "item effects: {missing_visuals} item row(s) reference an effect id without visual layers; those items fall back to the classic EF_EXIT rule"
+            "item effects: {missing_visuals} item row(s) reference an effect id without visual layers; those items fall back to the \
+             classic EF_EXIT rule"
         );
     }
 }
@@ -178,7 +179,10 @@ pub fn layers_for_item(item_id: ItemId) -> Option<&'static [ItemEffectLayer]> {
         crate::logging::warn_once(
             module_path!(),
             "item-effects-table-not-loaded",
-            format_args!("item effects: table was not loaded; item {} cannot play its official effect", item_id.0),
+            format_args!(
+                "item effects: table was not loaded; item {} cannot play its official effect",
+                item_id.0
+            ),
         );
         return None;
     };
@@ -213,8 +217,7 @@ mod tests {
         let loader = GameFileLoader::default();
 
         let items = read_data::<ItemsFile>(&loader, ITEMS_PATH, ITEMS_FALLBACK).expect("compiled item table must load");
-        let visuals =
-            read_data::<VisualsFile>(&loader, VISUALS_PATH, VISUALS_FALLBACK).expect("compiled visual table must load");
+        let visuals = read_data::<VisualsFile>(&loader, VISUALS_PATH, VISUALS_FALLBACK).expect("compiled visual table must load");
 
         assert_eq!(items.items.len(), 453);
         assert_eq!(visuals.effects.len(), 33);

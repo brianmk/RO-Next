@@ -21,6 +21,13 @@ pub const DEFAULT_THEME_NAME: &str = "^000001default^000000\0";
 /// [`InterfaceTheme::load`](crate::state::theme::InterfaceTheme::load)
 /// recognizes the name and returns the built in preset.
 pub const CLASSIC_THEME_NAME: &str = "classic";
+/// Name of the built in "Classic Plus" theme, ported from the RO Classic Plus
+/// client (dark slate surfaces, gold values, blue interaction accent).
+///
+/// Like the classic theme this is a preset, not a file on disk:
+/// [`InterfaceTheme::load`](crate::state::theme::InterfaceTheme::load)
+/// recognizes the name and returns the built in preset.
+pub const CLASSIC_PLUS_THEME_NAME: &str = "classic_plus";
 pub const MENU_THEMES_PATH: &str = "client/menu_themes";
 pub const IN_GAME_THEMES_PATH: &str = "client/in_game_themes";
 pub const WORLD_THEMES_PATH: &str = "client/world_themes";
@@ -466,7 +473,12 @@ impl InterfaceSettingsCapabilities {
         let mut themes = vec![DEFAULT_THEME_NAME.to_string()];
         if has_classic_theme {
             themes.push(CLASSIC_THEME_NAME.to_string());
+            themes.push(CLASSIC_PLUS_THEME_NAME.to_string());
         }
+
+        // The built in presets always stay at the front; only the themes loaded
+        // from disk are sorted.
+        let built_in_count = themes.len();
 
         if let Ok(entries) = std::fs::read_dir(directory) {
             themes.extend(
@@ -475,9 +487,6 @@ impl InterfaceSettingsCapabilities {
                     .filter_map(|entry| entry.file_name().to_string_lossy().strip_suffix(".ron").map(ToOwned::to_owned)),
             );
 
-            // Sort themes excluding the built in ones since we always want those to be
-            // first.
-            let built_in_count = themes.len().min(2);
             themes[built_in_count..].sort_unstable();
         }
 

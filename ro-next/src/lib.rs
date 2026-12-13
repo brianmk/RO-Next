@@ -337,10 +337,10 @@ mod tests {
     #[test]
     fn keybind_data_is_valid() {
         let bindings = super::check_keybinds(None).expect("the committed keybind data has to be valid");
-        // 19 shortcut entries + 9 emotion keys + 9 hotbar slots + 2 chat
+        // 23 shortcut entries + 9 emotion keys + 9 hotbar slots + 2 chat
         // command keys.
-        assert_eq!(bindings, 39);
-        assert_eq!(crate::input::keybinds::shortcuts().len(), 19);
+        assert_eq!(bindings, 43);
+        assert_eq!(crate::input::keybinds::shortcuts().len(), 23);
         assert_eq!(crate::input::keybinds::hotbar_keys().len(), 9);
     }
 

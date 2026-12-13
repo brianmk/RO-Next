@@ -526,6 +526,288 @@ impl Client {
                 .set_marker_textures(marker_textures);
         }
 
+        // Sample party for the exact-UI Party window preview. Only active with
+        // RO_PARTY_DEMO=1, so the normal login flow never sees it.
+        if std::env::var_os("RO_PARTY_DEMO").is_some() {
+            use crate::state::party::PartyMember;
+            use ragnarok_packets::{AccountId, CharacterId, JobId, PartyId};
+
+            let party = client_state.follow_mut(crate::client_state().party());
+            party.party_id = Some(PartyId(1));
+            party.name = "Midgard".to_owned();
+            party.experience_option = 1;
+            party.item_pickup = true;
+            party.item_share = false;
+            party.members = vec![
+                PartyMember {
+                    account_id: AccountId(1),
+                    character_id: CharacterId(1),
+                    name: "Kurimet".to_owned(),
+                    job_id: JobId(1),
+                    base_level: 86,
+                    map_name: "prontera".to_owned(),
+                    position: None,
+                    health_points: Some(4210),
+                    maximum_health_points: Some(4210),
+                    online: true,
+                    leader: true,
+                    dead: false,
+                },
+                PartyMember {
+                    account_id: AccountId(2),
+                    character_id: CharacterId(2),
+                    name: "Sable".to_owned(),
+                    job_id: JobId(1),
+                    base_level: 84,
+                    map_name: "prontera".to_owned(),
+                    position: None,
+                    health_points: Some(2600),
+                    maximum_health_points: Some(4200),
+                    online: true,
+                    leader: false,
+                    dead: false,
+                },
+                PartyMember {
+                    account_id: AccountId(3),
+                    character_id: CharacterId(3),
+                    name: "Orin".to_owned(),
+                    job_id: JobId(1),
+                    base_level: 81,
+                    map_name: "geffen".to_owned(),
+                    position: None,
+                    health_points: Some(1760),
+                    maximum_health_points: Some(5600),
+                    online: false,
+                    leader: false,
+                    dead: false,
+                },
+            ];
+        }
+
+        // Sample guild for the exact-UI Guild window preview.
+        if std::env::var_os("RO_GUILD_DEMO").is_some() {
+            use crate::state::guild::{GuildAlliance, GuildMember, GuildPosition};
+            use ragnarok_packets::{AccountId, CharacterId, GuildSkillEntry, JobId};
+
+            let guild = client_state.follow_mut(crate::client_state().guild());
+            guild.has_info = true;
+            guild.guild_id = 7;
+            guild.name = "Midgard".to_owned();
+            guild.level = 12;
+            guild.online_members = 3;
+            guild.max_members = 24;
+            guild.average_level = 84;
+            guild.experience = 1_240_000;
+            guild.max_experience = 4_800_000;
+            guild.points = 320;
+            guild.manage_land = "Prontera".to_owned();
+            guild.master_name = "Kurimet".to_owned();
+            guild.members = vec![
+                GuildMember {
+                    account_id: AccountId(1),
+                    character_id: CharacterId(1),
+                    name: "Kurimet".to_owned(),
+                    job_id: JobId(1),
+                    level: 86,
+                    position_id: 0,
+                    online: true,
+                    contribution_exp: 128_000,
+                    last_login: 0,
+                },
+                GuildMember {
+                    account_id: AccountId(2),
+                    character_id: CharacterId(2),
+                    name: "Sable".to_owned(),
+                    job_id: JobId(1),
+                    level: 84,
+                    position_id: 1,
+                    online: true,
+                    contribution_exp: 74_000,
+                    last_login: 0,
+                },
+                GuildMember {
+                    account_id: AccountId(3),
+                    character_id: CharacterId(3),
+                    name: "Orin".to_owned(),
+                    job_id: JobId(1),
+                    level: 81,
+                    position_id: 1,
+                    online: false,
+                    contribution_exp: 31_500,
+                    last_login: 0,
+                },
+            ];
+            guild.positions = vec![
+                GuildPosition {
+                    position_id: 0,
+                    name: "Guild Master".to_owned(),
+                    mode: 0x111,
+                    ranking: 0,
+                    pay_rate: 0,
+                },
+                GuildPosition {
+                    position_id: 1,
+                    name: "Officer".to_owned(),
+                    mode: 0x011,
+                    ranking: 1,
+                    pay_rate: 2,
+                },
+                GuildPosition {
+                    position_id: 2,
+                    name: "Member".to_owned(),
+                    mode: 0x000,
+                    ranking: 2,
+                    pay_rate: 0,
+                },
+            ];
+            guild.alliances = vec![
+                GuildAlliance {
+                    guild_id: 8,
+                    name: "Crimson".to_owned(),
+                    antagonist: false,
+                },
+                GuildAlliance {
+                    guild_id: 9,
+                    name: "Vanguard".to_owned(),
+                    antagonist: true,
+                },
+            ];
+            guild.skills = vec![
+                GuildSkillEntry {
+                    skill_id: 1,
+                    skill_type: 0,
+                    level: 3,
+                    spell_point_cost: 2,
+                    attack_range: 0,
+                    name: "Guild Extension".to_owned(),
+                    upgradable: 0,
+                },
+                GuildSkillEntry {
+                    skill_id: 2,
+                    skill_type: 0,
+                    level: 1,
+                    spell_point_cost: 1,
+                    attack_range: 0,
+                    name: "Battle Orders".to_owned(),
+                    upgradable: 0,
+                },
+            ];
+            guild.skill_points = 4;
+            guild.notice_subject = "Weekly WoE".to_owned();
+            guild.notice = "Wednesday and Sunday at 20:00 server time. Meet in Prontera. Bring potions and a party.".to_owned();
+        }
+
+        // Sample skill tree for the exact-UI Skill window preview.
+        if std::env::var_os("RO_SKILL_DEMO").is_some() {
+            use hashbrown::HashMap;
+
+            use crate::state::skills::{LearnableSkill, LearnedSkill, SkillAcquisition, SkillTabLayout, SkillTreeLayout};
+            use crate::world::SpriteAnimationState;
+            use ragnarok_packets::{AttackRange, ClientTick, SkillId, SkillLevel, SkillType};
+
+            fn learnable(skill_id: u16, name: &str, maximum_level: u16) -> LearnableSkill {
+                LearnableSkill {
+                    skill_id: SkillId(skill_id),
+                    maximum_level: SkillLevel(maximum_level),
+                    file_name: String::new(),
+                    skill_name: name.to_owned(),
+                    can_select_level: false,
+                    acquisition: SkillAcquisition::Job,
+                    required_skills: HashMap::new(),
+                    required_for_skills: HashMap::new(),
+                    sprite: None,
+                    actions: None,
+                    animation_state: SpriteAnimationState {
+                        action_base_offset: 0,
+                        start_time: ClientTick(0),
+                        time: 0,
+                    },
+                }
+            }
+
+            let mut novice = HashMap::new();
+            novice.insert(0, learnable(1, "Basic Skill", 9));
+            novice.insert(1, learnable(2, "First Aid", 1));
+            novice.insert(2, learnable(3, "Play Dead", 1));
+            novice.insert(7, learnable(4, "Increase HP Recovery", 10));
+            novice.insert(8, learnable(5, "Sword Mastery", 10));
+
+            let mut swordsman = HashMap::new();
+            swordsman.insert(0, learnable(6, "Bash", 10));
+            swordsman.insert(1, learnable(7, "Provoke", 10));
+            swordsman.insert(2, learnable(8, "Magnum Break", 10));
+            swordsman.insert(3, learnable(9, "Endure", 10));
+            swordsman.insert(7, learnable(10, "Two-Handed Sword Mastery", 10));
+
+            let mut layout = SkillTreeLayout::default();
+            layout.tabs = vec![
+                SkillTabLayout {
+                    name: "Novice".to_owned(),
+                    skills: novice,
+                },
+                SkillTabLayout {
+                    name: "Swordsman".to_owned(),
+                    skills: swordsman,
+                },
+            ];
+
+            let mut skills = Vec::new();
+            for (skill_id, level, name) in [(1u16, 7u16, "Basic Skill"), (6, 5, "Bash"), (9, 3, "Endure")] {
+                skills.push(LearnedSkill {
+                    skill_id: SkillId(skill_id),
+                    skill_level: SkillLevel(level),
+                    skill_type: SkillType::Passive,
+                    spell_point_cost: 0,
+                    attack_range: AttackRange(1),
+                    skill_name: name.to_owned(),
+                    upgradable: true,
+                });
+            }
+
+            *client_state.follow_mut(crate::client_state().skill_tree().layout()) = layout;
+            *client_state.follow_mut(crate::client_state().skill_tree().skills()) = skills;
+        }
+
+        // Sample quest log for the exact-UI Quest menu preview.
+        if std::env::var_os("RO_QUEST_DEMO").is_some() {
+            use crate::state::quest_log::{QuestEntry, QuestObjective};
+
+            client_state
+                .follow_mut(crate::client_state().quest_log())
+                .set_entries(vec![
+                    QuestEntry {
+                        quest_id: 1001,
+                        active: true,
+                        objectives: vec![
+                            QuestObjective {
+                                name: "Poring".to_owned(),
+                                current: 7,
+                                total: 10,
+                            },
+                            QuestObjective {
+                                name: "Fabre".to_owned(),
+                                current: 3,
+                                total: 5,
+                            },
+                        ],
+                    },
+                    QuestEntry {
+                        quest_id: 1002,
+                        active: true,
+                        objectives: vec![QuestObjective {
+                            name: "Orc Lady".to_owned(),
+                            current: 12,
+                            total: 30,
+                        }],
+                    },
+                    QuestEntry {
+                        quest_id: 9001,
+                        active: false,
+                        objectives: vec![],
+                    },
+                ]);
+        }
+
         let active_interface_settings = client_state.follow(crate::client_state().interface_settings()).clone();
 
         // The audio engine is created before the client state, so the saved
@@ -560,6 +842,69 @@ impl Client {
             crate::client_state().login_settings(),
             crate::client_state().client_info(),
         ));
+
+        // Quest menu preview for the exact-UI rebuild.
+        if std::env::var_os("RO_QUEST_DEMO").is_some() {
+            interface.open_window_at(
+                crate::interface::windows::QuestWindow,
+                ScreenPosition { left: 40.0, top: 40.0 },
+            );
+        }
+
+        // Skill tree preview for the exact-UI rebuild.
+        if std::env::var_os("RO_SKILL_DEMO").is_some() {
+            interface.open_window_at(
+                crate::interface::windows::SkillTreeWindow::new(2),
+                ScreenPosition { left: 40.0, top: 40.0 },
+            );
+        }
+
+        // Monster guide preview for the exact-UI rebuild.
+        if std::env::var_os("RO_GUIDE_DEMO").is_some() {
+            interface.open_window_at(
+                crate::interface::windows::HuntGuideWindow::new(
+                    library.monster_database(),
+                    library.monster_stats(),
+                    sprite_loader.clone(),
+                    1,
+                ),
+                ScreenPosition { left: 40.0, top: 40.0 },
+            );
+        }
+
+        // Guild window preview for the exact-UI rebuild.
+        if std::env::var_os("RO_GUILD_DEMO").is_some() {
+            // Use a real emblem texture from the archives so the emblem
+            // painting path is exercised without a guilded character.
+            let emblem = texture_loader
+                .get_or_load(
+                    "유저인터페이스\\clan_system\\clan_emblem00.bmp",
+                    crate::loaders::ImageType::Color,
+                )
+                .ok();
+
+            interface.open_window_at(
+                crate::interface::windows::GuildWindow::new(emblem),
+                ScreenPosition { left: 40.0, top: 40.0 },
+            );
+        }
+
+        // Party window preview for the exact-UI rebuild, with sample members.
+        if std::env::var_os("RO_PARTY_DEMO").is_some() {
+            interface.open_window_at(
+                crate::interface::windows::PartyWindow::new(3),
+                ScreenPosition { left: 40.0, top: 40.0 },
+            );
+        }
+
+        // Status window preview for the exact-UI rebuild; the login screen has
+        // no character yet, so this shows the zeroed player state.
+        if std::env::var_os("RO_STATS_DEMO").is_some() {
+            interface.open_window_at(
+                crate::interface::windows::StatsWindow::new(crate::state::this_player().manually_asserted(), true),
+                ScreenPosition { left: 40.0, top: 40.0 },
+            );
+        }
 
         // Official status icon textures for the head mark overlay (opt1/opt2).
         let head_marks = HeadMarks::new(&texture_loader);

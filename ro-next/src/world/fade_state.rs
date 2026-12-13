@@ -61,6 +61,10 @@ impl FadeState {
     }
 
     /// Whether the entity is held invisible by an option bit.
+    ///
+    /// Only the fade-state tests need this predicate; the simulation uses
+    /// [`FadeState::calculate_alpha`] and the `is_done_fading_*` helpers.
+    #[cfg(test)]
     pub fn is_invisible(&self) -> bool {
         matches!(self, FadeState::Invisible)
     }

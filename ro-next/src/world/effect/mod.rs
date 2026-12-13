@@ -20,6 +20,7 @@ mod aura;
 mod cast_circle;
 #[allow(dead_code)]
 pub(crate) mod port;
+mod premade_aura;
 mod procedural;
 mod skill_aura;
 pub(crate) mod spirit_spheres;
@@ -33,6 +34,7 @@ mod weather;
 pub(crate) use self::arrow_effect::ArrowEffect;
 pub use self::aura::*;
 pub use self::cast_circle::*;
+pub use self::premade_aura::*;
 pub use self::procedural::*;
 pub use self::skill_aura::*;
 pub(crate) use self::spirit_spheres as spirit_sphere_renderer;

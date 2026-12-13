@@ -15,9 +15,8 @@
 
 use std::sync::Arc;
 
-use wgpu::BlendFactor;
-
 use cgmath::{Point3, Vector2, Vector3};
+use wgpu::BlendFactor;
 
 use crate::EntityId;
 use crate::graphics::{Color, ScreenSize, Texture};
@@ -87,7 +86,6 @@ impl CastCircle {
             gets_deleted: false,
         })
     }
-
 }
 
 impl CastCircle {
@@ -115,7 +113,10 @@ impl CastCircle {
             let point = |angle: f32| {
                 let x = angle.cos();
                 let z = angle.sin();
-                (center + Vector3::new(radius * x, 0.0, radius * z), Vector2::new(0.5 + 0.47 * x, 0.5 + 0.47 * z))
+                (
+                    center + Vector3::new(radius * x, 0.0, radius * z),
+                    Vector2::new(0.5 + 0.47 * x, 0.5 + 0.47 * z),
+                )
             };
             let (first, first_uv) = point(start);
             let (second, second_uv) = point(end);
@@ -185,9 +186,9 @@ impl CastCircle {
 impl CastCircle {
     /// Vertical band around the caster, tinted with the skill element color.
     ///
-    /// The official cast circle also has a rising band of light; `ring_blue.tga`
-    /// is a vertical band texture, so wrap it around a cylinder instead of
-    /// laying it flat on the ground.
+    /// The official cast circle also has a rising band of light;
+    /// `ring_blue.tga` is a vertical band texture, so wrap it around a
+    /// cylinder instead of laying it flat on the ground.
     fn render_band(&self, renderer: &mut EffectRenderer, camera: &dyn Camera, screen_size: ScreenSize, anchor: Point3<f32>, color: Color) {
         let Some(texture) = self.band_texture.clone() else {
             return;

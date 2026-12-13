@@ -4383,8 +4383,8 @@ fn render_soul_link_glyphs(state: &EffectPrimitiveState, facing: [i16; 2], out: 
             continue;
         }
 
-        // Counter-clockwise quad; `halo_layer_quad` flips the V coordinate for
-        // the bottom-up letter TGAs.
+        // Counter-clockwise quad; `halo_layer_quad` maps V = 0 to the top of
+        // the (top-down normalised) letter texture.
         let texture_index = slot.flag1[0] as u8 as usize;
         halo_layer_quad(
             out,
@@ -4419,14 +4419,10 @@ fn halo_layer_quad(
     colour: (u8, u8, u8),
     blend: SlotBlend,
 ) {
-    // The Soul Link letter TGAs are authored bottom-up; the generic halo
-    // layers are top-down. Flip only those letter textures.
-    let flip_vertical = texture_slot(state, texture_index).is_some_and(|path| path.contains("soul_"));
-    let (ty1, ty2) = match flip_vertical {
-        true => (1.0, 0.0),
-        false => (0.0, 1.0),
-    };
-
+    // The texture loader normalises every TGA to top-down (the `image` crate
+    // flips bottom-up files), so V = 0 is the top of the image for both the
+    // generic halo layers and the Soul Link letters. The letters used to be
+    // flipped again here, which drew the row of glyphs upside down.
     emit_tei_rect_18(
         state,
         out,
@@ -4435,7 +4431,7 @@ fn halo_layer_quad(
         texture_index as i32,
         true,
         colour,
-        (ty1, ty2, 0.0, 1.0),
+        (0.0, 1.0, 0.0, 1.0),
         blend,
     );
 }
@@ -10095,6 +10091,37 @@ mod tests {
         // The old fixed quad had z == 0 for every corner. A camera-facing
         // billboard has depth because it is rotated by the camera pitch/yaw.
         assert!(max - min > 1.0, "soul link glyph is still a fixed plane (z span {})", max - min);
+    }
+
+    #[test]
+    fn soul_link_glyphs_are_not_upside_down() {
+        let mut state = EffectPrimitiveState {
+            count: crate::world::effect::port::primitive::PrimitiveId::AsuraCasting,
+            ..Default::default()
+        };
+        state.texture_frames = vec!["effect\\soul_l.tga"];
+        state.slots[0].life = 1;
+        state.slots[0].process = 1;
+        state.slots[0].height[0] = 0.0;
+        state.slots[0].height[10] = 220.0;
+        state.slots[0].flag1[0] = 0;
+
+        let mut out = Vec::new();
+        // Facing `[0, 0]` takes the upright fallback basis (right = +X,
+        // up = +Y), so a corner's V coordinate can be compared with its
+        // height directly: the top corners must sample the top of the
+        // top-down-normalised letter texture (V = 0) and the bottom corners
+        // V = 1. Before the fix the letters were flipped a second time and
+        // read upside down.
+        render_soul_link_glyphs(&state, [0, 0], &mut out);
+
+        assert!(!out.is_empty(), "the glyph must be drawn");
+        for triangle in &out {
+            for (corner, uv) in triangle.corners.iter().zip(triangle.texture_coordinates.iter()) {
+                let expected_v = if corner[1] > -32.0 { 0.0 } else { 1.0 };
+                assert_eq!(uv[1], expected_v, "corner {corner:?} sampled V={} (upside down)", uv[1]);
+            }
+        }
     }
 
     #[test]
