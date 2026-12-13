@@ -612,13 +612,8 @@ where
                             overflow_behavior: OverflowBehavior::Shrink,
                             event: InputEvent::ToggleStatsWindow,
                         },
-                        button! {
-                            text: client_state().localization().friend_list_button_text(),
-                            height: ACTION_BUTTON_HEIGHT,
-                            font_size: client_theme().tokens().typography().font_caption(),
-                            overflow_behavior: OverflowBehavior::Shrink,
-                            event: InputEvent::ToggleFriendListWindow,
-                        },
+                        // Friends live in the party window's Friends tab, so the
+                        // overview does not need a second entry point.
                         button! {
                             text: client_state().localization().menu_button_text(),
                             height: ACTION_BUTTON_HEIGHT,
@@ -676,13 +671,6 @@ where
                                     font_size: client_theme().tokens().typography().font_caption(),
                                     overflow_behavior: OverflowBehavior::Shrink,
                                     event: InputEvent::ToggleWardrobeWindow,
-                                },
-                                button! {
-                                    text: "Auras",
-                                    height: ACTION_BUTTON_HEIGHT,
-                                    font_size: client_theme().tokens().typography().font_caption(),
-                                    overflow_behavior: OverflowBehavior::Shrink,
-                                    event: InputEvent::ToggleAuraWindow,
                                 },
                             ),
                         },
