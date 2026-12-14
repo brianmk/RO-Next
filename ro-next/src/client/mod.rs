@@ -704,6 +704,9 @@ pub struct Client {
     pub(crate) projectile_assets: HashMap<crate::world::weapon::ProjectileKind, Option<Arc<ArrowAssets>>>,
     pub(crate) point_light_manager: PointLightManager,
     pub(crate) effect_holder: EffectHolder,
+    /// Placed traps: their official `C3dActor` model (see
+    /// [`crate::world::effect::unit_model`]).
+    pub(crate) unit_models: HashMap<EntityId, UnitModelEffect>,
     pub(crate) chat_bubbles: ChatBubbles,
     /// Official status icon textures drawn above entity heads (`opt1`/`opt2`).
     pub(crate) head_marks: HeadMarks,
@@ -766,7 +769,6 @@ pub struct Client {
     pub(crate) active_graphics_settings: GraphicsSettings,
     pub(crate) graphics_engine: GraphicsEngine,
     pub(crate) queue: Queue,
-    #[cfg(feature = "debug")]
     pub(crate) device: Device,
     pub(crate) window: Option<Arc<Window>>,
     /// Whether the interface scaling should be initialized from the DPI scale

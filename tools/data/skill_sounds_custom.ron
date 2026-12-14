@@ -16,7 +16,7 @@
 // Format: one `(skill, files)` row per skill; paths are relative to
 // `data\wav\`.
 (
-    provenance: "Hand-curated, archive-verified skill cast sound overrides: Hammer Fall, Warp Portal, Increase AGI, Angelus, Blessing, Concentration and Blitz Beat",
+    provenance: "Hand-curated, archive-verified skill cast sound overrides: Hammer Fall, Warp Portal, Increase AGI, Angelus, Blessing, Concentration, Blitz Beat, Occult Impaction, Spiral Pierce and Advanced Adrenaline Rush",
     // Fallback for skills without any mapping (classic cast start sounds).
     generic: ["effect\\ef_beginspell.wav", "effect\\em_spell_enchanting.wav"],
     sounds: [
@@ -90,5 +90,33 @@
         // original short wave is curated here instead of the generated 2026
         // row.
         (skill: 266, files: ["effect\\mon_탄지신통.wav"]),
+        // LK_SPIRALPIERCE / Spiral Pierce (397): the official `SkillEffect`
+        // carries `effectId: 339` (two sound-only rows: `permeter_attack` and
+        // `effect/ef_magnumbreak` delayed 300 ms) **and**
+        // `hitEffectId: 'spear_hit_sound'` -> `_hit_spear`. The generated row
+        // only has the effect-339 waves, so the spear hit wave is curated here
+        // first; the effect waves stay as fallbacks. The `_hit_*` impact
+        // waves live at the root of `data\wav`, not under `effect\`.
+        // Sources: RO Classic Plus `SkillEffect[LK_SPIRALPIERCE]` and
+        // `EffectTable['spear_hit_sound']` (`_hit_spear`), verified to exist
+        // in the CondaRO GRFs.
+        (skill: 397, files: [
+            "_hit_spear.wav",
+            "permeter_attack.wav",
+            "effect\\ef_magnumbreak.wav",
+        ]),
+        // BS_ADRENALINE2 / Advanced Adrenaline Rush (459): RO Classic Plus
+        // aliases the skill to Adrenaline Rush (`lR[BS_ADRENALINE2] =
+        // lR[BS_ADRENALINE]`), i.e. `beginCastEffectId: '98_beforecast'` plus
+        // `effectId: 98`. Those rows carry `effect/black_adrenalinerush_a`
+        // (before-cast) and `effect/black_adrenalinerush_b` (the effect), the
+        // same pair the generated table already plays for Adrenaline Rush
+        // (111). The dump the generator consumes has no 459 row, so the skill
+        // fell all the way back to the generic cast sound; the effect wave is
+        // kept first for parity with 111.
+        (skill: 459, files: [
+            "effect\\black_adrenalinerush_b.wav",
+            "effect\\black_adrenalinerush_a.wav",
+        ]),
     ],
 )

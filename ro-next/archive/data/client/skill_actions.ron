@@ -43,8 +43,12 @@
 // the client's armed idle pose for the curated "prevent default" rows.
 //
 // Rows marked with a comment are deliberate deviations from the official
-// 2026 motion table (`CURATED_FINAL_OVERRIDES` in this generator); they
-// are applied last so regeneration keeps them.
+// 2026 motion table (`CURATED_FINAL_OVERRIDES` and
+// `CURATED_ACK_OVERRIDES` in this generator); they are applied last so
+// regeneration keeps them. The ACK overrides are the attack skills where
+// Classic Plus and the official Windows action table play the weapon
+// attack but the 2026 cast-ack motion falls through to the generic
+// `ST_BEGIN_SKILL` gesture.
 //
 // The file is loaded at runtime through the normal client file loader, so a
 // server can override it without rebuilding the client; the compiled Rust
@@ -104,7 +108,8 @@
         (skill: 49, action: Skill),
         (skill: 50, action: Skill),
         (skill: 51, action: Skill),
-        (skill: 52, action: Skill),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 52, action: Attack),
         (skill: 53, action: Skill),
         (skill: 54, action: Skill),
         (skill: 55, action: Skill),
@@ -187,7 +192,8 @@
         (skill: 133, action: Skill),
         (skill: 134, action: Skill),
         (skill: 135, action: Skill),
-        (skill: 136, action: Skill),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 136, action: Attack),
         (skill: 137, action: Skill),
         (skill: 138, action: Skill),
         (skill: 139, action: Skill),
@@ -199,27 +205,32 @@
         (skill: 145, action: Skill),
         (skill: 146, action: Skill),
         (skill: 147, action: Skill),
-        (skill: 148, action: Skill),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 148, action: Attack),
         (skill: 149, action: ReadyFight, use_action: Action(5)),
         // TF_BACKSLIDING is an instant movement skill: the official Skill motion plays the casting gesture and the generic cast sound, which the 2019 client does not do while back-sliding (it keeps the idle stance).
         (skill: 150, action: Idle),
         (skill: 151, action: Pickup, use_action: Stand),
         (skill: 152, action: ReadyFight, use_action: Action(5)),
-        (skill: 153, action: Skill),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 153, action: Attack),
         (skill: 154, action: Skill),
         (skill: 155, action: Skill),
         (skill: 156, action: Skill),
         (skill: 157, action: Skill),
         (skill: 210, action: Skill),
         (skill: 211, action: Skill),
-        (skill: 212, action: Skill, use_action: Attack),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 212, action: Attack),
         (skill: 213, action: Skill),
-        (skill: 214, action: Skill, use_action: Attack),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 214, action: Attack),
         (skill: 215, action: Skill),
         (skill: 216, action: Skill),
         (skill: 217, action: Skill),
         (skill: 218, action: Skill),
-        (skill: 219, action: Skill, use_action: Attack),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 219, action: Attack),
         (skill: 220, action: Skill),
         (skill: 221, action: Skill),
         (skill: 222, action: Skill),
@@ -229,7 +240,8 @@
         (skill: 226, action: Skill),
         (skill: 227, action: Skill),
         (skill: 228, action: Skill),
-        (skill: 229, action: Skill, use_action: Action(5)),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 229, action: Attack, use_action: Action(5)),
         (skill: 230, action: Stand, use_action: Action(5)),
         (skill: 231, action: Stand, use_action: Action(5)),
         (skill: 232, action: Stand, use_action: Action(5)),
@@ -244,10 +256,13 @@
         (skill: 247, action: Stand, use_action: Skill),
         (skill: 248, action: Skill),
         (skill: 249, action: Stand),
-        (skill: 250, action: Skill, use_action: Action(5)),
-        (skill: 251, action: Skill, use_action: Action(5)),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 250, action: Attack, use_action: Action(5)),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 251, action: Attack, use_action: Action(5)),
         (skill: 252, action: Skill, use_action: Stand),
-        (skill: 253, action: Skill, use_action: Attack),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 253, action: Attack),
         (skill: 254, action: Skill),
         (skill: 255, action: Skill),
         (skill: 256, action: Skill, use_action: Stand),
@@ -296,7 +311,8 @@
         (skill: 312, action: Skill),
         (skill: 313, action: Skill),
         (skill: 315, action: Skill),
-        (skill: 316, action: Skill, use_action: Action(11)),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 316, action: Attack, use_action: Action(11)),
         (skill: 317, action: Skill),
         (skill: 318, action: Action(12), sequence: (first: 4, last: 5, loop_to: 4, duration_ms: 1800, interval_ticks: 10)),
         (skill: 319, action: Skill),
@@ -304,7 +320,8 @@
         (skill: 321, action: Skill),
         (skill: 322, action: Skill),
         (skill: 323, action: Skill),
-        (skill: 324, action: Skill, use_action: Action(11)),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 324, action: Attack, use_action: Action(11)),
         (skill: 325, action: Skill),
         (skill: 326, action: Action(12), sequence: (first: 0, last: 0, loop_to: 0, duration_ms: 1200, interval_ticks: 0)),
         (skill: 327, action: Skill),
@@ -323,9 +340,11 @@
         (skill: 363, action: Skill),
         (skill: 364, action: Action(11), sequence: (first: 0, last: 3, loop_to: 3, duration_ms: 1000, interval_ticks: 0)),
         (skill: 365, action: Skill),
-        (skill: 366, action: Skill, use_action: Attack),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 366, action: Attack),
         (skill: 367, action: Skill, use_action: Attack),
-        (skill: 368, action: Skill, use_action: Attack),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 368, action: Attack),
         (skill: 369, action: Skill, use_action: Stand),
         (skill: 370, action: Action(12), sequence: (first: 3, last: 4, loop_to: 4, duration_ms: 1, interval_ticks: 0)),
         (skill: 371, action: Action(12), sequence: (first: 4, last: 4, loop_to: 4, duration_ms: 0, interval_ticks: 6)),
@@ -335,7 +354,8 @@
         (skill: 375, action: Skill),
         (skill: 376, action: Skill),
         (skill: 378, action: Skill),
-        (skill: 379, action: Skill, use_action: Attack),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 379, action: Attack),
         (skill: 380, action: Skill, use_action: Stand),
         (skill: 381, action: Skill),
         (skill: 382, action: Action(11), use_action: Attack),
@@ -348,24 +368,29 @@
         (skill: 395, action: Skill),
         (skill: 396, action: Skill),
         (skill: 397, action: ReadyFight, use_action: Attack),
-        (skill: 398, action: Skill, use_action: Attack),
-        (skill: 399, action: Skill, use_action: Attack),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 398, action: Attack),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 399, action: Attack),
         (skill: 400, action: Skill),
         (skill: 401, action: Skill, use_action: Stand, cast_sequence: (first: 0, last: 0, loop_to: 0, after_cast_ms: 0, interval_ticks: 0)),
         (skill: 402, action: Skill),
         (skill: 403, action: Skill),
         (skill: 404, action: Skill),
         (skill: 405, action: Skill),
-        (skill: 406, action: Skill, use_action: Attack),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 406, action: Attack),
         (skill: 407, action: Skill),
         (skill: 408, action: Skill),
         (skill: 409, action: Skill),
         (skill: 410, action: Skill),
         (skill: 411, action: Skill, use_action: Stand),
         (skill: 412, action: Skill),
-        (skill: 413, action: Skill),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 413, action: Attack),
         (skill: 414, action: Skill),
-        (skill: 415, action: Skill, use_action: Idle),
+        // CP attack deviation: Classic Plus/Windows play the weapon swing; the 2026 ACK motion is the generic skill gesture.
+        (skill: 415, action: Attack, use_action: Idle),
         (skill: 416, action: Skill),
         (skill: 417, action: Skill, use_action: Idle),
         (skill: 418, action: Skill),

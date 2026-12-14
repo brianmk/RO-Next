@@ -2309,6 +2309,7 @@ impl Client {
                 water_instruction: &mut water_instruction,
                 particle_holder: &mut self.particle_holder,
                 effect_holder: &mut self.effect_holder,
+                unit_models: &self.unit_models,
                 chat_bubbles: &self.chat_bubbles,
                 head_marks: &self.head_marks,
                 cast_bars: &self.cast_bars,
@@ -2399,10 +2400,11 @@ impl Client {
         // The slider is an extra multiplier: `0.0` is the normal image,
         // `1.0` doubles the final linear colour. It is applied in the screen
         // blit after the interface has been composited.
-        let brightness = 1.0 + self
-            .client_state
-            .follow(client_state().graphics_settings().brightness())
-            .clamp(0.0, 1.0);
+        let brightness = 1.0
+            + self
+                .client_state
+                .follow(client_state().graphics_settings().brightness())
+                .clamp(0.0, 1.0);
 
         let ambient_occlusion = *self.client_state.follow(client_state().graphics_settings().ambient_occlusion());
         let uniforms = Uniforms {

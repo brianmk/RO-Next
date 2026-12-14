@@ -529,8 +529,9 @@ impl Client {
         // Sample party for the exact-UI Party window preview. Only active with
         // RO_PARTY_DEMO=1, so the normal login flow never sees it.
         if std::env::var_os("RO_PARTY_DEMO").is_some() {
-            use crate::state::party::PartyMember;
             use ragnarok_packets::{AccountId, CharacterId, JobId, PartyId};
+
+            use crate::state::party::PartyMember;
 
             let party = client_state.follow_mut(crate::client_state().party());
             party.party_id = Some(PartyId(1));
@@ -586,8 +587,9 @@ impl Client {
 
         // Sample guild for the exact-UI Guild window preview.
         if std::env::var_os("RO_GUILD_DEMO").is_some() {
-            use crate::state::guild::{GuildAlliance, GuildMember, GuildPosition};
             use ragnarok_packets::{AccountId, CharacterId, GuildSkillEntry, JobId};
+
+            use crate::state::guild::{GuildAlliance, GuildMember, GuildPosition};
 
             let guild = client_state.follow_mut(crate::client_state().guild());
             guild.has_info = true;
@@ -700,10 +702,10 @@ impl Client {
         // Sample skill tree for the exact-UI Skill window preview.
         if std::env::var_os("RO_SKILL_DEMO").is_some() {
             use hashbrown::HashMap;
+            use ragnarok_packets::{AttackRange, ClientTick, SkillId, SkillLevel, SkillType};
 
             use crate::state::skills::{LearnableSkill, LearnedSkill, SkillAcquisition, SkillTabLayout, SkillTreeLayout};
             use crate::world::SpriteAnimationState;
-            use ragnarok_packets::{AttackRange, ClientTick, SkillId, SkillLevel, SkillType};
 
             fn learnable(skill_id: u16, name: &str, maximum_level: u16) -> LearnableSkill {
                 LearnableSkill {
@@ -772,40 +774,38 @@ impl Client {
         if std::env::var_os("RO_QUEST_DEMO").is_some() {
             use crate::state::quest_log::{QuestEntry, QuestObjective};
 
-            client_state
-                .follow_mut(crate::client_state().quest_log())
-                .set_entries(vec![
-                    QuestEntry {
-                        quest_id: 1001,
-                        active: true,
-                        objectives: vec![
-                            QuestObjective {
-                                name: "Poring".to_owned(),
-                                current: 7,
-                                total: 10,
-                            },
-                            QuestObjective {
-                                name: "Fabre".to_owned(),
-                                current: 3,
-                                total: 5,
-                            },
-                        ],
-                    },
-                    QuestEntry {
-                        quest_id: 1002,
-                        active: true,
-                        objectives: vec![QuestObjective {
-                            name: "Orc Lady".to_owned(),
-                            current: 12,
-                            total: 30,
-                        }],
-                    },
-                    QuestEntry {
-                        quest_id: 9001,
-                        active: false,
-                        objectives: vec![],
-                    },
-                ]);
+            client_state.follow_mut(crate::client_state().quest_log()).set_entries(vec![
+                QuestEntry {
+                    quest_id: 1001,
+                    active: true,
+                    objectives: vec![
+                        QuestObjective {
+                            name: "Poring".to_owned(),
+                            current: 7,
+                            total: 10,
+                        },
+                        QuestObjective {
+                            name: "Fabre".to_owned(),
+                            current: 3,
+                            total: 5,
+                        },
+                    ],
+                },
+                QuestEntry {
+                    quest_id: 1002,
+                    active: true,
+                    objectives: vec![QuestObjective {
+                        name: "Orc Lady".to_owned(),
+                        current: 12,
+                        total: 30,
+                    }],
+                },
+                QuestEntry {
+                    quest_id: 9001,
+                    active: false,
+                    objectives: vec![],
+                },
+            ]);
         }
 
         let active_interface_settings = client_state.follow(crate::client_state().interface_settings()).clone();
@@ -845,10 +845,7 @@ impl Client {
 
         // Quest menu preview for the exact-UI rebuild.
         if std::env::var_os("RO_QUEST_DEMO").is_some() {
-            interface.open_window_at(
-                crate::interface::windows::QuestWindow,
-                ScreenPosition { left: 40.0, top: 40.0 },
-            );
+            interface.open_window_at(crate::interface::windows::QuestWindow, ScreenPosition { left: 40.0, top: 40.0 });
         }
 
         // Skill tree preview for the exact-UI rebuild.
@@ -899,18 +896,18 @@ impl Client {
                 )
                 .ok();
 
-            interface.open_window_at(
-                crate::interface::windows::GuildWindow::new(emblem),
-                ScreenPosition { left: 40.0, top: 40.0 },
-            );
+            interface.open_window_at(crate::interface::windows::GuildWindow::new(emblem), ScreenPosition {
+                left: 40.0,
+                top: 40.0,
+            });
         }
 
         // Party window preview for the exact-UI rebuild, with sample members.
         if std::env::var_os("RO_PARTY_DEMO").is_some() {
-            interface.open_window_at(
-                crate::interface::windows::PartyWindow::new(3),
-                ScreenPosition { left: 40.0, top: 40.0 },
-            );
+            interface.open_window_at(crate::interface::windows::PartyWindow::new(3), ScreenPosition {
+                left: 40.0,
+                top: 40.0,
+            });
         }
 
         // Status window preview for the exact-UI rebuild; the login screen has
@@ -997,9 +994,9 @@ impl Client {
             current_map_name: None,
             map_name_display: None,
             level_99_aura_style_cell: Arc::new(AtomicU8::new(AuraStyle::Auto.encode())),
-        level_99_aura_style_cells: HashMap::new(),
-        level_99_premade_auras: HashMap::new(),
-        level_99_premade_spawned: HashMap::new(),
+            level_99_aura_style_cells: HashMap::new(),
+            level_99_premade_auras: HashMap::new(),
+            level_99_premade_spawned: HashMap::new(),
             level_99_aura_entities: HashSet::new(),
             skill_sound_gate: SkillSoundGate::default(),
             status_aura_flags: HashMap::new(),
@@ -1014,6 +1011,7 @@ impl Client {
             projectile_assets: HashMap::new(),
             point_light_manager,
             effect_holder,
+            unit_models: HashMap::new(),
             chat_bubbles: ChatBubbles::default(),
             head_marks,
             pending_item_drag: None,
@@ -1050,7 +1048,6 @@ impl Client {
             active_graphics_settings: graphics_settings,
             graphics_engine,
             queue,
-            #[cfg(feature = "debug")]
             device,
             window: None,
             backend_is_wayland: false,

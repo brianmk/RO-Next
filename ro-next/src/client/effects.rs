@@ -168,6 +168,10 @@ pub(crate) fn ground_unit_effect(unit_id: &ragnarok_packets::UnitId) -> Option<r
         UnitId::Safetywall => Some(EffectId::Glasswall2),
         UnitId::Sanctuary => Some(EffectId::BottomSanc),
         UnitId::Magnus => Some(EffectId::BottomMag),
+        // Traps launch their element hit effect on the unit in addition to
+        // their model (`AM_SKILLSTANDENTRY`, `Skill.cpp:620-660`). Only the
+        // bodies the port implements are listed; the rest draw their model.
+        UnitId::Flasher => Some(EffectId::Flasher),
         _ => None,
     }
 }

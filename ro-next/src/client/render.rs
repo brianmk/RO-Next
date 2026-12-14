@@ -58,6 +58,8 @@ pub(crate) struct MapRenderContext<'a, 'm: 'a> {
     pub(crate) water_instruction: &'a mut Option<WaterInstruction<'m>>,
     pub(crate) particle_holder: &'a mut ParticleHolder,
     pub(crate) effect_holder: &'a mut EffectHolder,
+    /// Placed traps' official `C3dActor` models.
+    pub(crate) unit_models: &'a HashMap<EntityId, UnitModelEffect>,
     pub(crate) chat_bubbles: &'a ChatBubbles,
     pub(crate) head_marks: &'a HeadMarks,
     pub(crate) cast_bars: &'a CastBars,
@@ -257,6 +259,17 @@ impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
             vertex_buffer: self.map.get_model_vertex_buffer().clone(),
             index_buffer: self.map.get_model_index_buffer().clone(),
         });
+
+        // Placed traps: their official `C3dActor` models draw through the same
+        // model pass, one batch each.
+        for unit_model in self.unit_models.values() {
+            unit_model.render(
+                self.model_instructions,
+                self.model_batches,
+                self.current_camera,
+                self.animation_timer_ms,
+            );
+        }
 
         #[cfg(feature = "debug")]
         #[cfg_attr(feature = "debug", ro_next_debug::debug_condition(self.render_options.show_map_tiles))]

@@ -25,11 +25,13 @@ Date: 2026-11-24. Source: `github.com/rodecomp/rodecomp`
 skills with official motion facts: 462
   missing from skill_actions.ron:  0
   action mismatches:               0
-  no single-action equivalent:    38
+  known deviations:                22
+  no single-action equivalent:     0
 ```
 
-Every skill's caster action now matches the official motion, with the explicit
-frame sequences applied on top:
+Every skill's caster action matches the official motion, except the curated
+`CURATED_FINAL_OVERRIDES` / `CURATED_ACK_OVERRIDES` deviations listed below,
+with the explicit frame sequences applied on top:
 
 | skill | block | frames | duration |
 | --- | --- | --- | --- |
@@ -110,3 +112,54 @@ pins the ack/use lane and the applied block of Blessing (96 on 0x09CB, 0 if a
 cast time ever carries the `Stand` ack), Incagi (96 on the cast ack, 0 on
 completion), plus Gloria 75 as an instant-lane and Kyrie 73 as a cast-lane
 control.
+
+## Classic Plus attack deviations (`CURATED_ACK_OVERRIDES`)
+
+RO Classic Plus ships a roBrowserLegacy build whose `DB/Skills/SkillAction.js`
+(the same table extracted into
+`tools/data/windows_client_skill_actions.json`) plays the weapon-attack
+animation for 32 attack skills. The 2026 `GetSkillActionInfo` has no case for
+most of them and therefore falls through to the default `ST_BEGIN_SKILL`
+(`motion = 8`, block 96), i.e. the generic casting gesture. Where both the
+Classic Plus table and the official Windows action table agree on `ATTACK`,
+that is the visibly correct pose, so the generator overrides the cast-ack lane
+to `Attack` for these 21 skills:
+
+| skill | name | 2026 ACK motion | Classic Plus | 0x09CB (`GetSkillActionInfo2`) |
+| --- | --- | --- | --- | --- |
+| 52 | Envenom | default 8 | `attack:ATTACK2` | default 7 (gesture) |
+| 136 | Sonic Blow | 7 (`ST_SKILL`) | `literal:ATTACK` | default 7 (gesture) |
+| 148 | Arrow Repel | default 8 | `attack:ATTACK` | default 7 (gesture) |
+| 153 | Cart Revolution | default 8 | `attack:ATTACK2` | default 7 (gesture) |
+| 212 | Back Stab | default 8 | `attack:ATTACK` | 2 (Attack) |
+| 214 | Sightless Mind | default 8 | `attack:ATTACK` | 2 (Attack) |
+| 219 | Snatch | default 8 | `attack:ATTACK` | 2 (Attack) |
+| 229 | Bomb (Acid Demonstration) | default 8 | `attack:ATTACK1` | 12 (`ST_THROW`) |
+| 250 | Smite | default 8 | `attack:ATTACK` | 12 (`ST_THROW`) |
+| 251 | Shield Boomerang | default 8 | `attack:ATTACK1` | 12 (`ST_THROW`) |
+| 253 | Holy Cross | default 8 | `attack:ATTACK` | 2 (Attack) |
+| 316 | Melody Strike | default 8 | `attack:ATTACK` | 9 (`ST_ATTACK2`) |
+| 324 | Slinging Arrow | default 8 | `attack:ATTACK` | 9 (`ST_ATTACK2`) |
+| 366 | Mystical Amplification | default 8 | `attack:ATTACK` | 2 (Attack) |
+| 368 | Martyr's Reckoning | default 8 | `attack:ATTACK` | 2 (Attack) |
+| 379 | Soul Destroyer | default 8 | `attack:ATTACK3` | 2 (Attack) |
+| 398 | Traumatic Blow | default 8 | `attack:ATTACK` | 2 (Attack) |
+| 399 | Vital Strike | default 8 | `attack:ATTACK` | 2 (Attack) |
+| 406 | Meteor Assault | default 8 | `attack:ATTACK` | 2 (Attack) |
+| 413 | Tornado Kick | default 8 | `attack:ATTACK` | 30 (`ST_A_STORM`) |
+| 415 | Heel Drop | default 8 | `attack:ATTACK` | 31 (`ST_A_DOWN`) |
+
+The 0x09CB lane keeps the official 2026 pose where it names a real animation
+(thrown weapon block 40 `Action(5)`, armed attack block 88 `Action(11)`, the
+Taekwon kick/idle motions); where it also falls through to the generic gesture
+the same `Attack` applies to both lanes and no `use_action` row is emitted.
+
+The remaining attack-cluster rows of the audit are intentionally left on the
+2026 table because it *does* name a specific animation that the ACK lane
+already plays: Arrow Shower / Focused Arrow Strike / Vulcan Arrow (attack block
+88 through `ST_READYSHOT`/`ST_ATTACK2`), Spear Boomerang (throw block 40),
+Counter Attack / Sand Attack / Stone Fling / Spiral Pierce (ready-fight stance
+32) and Acid Terror / Aid Potion / Summon Flora (explicit `ST_STAND`).
+
+`tools/audit_skill_actions.py` mirrors both curated dictionaries, so the rows
+show up as `known deviations` instead of failures.

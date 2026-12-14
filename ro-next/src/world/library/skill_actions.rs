@@ -492,9 +492,62 @@ mod tests {
             assert_eq!(action(skill_id), Some(CasterAction::Attack), "skill {skill_id}");
         }
         // Asura Strike plays the official attack block 88 (0x58, frames 0..7,
-        // 3500 ms); Meteor Assault keeps the begin-skill gesture (block 96).
+        // 3500 ms); Meteor Assault is one of the Classic Plus attack
+        // deviations below.
         assert_eq!(action(271), Some(CasterAction::Action(11)), "skill 271");
-        assert_eq!(action(406), Some(CasterAction::Skill), "skill 406");
+        assert_eq!(action(406), Some(CasterAction::Attack), "skill 406");
+    }
+
+    #[test]
+    fn classic_plus_attack_rows_play_the_weapon_swing() {
+        // RO Classic Plus (`DB/Skills/SkillAction.js` of the roBrowser build)
+        // and the official Windows action table
+        // (`tools/data/windows_client_skill_actions.json`) play the weapon
+        // attack for these skills; the 2026 `CSession::GetSkillActionInfo` has
+        // no case and falls through to the default `ST_BEGIN_SKILL` gesture
+        // (block 96). `CURATED_ACK_OVERRIDES` in `tools/gen_skill_actions.py`
+        // follows the two agreeing references on the cast-ack lane.
+        for skill_id in [52, 136, 148, 153, 212, 214, 219, 253, 366, 368, 379, 398, 399, 406, 413] {
+            assert_eq!(action(skill_id), Some(CasterAction::Attack), "skill {skill_id}");
+            // The 0x09CB `GetSkillActionInfo2` lane also falls through to the
+            // generic gesture for these, so no `use_action` row separates them.
+            assert_eq!(use_action(skill_id), None, "skill {skill_id}");
+        }
+        // Where the 2026 use table names a real animation, only the ACK lane
+        // deviates: the thrown-weapon block 40 (`ST_THROW`, `Action(5)`) and
+        // the armed attack block 88 (`ST_ATTACK2`, `Action(11)`) stay.
+        for skill_id in [229, 250, 251] {
+            assert_eq!(action(skill_id), Some(CasterAction::Attack), "skill {skill_id}");
+            assert_eq!(use_action(skill_id), Some(CasterAction::Action(5)), "skill {skill_id}");
+        }
+        for skill_id in [316, 324] {
+            assert_eq!(action(skill_id), Some(CasterAction::Attack), "skill {skill_id}");
+            assert_eq!(use_action(skill_id), Some(CasterAction::Action(11)), "skill {skill_id}");
+        }
+        // Heel Drop: `GetSkillActionInfo2` motion 31 keeps the idle pose.
+        assert_eq!(action(415), Some(CasterAction::Attack), "skill 415");
+        assert_eq!(use_action(415), Some(CasterAction::Idle), "skill 415");
+        // Skills whose 2026 cast-ack motion *does* name a real animation keep
+        // the official pose even though Classic Plus plays the weapon swing:
+        // Arrow Shower / Focused Arrow Strike / Vulcan Arrow use the attack
+        // block 88 through `ST_READYSHOT`/`ST_ATTACK2`, Spear Boomerang the
+        // throw block 40, and Counter Attack / Sand Attack / Stone Fling /
+        // Spiral Pierce the ready-fight stance.
+        for skill_id in [47, 382, 394] {
+            assert_eq!(action(skill_id), Some(CasterAction::Action(11)), "skill {skill_id}");
+        }
+        for skill_id in [59] {
+            assert_eq!(action(skill_id), Some(CasterAction::Action(5)), "skill {skill_id}");
+        }
+        // Sand Attack and Stone Fling enter the ready-fight stance on the ack
+        // and throw on completion.
+        for skill_id in [149, 152] {
+            assert_eq!(action(skill_id), Some(CasterAction::ReadyFight), "skill {skill_id}");
+            assert_eq!(use_action(skill_id), Some(CasterAction::Action(5)), "skill {skill_id}");
+        }
+        for skill_id in [61, 397] {
+            assert_eq!(action(skill_id), Some(CasterAction::ReadyFight), "skill {skill_id}");
+        }
     }
 
     #[test]

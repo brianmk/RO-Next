@@ -63,12 +63,9 @@ pub fn dump_job_skills(jobs: &[u16]) {
 
                     for (slot, skill_id) in slots {
                         let info = library.get::<self::world::SkillListInformation>(*skill_id);
-                        let with_job = library.get::<self::world::SkillListRequirements>(
-                            self::world::SkillListKey::with_job(job, *skill_id),
-                        );
-                        let jobless = library.get::<self::world::SkillListRequirements>(
-                            self::world::SkillListKey::jobless(*skill_id),
-                        );
+                        let with_job =
+                            library.get::<self::world::SkillListRequirements>(self::world::SkillListKey::with_job(job, *skill_id));
+                        let jobless = library.get::<self::world::SkillListRequirements>(self::world::SkillListKey::jobless(*skill_id));
                         println!(
                             "    slot {slot:3} skill {:5} name={:26} icon={:22} req_job={:2} req_jobless={:2}",
                             skill_id.0,
@@ -169,12 +166,10 @@ pub(crate) use state::vending::VendingShopItem;
 pub(crate) use state::{
     ChatChannel, ChatMessage, ClientState, ClientStatePathExt, client_state, status_effect_definition, this_entity, this_player,
 };
-#[cfg(feature = "debug")]
-pub(crate) use wgpu::Device;
 pub(crate) use wgpu::util::initialize_adapter_from_env_or_default;
 pub(crate) use wgpu::wgt::{Dx12SwapchainKind, Dx12UseFrameLatencyWaitableObject};
 pub(crate) use wgpu::{
-    BackendOptions, Backends, DeviceDescriptor, Dx12BackendOptions, Dx12Compiler, ExperimentalFeatures, ForceShaderModelToken,
+    BackendOptions, Backends, Device, DeviceDescriptor, Dx12BackendOptions, Dx12Compiler, ExperimentalFeatures, ForceShaderModelToken,
     GlBackendOptions, GlDebugFns, GlFenceBehavior, Gles3MinorVersion, Instance, InstanceDescriptor, InstanceFlags, MemoryBudgetThresholds,
     MemoryHints, NoopBackendOptions, Queue, Trace,
 };
@@ -189,16 +184,13 @@ pub(crate) use winit::window::{Fullscreen, Icon, Window, WindowId};
 /// manager uses the id to decide which light renders with a shadow, so it has
 /// to be unique.
 pub use self::client::Client;
-
+pub(crate) use self::client::*;
+pub use self::client::{SHUTDOWN_SIGNAL, init_tls_rand, log_presentation_fallback_startup_line};
 /// Launch-time day/night override (`--no-day-night-cycle`), the binary sets it
 /// before the client starts and the frame loop reads it.
 pub use self::world::environment::{cycle_disabled_by_cli, set_cycle_disabled_by_cli};
-pub(crate) use self::client::*;
-pub use self::client::{SHUTDOWN_SIGNAL, init_tls_rand, log_presentation_fallback_startup_line};
 pub(crate) use crate::graphics::*;
-pub(crate) use crate::input::{
-    BattleModeCommand, InputEvent, InputReport, InputSystem, parse_battle_mode_command,
-};
+pub(crate) use crate::input::{BattleModeCommand, InputEvent, InputReport, InputSystem, parse_battle_mode_command};
 pub(crate) use crate::interface::cursor::{MouseCursor, MouseCursorState};
 pub(crate) use crate::interface::resource::{ItemSource, SkillSource};
 pub(crate) use crate::interface::windows::*;

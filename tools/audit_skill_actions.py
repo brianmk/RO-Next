@@ -11,7 +11,10 @@ Sources:
 Every skill listed in the decompilation facts must exist in the data file, and
 its action must match the official motion mapping
 (0=Stand, 2=Attack, 5=Pickup, 7/8=Skill) unless an explicit frame sequence
-overrides it (0x58=Attack, 0x60=Skill).
+overrides it (0x58=Attack, 0x60=Skill) or the row is a curated deviation
+(`CURATED_FINAL_OVERRIDES` / `CURATED_ACK_OVERRIDES` in
+`gen_skill_actions.py`), which the audit imports and reports as
+`known deviations` instead of failures.
 
 Usage: ./tools/audit_skill_actions.py
 """
@@ -20,7 +23,13 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from pathlib import Path
+
+# The curated deviations live in the generator so the audit and the data file
+# can never disagree about which rows are deliberately off the 2026 table.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gen_skill_actions import CURATED_ACK_OVERRIDES, CURATED_FINAL_OVERRIDES  # noqa: E402
 
 FACTS = Path("tools/data/skill_actions_rodecomp.json")
 SEQUENCES = Path("tools/data/rodecomp_skill_frame_sequences.json")
@@ -75,10 +84,9 @@ def main() -> int:
             mismatches.append((skill, ours, expected))
 
     # Deliberate deviations from the official 2026 motion table, mirrored from
-    # `CURATED_FINAL_OVERRIDES` in `gen_skill_actions.py`.
-    known_deviations = {
-        150: "TF_BACKSLIDING keeps the idle pose: the official Skill motion plays the casting gesture + generic cast sound, unlike the 2019 client",
-    }
+    # `CURATED_FINAL_OVERRIDES` and `CURATED_ACK_OVERRIDES` in the generator.
+    known_deviations = {skill: reason for skill, (_action, reason) in CURATED_FINAL_OVERRIDES.items()}
+    known_deviations.update({skill: reason for skill, (_action, reason) in CURATED_ACK_OVERRIDES.items()})
     known = [row for row in mismatches if row[0] in known_deviations]
     mismatches = [row for row in mismatches if row[0] not in known_deviations]
 

@@ -117,5 +117,24 @@
         (skill: 691, phase: Success, layers: [
             (kind: Str, anchor: Auto, attached_entity: true, head: true, file: "asum.str", wav: "effect\\아숨프티오.wav"),
         ]),
+        // PF_FOGWALL (404, Blinding Mist). The official client draws the fog
+        // field from the skill **unit**: `case UNT_FOGWALL:` launches
+        // `EF_BOTTOM_FOGWALL` (405) on the unit (`MsgEffect.cpp:647-654`), whose
+        // body is `TexturedPulseKind("effect\ring_white.tga", 2)`
+        // (`RagEffect.cpp:23973-23975`, lifetime 29999 `EffectTypes.cpp:414`).
+        // That body is not ported, and the field is owned by the separate
+        // skill-unit work. The 2019-era table expresses the same field as the
+        // named `405_ground` FUNC = `FogEffects`: a flat grey tile
+        // (`rgb 0xAA,0xAA,0xAA`, alpha 0.6) plus a hovering
+        // `data\texture\effect\lens_w.bmp` billboard
+        // (`DB/Effects/EffectTable.js:9315-9327`, `Renderer/Effects/Songs.js:242-249`).
+        // A flat colour tile has no layer kind, so this row approximates the
+        // field with a long-lived grey `lens_w` disc on the cell plus the
+        // hovering billboard. The asset exists in `data.grf`
+        // (`data\texture\effect\lens_w.bmp`).
+        (skill: 404, phase: Ground, layers: [
+            (kind: Cylinder, anchor: Ground, attached_entity: false, file: "effect\\lens_w.bmp", duration_ms: 20000, height: 3.0, bottom_radius: 7.0, top_radius: 7.0, count: 6, alpha: 0.6, tint: (0.667, 0.667, 0.667)),
+            (kind: Texture, anchor: Ground, attached_entity: false, file: "effect\\lens_w.bmp", offset: (0.0, 4.0, 0.0), size: 14.0, duration_ms: 20000, alpha: 0.5, tint: (0.667, 0.667, 0.667)),
+        ]),
     ],
 )

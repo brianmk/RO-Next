@@ -256,6 +256,7 @@ impl Client {
 
         self.particle_holder.clear();
         self.effect_holder.clear();
+        self.unit_models.clear();
         self.point_light_manager.clear();
         self.audio_engine.clear_ambient_sound();
 

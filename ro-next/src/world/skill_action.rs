@@ -265,9 +265,11 @@ mod tests {
             assert_eq!(caster_action(SkillId(skill_id)), CasterAction::Attack, "skill {}", skill_id);
         }
         // Asura Strike uses the official attack block 88 (0x58, frames 0..7,
-        // 3500 ms); Meteor Assault the begin-skill gesture (block 96).
+        // 3500 ms); Meteor Assault falls through to the begin-skill gesture in
+        // the 2026 table but plays the weapon swing like Classic Plus (curated
+        // `CURATED_ACK_OVERRIDES` in `tools/gen_skill_actions.py`).
         assert_eq!(caster_action(SkillId(271)), CasterAction::Action(11), "skill 271");
-        assert_eq!(caster_action(SkillId(406)), CasterAction::Skill, "skill 406");
+        assert_eq!(caster_action(SkillId(406)), CasterAction::Attack, "skill 406");
     }
 
     #[test]

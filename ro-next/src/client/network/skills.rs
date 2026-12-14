@@ -787,6 +787,29 @@ impl Client {
             unreachable!("handle_add_skill_unit called with a different event variant");
         };
 
+        // Traps are the one skill unit the official client draws as a 3D
+        // model (`CSkill::GetTrapModelName`, `Skill.cpp:111-167`); the
+        // element hit effect is launched separately from
+        // `AM_SKILLSTANDENTRY` (`Skill.cpp:620-660`).
+        if let Some(model_file) = crate::world::trap_model(&unit_id) {
+            let Some(world_position) = self.map.as_ref().and_then(|map| map.get_world_position(position)) else {
+                return;
+            };
+
+            let name = format!("trap {entity_id:?}");
+            match self
+                .async_loader
+                .load_unit_model(&self.device, &self.queue, &name, model_file, world_position)
+            {
+                Ok(model) => {
+                    self.unit_models.insert(entity_id, model);
+                }
+                Err(error) => {
+                    crate::logging::log_warn!("skill unit: could not load trap model `{model_file}` for {entity_id:?}: {error:?}");
+                }
+            }
+        }
+
         // Warp Portal skill units have no sprite: the official client
         // launches the `EF_PORTAL*` body on the unit actor from
         // `CGameActor::MsgEffect` (`MsgEffect.cpp:871-888`). `WarpActive` is
@@ -932,6 +955,7 @@ impl Client {
         };
 
         self.effect_holder.remove_unit(entity_id);
+        self.unit_models.remove(&entity_id);
     }
 
     /// `NetworkEvent::AttackFailed`.

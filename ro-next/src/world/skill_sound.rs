@@ -588,7 +588,7 @@ mod tests {
 
     /// The hand-curated skills of `tools/data/skill_sounds_custom.ron` (now the
     /// `curated` section of the sound data file).
-    const CURATED_SKILLS: [u16; 10] = [24, 27, 29, 33, 34, 45, 110, 114, 129, 266];
+    const CURATED_SKILLS: [u16; 12] = [24, 27, 29, 33, 34, 45, 110, 114, 129, 266, 397, 459];
 
     /// Checks that every sound file of the curated rows and the generic cast
     /// fallback exists in the game archives.

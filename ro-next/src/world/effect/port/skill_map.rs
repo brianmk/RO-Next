@@ -605,7 +605,6 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
     (SkillId(19), SkillPhase::Hit, EffectId::Firearrow, PortedAnchor::Target),
     (SkillId(20), SkillPhase::Hit, EffectId::Lightbolt, PortedAnchor::Target),
     (SkillId(21), SkillPhase::Ground, EffectId::Thunderstorm, PortedAnchor::Target),
-    (SkillId(21), SkillPhase::Hit, EffectId::Thunderstorm, PortedAnchor::Target),
     (SkillId(24), SkillPhase::Success, EffectId::Ruwach, PortedAnchor::Caster),
     (SkillId(28), SkillPhase::Success, EffectId::Heal, PortedAnchor::Target),
     (SkillId(28), SkillPhase::Hit, EffectId::Heal3, PortedAnchor::Target),
@@ -643,7 +642,6 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
     (SkillId(78), SkillPhase::Success, EffectId::Lexaeterna, PortedAnchor::Target),
     (SkillId(79), SkillPhase::Ground, EffectId::BottomMag, PortedAnchor::Target),
     (SkillId(79), SkillPhase::Hit, EffectId::Holyhit, PortedAnchor::Target),
-    (SkillId(80), SkillPhase::Success, EffectId::Firepillarbomb, PortedAnchor::Caster),
     (SkillId(80), SkillPhase::Hit, EffectId::Firepillarbomb, PortedAnchor::Target),
     (SkillId(81), SkillPhase::Success, EffectId::Sightrasher, PortedAnchor::Caster),
     (SkillId(81), SkillPhase::Hit, EffectId::Firehit, PortedAnchor::Target),
@@ -676,12 +674,12 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
     (SkillId(130), SkillPhase::Ground, EffectId::Detecting, PortedAnchor::Target),
     (SkillId(131), SkillPhase::Success, EffectId::Springtrap, PortedAnchor::Caster),
     (SkillId(135), SkillPhase::Success, EffectId::Cloaking, PortedAnchor::Target),
-    (SkillId(136), SkillPhase::Success, EffectId::Sonicblow, PortedAnchor::Caster),
+    (SkillId(136), SkillPhase::Success, EffectId::Sonicblow2, PortedAnchor::Caster),
     (SkillId(136), SkillPhase::Hit, EffectId::Sonicblowhit, PortedAnchor::Target),
-    (SkillId(137), SkillPhase::Hit, EffectId::Grimtooth, PortedAnchor::Caster),
+    (SkillId(137), SkillPhase::Release, EffectId::Grimtooth, PortedAnchor::Caster),
+    (SkillId(137), SkillPhase::Hit, EffectId::Grimtoothatk, PortedAnchor::Target),
     (SkillId(138), SkillPhase::Success, EffectId::Enchantpoison, PortedAnchor::Caster),
     (SkillId(139), SkillPhase::Success, EffectId::Poisonreact, PortedAnchor::Caster),
-    (SkillId(141), SkillPhase::Success, EffectId::Enchantpoison, PortedAnchor::Caster),
     (SkillId(142), SkillPhase::Success, EffectId::Firstaid, PortedAnchor::Caster),
     (SkillId(149), SkillPhase::Success, EffectId::Sprinklesand, PortedAnchor::Caster),
     (SkillId(152), SkillPhase::Release, EffectId::Throwitem3, PortedAnchor::Target),
@@ -746,7 +744,7 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
     (SkillId(258), SkillPhase::Success, EffectId::Spearquicken, PortedAnchor::Caster),
     (SkillId(262), SkillPhase::Success, EffectId::Absorbspirits, PortedAnchor::Caster),
     (SkillId(263), SkillPhase::Success, EffectId::Tripleattack, PortedAnchor::Caster),
-    (SkillId(266), SkillPhase::Success, EffectId::Teihit2, PortedAnchor::Caster),
+    (SkillId(266), SkillPhase::Success, EffectId::Chimto, PortedAnchor::Caster),
     (SkillId(267), SkillPhase::Success, EffectId::Tanji, PortedAnchor::Caster),
     (SkillId(268), SkillPhase::Success, EffectId::Steelbody, PortedAnchor::Caster),
     (SkillId(270), SkillPhase::Success, EffectId::Gumgang, PortedAnchor::Caster),
@@ -889,7 +887,7 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
     (SkillId(372), SkillPhase::Success, EffectId::Chemical2dash, PortedAnchor::Target),
     (SkillId(373), SkillPhase::Success, EffectId::Energydrain3, PortedAnchor::Caster),
     (SkillId(374), SkillPhase::Success, EffectId::Linelink2, PortedAnchor::Caster),
-    (SkillId(375), SkillPhase::Success, EffectId::Magiccrasher, PortedAnchor::Caster),
+    (SkillId(375), SkillPhase::Success, EffectId::Soulburn, PortedAnchor::Caster),
     (SkillId(378), SkillPhase::Success, EffectId::Edp, PortedAnchor::Caster),
     (SkillId(379), SkillPhase::Release, EffectId::Soulbreaker, PortedAnchor::Target),
     (SkillId(380), SkillPhase::Success, EffectId::Truesight, PortedAnchor::Caster),
@@ -949,12 +947,11 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
     (SkillId(459), SkillPhase::Success, EffectId::Hasteup, PortedAnchor::Caster),
     (SkillId(460), SkillPhase::Success, EffectId::Soullink, PortedAnchor::Target),
     (SkillId(461), SkillPhase::Success, EffectId::Soullink, PortedAnchor::Target),
-    (SkillId(462), SkillPhase::Success, EffectId::Hated, PortedAnchor::Caster),
+    (SkillId(462), SkillPhase::Success, EffectId::Kaizel, PortedAnchor::Caster),
     (SkillId(463), SkillPhase::Success, EffectId::Hated, PortedAnchor::Caster),
     (SkillId(464), SkillPhase::Success, EffectId::Bluebody, PortedAnchor::Caster),
     (SkillId(465), SkillPhase::Success, EffectId::Reflectbody, PortedAnchor::Caster),
     (SkillId(467), SkillPhase::Success, EffectId::Stin, PortedAnchor::Caster),
-    (SkillId(468), SkillPhase::Success, EffectId::Hitline4, PortedAnchor::Caster),
     (SkillId(469), SkillPhase::Success, EffectId::_4waybody, PortedAnchor::Caster),
     (SkillId(470), SkillPhase::Success, EffectId::Babybody, PortedAnchor::Caster),
     (
@@ -999,9 +996,9 @@ pub const MAPPED: &[(SkillId, SkillPhase, EffectId, PortedAnchor)] = &[
         EffectId::Twohandquicken,
         PortedAnchor::Caster,
     ),
-    (SkillId(496), SkillPhase::Success, EffectId::Twilight1, PortedAnchor::Caster),
-    (SkillId(497), SkillPhase::Success, EffectId::Twilight2, PortedAnchor::Caster),
-    (SkillId(498), SkillPhase::Success, EffectId::Twilight3, PortedAnchor::Caster),
+    (SkillId(496), SkillPhase::Cast, EffectId::Twilight1, PortedAnchor::Caster),
+    (SkillId(497), SkillPhase::Cast, EffectId::Twilight2, PortedAnchor::Caster),
+    (SkillId(498), SkillPhase::Cast, EffectId::Twilight3, PortedAnchor::Caster),
     (SkillId(501), SkillPhase::Success, EffectId::RedHit, PortedAnchor::Caster),
     (SkillId(502), SkillPhase::Success, EffectId::Tripleaction, PortedAnchor::Caster),
     (SkillId(503), SkillPhase::Success, EffectId::Bullseye, PortedAnchor::Caster),
@@ -1837,21 +1834,6 @@ mod tests {
     /// but the pair had no descriptor row, so the mapping is what
     /// makes the body reachable.
     ///
-    /// Official launch: roBrowserLegacy SkillEffect groundEffectId ->
-    /// EF_THUNDERSTORM (30)
-    #[test]
-    fn curated_lane_21_thunderstorm_on_ground() {
-        assert_eq!(
-            ported_effect_for(SkillId(21), SkillPhase::Ground).map(|effect| effect as u32),
-            Some(EffectId::Thunderstorm as u32)
-        );
-        assert_eq!(ported_anchor_for(SkillId(21), SkillPhase::Ground), PortedAnchor::Target);
-    }
-
-    /// Curated lane (Batch A): the official reference id is ported
-    /// but the pair had no descriptor row, so the mapping is what
-    /// makes the body reachable.
-    ///
     /// Official launch: roBrowserLegacy SkillEffect effectId -> EF_HEAL
     /// (312)
     #[test]
@@ -1861,6 +1843,21 @@ mod tests {
             Some(EffectId::Heal as u32)
         );
         assert_eq!(ported_anchor_for(SkillId(28), SkillPhase::Success), PortedAnchor::Target);
+    }
+
+    /// Curated lane (Batch A): the official reference id is ported
+    /// but the pair had no descriptor row, so the mapping is what
+    /// makes the body reachable.
+    ///
+    /// Official launch: roBrowserLegacy SkillEffect hitEffectId ->
+    /// EF_GRIMTOOTHATK (132)
+    #[test]
+    fn curated_lane_137_grimtoothatk_on_hit() {
+        assert_eq!(
+            ported_effect_for(SkillId(137), SkillPhase::Hit).map(|effect| effect as u32),
+            Some(EffectId::Grimtoothatk as u32)
+        );
+        assert_eq!(ported_anchor_for(SkillId(137), SkillPhase::Hit), PortedAnchor::Target);
     }
 
     /// Curated lane (Batch A): the official reference id is ported
