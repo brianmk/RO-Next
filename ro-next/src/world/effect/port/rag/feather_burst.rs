@@ -85,8 +85,7 @@ fn feather_burst(runtime: &mut EffectRuntime, name: &'static str, angle: i16) {
         slot.life = 0;
     }
 
-    for slot_index in 0..4usize {
-        let draw = &draws[slot_index];
+    for (slot_index, draw) in draws.iter().enumerate() {
         let slot = &mut state.slots[slot_index];
 
         slot.life = 1;

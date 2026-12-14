@@ -15,7 +15,7 @@ use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta};
 use winit::keyboard::KeyCode;
 
-pub use self::chat_command::{BattleModeCommand, parse_battle_mode_command, parse_where_command, translate_slash_command};
+pub use self::chat_command::{BattleModeCommand, parse_battle_mode_command, parse_where_command};
 pub use self::event::InputEvent;
 pub use self::key::Key;
 pub use self::keybinds::{ALL_SHORTCUT_ACTIONS, ActiveModifiers, ShortcutAction};
@@ -422,6 +422,10 @@ impl InputSystem {
                 ShortcutAction::ToggleInventoryWindow => events.push(InputEvent::ToggleInventoryWindow),
                 ShortcutAction::ToggleSkillTreeWindow => events.push(InputEvent::ToggleSkillTreeWindow),
                 ShortcutAction::ToggleStatsWindow => events.push(InputEvent::ToggleStatsWindow),
+                ShortcutAction::TogglePartyWindow => events.push(InputEvent::TogglePartyWindow),
+                ShortcutAction::ToggleGuildWindow => events.push(InputEvent::ToggleGuildWindow),
+                ShortcutAction::ToggleQuestWindow => events.push(InputEvent::ToggleQuestWindow),
+                ShortcutAction::ToggleHuntGuideWindow => events.push(InputEvent::ToggleHuntGuideWindow),
                 ShortcutAction::ToggleFriendListWindow => events.push(InputEvent::ToggleFriendListWindow),
                 ShortcutAction::ToggleEquipmentWindow => events.push(InputEvent::ToggleEquipmentWindow),
                 ShortcutAction::ToggleChatWindow => events.push(InputEvent::ToggleChatWindow),

@@ -2012,7 +2012,7 @@ fn use_item_ack_emits_the_use_item_animation_event() {
         events
             .0
             .iter()
-            .any(|event| matches!(event, NetworkEvent::ItemUsed { item_id } if item_id.0 == 501))
+            .any(|event| matches!(event, NetworkEvent::ItemUsed { item_id, .. } if item_id.0 == 501))
     );
     assert!(
         events
@@ -2338,4 +2338,186 @@ fn chat_room_packets_emit_room_events() {
         flag: 1,
         name,
     }] if name == "Guest"));
+}
+
+/// rAthena reports a lucky dodge as `DMG_LUCY_DODGE` (11) in `ZC_NOTIFY_ACT3`
+/// (0x08C8) with `damage == 0`. It must not be dropped: the attack animation
+/// still plays and the defender's clover is driven by the event's
+/// `lucky_dodge` flag, not by a miss (`RenderObject.cpp:3722-3725`,
+/// `GameObject.cpp:1338-1344`).
+#[test]
+fn lucky_dodge_attack_reaches_the_client_as_a_non_damage_event() {
+    let mut handler = NetworkingSystem::create_map_server_packet_handler(NoPacketCallback, SupportedPacketVersion::_20220406).unwrap();
+
+    // 08C8 <src>.L <dst>.L <tick>.L <attackMT>.L <attackedMT>.L <damage>.L
+    //      <isSPDamage>.B <div>.W <type>.B <damage2>.L
+    let mut data = vec![0xC8, 0x08];
+    data.extend_from_slice(&20000076u32.to_le_bytes()); // source
+    data.extend_from_slice(&1002u32.to_le_bytes()); // destination
+    data.extend_from_slice(&123_456u32.to_le_bytes()); // client tick
+    data.extend_from_slice(&480u32.to_le_bytes()); // attack duration
+    data.extend_from_slice(&480u32.to_le_bytes()); // damage delay
+    data.extend_from_slice(&0u32.to_le_bytes()); // damage
+    data.push(0); // isSPDamage
+    data.extend_from_slice(&1u16.to_le_bytes()); // hit count
+    data.push(11); // DMG_LUCY_DODGE
+    data.extend_from_slice(&0u32.to_le_bytes()); // off-hand damage
+
+    let events = feed(&mut handler, &data);
+    let [
+        NetworkEvent::DamageEffect {
+            source_entity_id,
+            destination_entity_id,
+            damage_amount,
+            damage_amount_2,
+            is_critical,
+            skill_id,
+            lucky_dodge,
+            ..
+        },
+    ] = events.0.as_slice()
+    else {
+        panic!("lucky dodge did not produce a damage event: {:?}", events.0);
+    };
+
+    assert_eq!(*source_entity_id, EntityId(20000076));
+    assert_eq!(*destination_entity_id, EntityId(1002));
+    assert_eq!(*damage_amount, None, "a lucky dodge carries no damage");
+    assert_eq!(*damage_amount_2, None);
+    assert!(!*is_critical);
+    assert_eq!(*skill_id, None, "lucky dodge is an auto-attack result");
+    assert!(*lucky_dodge, "the clover is selected by this flag");
+}
+
+/// A plain zero-damage attack (`DMG_NORMAL`, 0) is the official miss: it keeps
+/// `lucky_dodge == false`, so the client spawns `AM_MAKE_MISS` on the attacker
+/// instead of the lucky clover (`GameObject.cpp:1768-1777`).
+#[test]
+fn zero_damage_attack_is_a_miss_not_a_lucky_dodge() {
+    let mut handler = NetworkingSystem::create_map_server_packet_handler(NoPacketCallback, SupportedPacketVersion::_20220406).unwrap();
+
+    let mut data = vec![0xC8, 0x08];
+    data.extend_from_slice(&20000076u32.to_le_bytes());
+    data.extend_from_slice(&1002u32.to_le_bytes());
+    data.extend_from_slice(&123_456u32.to_le_bytes());
+    data.extend_from_slice(&480u32.to_le_bytes());
+    data.extend_from_slice(&480u32.to_le_bytes());
+    data.extend_from_slice(&0u32.to_le_bytes()); // miss
+    data.push(0);
+    data.extend_from_slice(&1u16.to_le_bytes());
+    data.push(0); // DMG_NORMAL
+    data.extend_from_slice(&0u32.to_le_bytes());
+
+    let events = feed(&mut handler, &data);
+    let [
+        NetworkEvent::DamageEffect {
+            damage_amount,
+            lucky_dodge,
+            ..
+        },
+    ] = events.0.as_slice()
+    else {
+        panic!("miss did not produce a damage event: {:?}", events.0);
+    };
+
+    assert_eq!(*damage_amount, None);
+    assert!(!*lucky_dodge, "DMG_NORMAL with damage 0 is a miss");
+}
+
+#[test]
+fn homunculus_skill_list_and_update_are_parsed() {
+    let mut handler = NetworkingSystem::create_map_server_packet_handler(NoPacketCallback, SupportedPacketVersion::_20220406)
+        .unwrap_or_else(|_| panic!("could not create the map-server handler"));
+
+    let mut data = vec![0x35, 0x02];
+    data.extend_from_slice(&(4u16 + 37u16).to_le_bytes());
+    data.extend_from_slice(&8001u16.to_le_bytes());
+    data.extend_from_slice(&16u16.to_le_bytes());
+    data.extend_from_slice(&0u16.to_le_bytes());
+    data.extend_from_slice(&3u16.to_le_bytes());
+    data.extend_from_slice(&24u16.to_le_bytes());
+    data.extend_from_slice(&9u16.to_le_bytes());
+    let mut name = [0u8; 24];
+    name[..4].copy_from_slice(b"Heal");
+    data.extend_from_slice(&name);
+    data.push(1);
+
+    let events = feed(&mut handler, &data);
+    let [NetworkEvent::HomunculusSkillList { skills }] = events.0.as_slice() else {
+        panic!("homunculus skill list did not produce a skill-list event: {:?}", events.0);
+    };
+    assert_eq!(skills.len(), 1);
+    assert_eq!(skills[0].skill_id, 8001);
+    assert_eq!(skills[0].skill_type, 16);
+    assert_eq!(skills[0].level, 3);
+    assert_eq!(skills[0].spell_point_cost, 24);
+    assert_eq!(skills[0].name.trim_end_matches('\0'), "Heal");
+
+    let mut update = vec![0x39, 0x02];
+    update.extend_from_slice(&8001u16.to_le_bytes());
+    update.extend_from_slice(&4i16.to_le_bytes());
+    update.extend_from_slice(&30i16.to_le_bytes());
+    update.extend_from_slice(&10i16.to_le_bytes());
+    update.push(0);
+
+    let events = feed(&mut handler, &update);
+    let [NetworkEvent::HomunculusSkillUpdated {
+        skill_id,
+        level,
+        spell_point_cost,
+        attack_range,
+        upgradable,
+    }] = events.0.as_slice()
+    else {
+        panic!("homunculus skill update did not produce an update event: {:?}", events.0);
+    };
+    assert_eq!((*skill_id, *level, *spell_point_cost, *attack_range, *upgradable), (8001, 4, 30, 10, false));
+}
+
+#[test]
+fn homunculus_state_feed_and_auto_feed_packets_are_parsed() {
+    let mut handler = NetworkingSystem::create_map_server_packet_handler(NoPacketCallback, SupportedPacketVersion::_20220406)
+        .unwrap_or_else(|_| panic!("could not create the map-server handler"));
+
+    // ZC_CHANGESTATE_MER (0x0230): <type>.B <state>.B <gid>.L <data>.L
+    let mut data = vec![0x30, 0x02, 0, 0];
+    data.extend_from_slice(&150_000u32.to_le_bytes());
+    data.extend_from_slice(&42u32.to_le_bytes());
+
+    let events = feed(&mut handler, &data);
+    let [NetworkEvent::HomunculusStateChanged { state, entity_id, value }] = events.0.as_slice() else {
+        panic!("homunculus state change did not produce an event: {:?}", events.0);
+    };
+    assert_eq!(*state, 0);
+    assert_eq!(entity_id.0, 150_000);
+    assert_eq!(*value, 42);
+
+    // ZC_FEED_MER (0x022F): <result>.B <item id>.L
+    let mut data = vec![0x2F, 0x02, 1];
+    data.extend_from_slice(&501u32.to_le_bytes());
+
+    let events = feed(&mut handler, &data);
+    let [NetworkEvent::FeedResult { success, item_id }] = events.0.as_slice() else {
+        panic!("feed result did not produce an event: {:?}", events.0);
+    };
+    assert!(*success);
+    assert_eq!(*item_id, 501);
+
+    // ZC_CONFIG (0x02D9) type 3 = CONFIG_HOMUNCULUS_AUTOFEED.
+    let mut data = vec![0xD9, 0x02];
+    data.extend_from_slice(&3u32.to_le_bytes());
+    data.extend_from_slice(&1u32.to_le_bytes());
+
+    let events = feed(&mut handler, &data);
+    let [NetworkEvent::HomunculusAutoFeedChanged { enabled }] = events.0.as_slice() else {
+        panic!("homunculus auto-feed config did not produce an event: {:?}", events.0);
+    };
+    assert!(*enabled);
+
+    // Other config types stay silent.
+    let mut data = vec![0xD9, 0x02];
+    data.extend_from_slice(&0u32.to_le_bytes());
+    data.extend_from_slice(&1u32.to_le_bytes());
+    let events = feed(&mut handler, &data);
+    assert!(events.0.is_empty(), "unexpected events: {:?}", events.0);
 }

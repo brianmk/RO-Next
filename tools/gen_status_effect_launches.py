@@ -35,6 +35,96 @@ OUTPUT = REPO / "ro-next/archive/data/client/status_effect_launches.ron"
 #: persistent `PersistentGlow` aura built from the same `super1..5.bmp` frames
 #: the official `EF_STEELBODY` fan uses (`status_effects.ron` /
 #: `tools/data/status_effect_custom.ron`).
+#: Hand-reviewed official launches that the trigger extractor does not cover.
+#: `EFST_KAITE` is an `AM_STATUS_CHANGE` case that deletes the previous
+#: `EF_REFLECTBODY` and launches it again (`GameObject.cpp:2729-2735`), and
+#: `CPlayer::ReapplySkillEffects` re-launches it on actor rebuild
+#: (`Player.cpp:3266-3268`). The launch extractor's trigger list predates it.
+EXTRA_STATUS_LAUNCHES = [
+    {
+        "status": "EFST_KAITE",
+        "status_id": 153,
+        "apply_range": [2729, 2735],
+        "deletes_before_launch": True,
+        "effects": [
+            {
+                "effect": "EF_REFLECTBODY",
+                "effect_id": 419,
+                "apply_line": 2734,
+                "reapply_lines": [3267],
+            },
+            {
+                # `SL_KAITE` launches `EF_REFLECTBODY` + `EF_BLUEBODY` on the
+                # target (`GameModePackets.cpp:19256-19262`); the status case
+                # only re-launches the aura, so the blue overlay is started
+                # with the status so it plays for its 200-step lifetime.
+                "effect": "EF_BLUEBODY",
+                "effect_id": 542,
+                "apply_line": 2734,
+                "reapply_lines": [3267],
+            }
+        ],
+    },
+    # Afterimage statuses: `AM_STATUS_CHANGE` deletes the old `EF_MAKEBLUR`
+    # and launches a fresh one (`GameObject.cpp:2582-2875`), then
+    # `CPlayer::ReapplySkillEffects` re-launches it on actor rebuild. The body
+    # selects the official `SETCOUNT_EFFECT_COLOR` colour from the status id.
+    {
+        "status": "EFST_TWOHANDQUICKEN",
+        "status_id": 2,
+        "apply_range": [2582, 2592],
+        "deletes_before_launch": True,
+        "effects": [
+            {"effect": "EF_MAKEBLUR", "effect_id": 166, "apply_line": 2588, "reapply_lines": [3205]},
+        ],
+    },
+    {
+        "status": "EFST_ONEHANDQUICKEN",
+        "status_id": 161,
+        "apply_range": [2582, 2592],
+        "deletes_before_launch": True,
+        "effects": [
+            {"effect": "EF_MAKEBLUR", "effect_id": 166, "apply_line": 2588, "reapply_lines": [3212]},
+        ],
+    },
+    {
+        "status": "EFST_SPEARQUICKEN",
+        "status_id": 68,
+        "apply_range": [2595, 2606],
+        "deletes_before_launch": True,
+        "effects": [
+            {"effect": "EF_MAKEBLUR", "effect_id": 166, "apply_line": 2600, "reapply_lines": [3247]},
+        ],
+    },
+    {
+        "status": "EFST_OVERTHRUST",
+        "status_id": 25,
+        "apply_range": [2851, 2862],
+        "deletes_before_launch": True,
+        "effects": [
+            {"effect": "EF_MAKEBLUR", "effect_id": 166, "apply_line": 2857, "reapply_lines": [3226]},
+        ],
+    },
+    {
+        "status": "EFST_OVERTHRUSTMAX",
+        "status_id": 188,
+        "apply_range": [2852, 2863],
+        "deletes_before_launch": True,
+        "effects": [
+            {"effect": "EF_MAKEBLUR", "effect_id": 166, "apply_line": 2857, "reapply_lines": [3233]},
+        ],
+    },
+    {
+        "status": "EFST_ENERGYCOAT",
+        "status_id": 31,
+        "apply_range": [2864, 2875],
+        "deletes_before_launch": True,
+        "effects": [
+            {"effect": "EF_MAKEBLUR", "effect_id": 166, "apply_line": 2869, "reapply_lines": [3240]},
+        ],
+    },
+]
+
 ALREADY_REPRESENTED = {
     ("EFST_STEELBODY", "EF_STEELBODY"): "EF_STEELBODY (254) is already the status-87 persistent aura row of status_effects.ron",
     ("EFST_DBARRIER", "EF_STEELBODY"): "EF_STEELBODY (254) is already the status-235 persistent aura row of status_effects.ron",
@@ -115,7 +205,7 @@ def render() -> str:
 
     lines = [HEADER]
     status_rows = 0
-    for status in facts["statuses"]:
+    for status in facts["statuses"] + EXTRA_STATUS_LAUNCHES:
         status_name = status["status"]
         status_id = int(status["status_id"])
         if status_id not in known_statuses:

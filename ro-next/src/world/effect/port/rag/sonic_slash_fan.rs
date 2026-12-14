@@ -12,9 +12,9 @@
 //! `size = draw * 0.1 + 1.0`.
 //!
 //! Both dispatch arms also tint the caster on frames 50..=80: request
-//! `render.flags |= 8` and `SetColor(-1, (125 - stateCnt) * 2, (125 - stateCnt)
-//! * 2, 250)`. Those writes stay in the wrappers (they belong to the dispatch,
-//! not to the shared body).
+//! `render.flags |= 8` and a `SetColor(-1, ramp, ramp, 250)` whose two
+//! `ramp` arguments are `(125 - stateCnt) * 2`. Those writes stay in the
+//! wrappers (they belong to the dispatch, not to the shared body).
 //!
 //! Quirk kept: `radius = lastPrim->CalcDist(this->render.position.x,
 //! this->render.position.z)` measures the freshly launched primitive (seeded

@@ -798,10 +798,11 @@ def parse_stateiconimginfo_lub(text: str) -> dict[str, dict[str, str]]:
         if priority_match:
             priority = priority_match.group(1).lower()
             continue
-        entry_match = re.search(r"\[EFST_IDs\.(\w+)\]\s*=\s*\"([^\"]+)\"", line)
+        entry_match = re.search(r"\[(?:EFST_IDs\.(\w+)|(\d+))\]\s*=\s*\"([^\"]+)\"", line)
         if entry_match:
-            result[entry_match.group(1)] = {
-                "icon": decode_lub_string(entry_match.group(2)),
+            key = entry_match.group(1) if entry_match.group(1) is not None else int(entry_match.group(2))
+            result[key] = {
+                "icon": decode_lub_string(entry_match.group(3)),
                 "priority": priority,
             }
     if not result:
@@ -1164,8 +1165,8 @@ def extract_status_facts(
         if status_id in custom_icons:
             icon = custom_icons[status_id]
             icon_source = "custom"
-        elif symbol in client_icons_raw:
-            candidate = client_icons_raw[symbol]["icon"]
+        elif symbol in client_icons_raw or status_id in client_icons_raw:
+            candidate = (client_icons_raw.get(symbol) or client_icons_raw[status_id])["icon"]
             if icon_exists(candidate):
                 icon = candidate
                 icon_source = "stateiconimginfo.lub"
@@ -1310,12 +1311,15 @@ def extract_status_facts(
         ],
         "client_icons": [
             {
-                "efst": symbol,
-                "id": efst_by_name.get(symbol),
+                "efst": key if isinstance(key, str) else efst_by_id.get(key),
+                "id": key if isinstance(key, int) else efst_by_name.get(key),
                 "icon": info["icon"],
                 "priority": info["priority"],
             }
-            for symbol, info in sorted(client_icons_raw.items(), key=lambda item: efst_by_name.get(item[0], 1 << 30))
+            for key, info in sorted(
+                client_icons_raw.items(),
+                key=lambda item: item[0] if isinstance(item[0], int) else efst_by_name.get(item[0], 1 << 30),
+            )
         ],
         "robrowser_icons": [
             {

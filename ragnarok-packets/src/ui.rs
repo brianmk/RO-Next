@@ -214,6 +214,22 @@ pub struct SetHotkeyData2Packet {
     pub hotkey_data: HotkeyData,
 }
 
+/// Rotate the visible server rows of one hotkey tab (`CZ_SHORTCUTKEYBAR_ROTATE2`).
+///
+/// rAthena parses this for PACKETVER >= 20190522 as
+/// `0b22 <tab>.W <rowshift>.B` and stores it per tab as `hotkey_rowshift` /
+/// `hotkey_rowshift2`. The next `ZC_SHORTCUT_KEY_LIST` (0x0B20) echoes it as
+/// `rotate`, so the client has to send the same value when the player rotates
+/// the hotbar with Ctrl+F12.
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0B22)]
+#[packet_size(5)]
+pub struct RotateHotkeyBarPacket {
+    pub tab: HotbarTab,
+    pub rowshift: u8,
+}
+
 #[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
 #[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
 #[header(0x00B7)]
@@ -483,4 +499,118 @@ pub struct AchievementRewardAckPacket {
 pub struct ReadBookPacket {
     pub book_id: u32,
     pub page: u32,
+}
+
+#[cfg(test)]
+mod hotkey_packet_tests {
+    use ragnarok_bytes::{ByteReader, ByteWriter};
+
+    use super::*;
+
+    #[test]
+    fn rotate_hotkey_bar_packet_has_the_2019_layout() {
+        let packet = RotateHotkeyBarPacket::new(HotbarTab(1), 3);
+
+        let mut writer = ByteWriter::new();
+        packet.packet_to_bytes(&mut writer).unwrap();
+
+        // 0b22 <tab>.W <rowshift>.B
+        assert_eq!(writer.as_slice(), &[0x22, 0x0B, 0x01, 0x00, 0x03]);
+    }
+
+    #[test]
+    fn update_hotkeys_packet_keeps_rotate_and_tab() {
+        // 0b20 <rotate>.B <tab>.W <38 hotkeys>; this mirrors the rAthena
+        // packed struct (271 bytes).
+        let mut bytes = vec![0u8; 271];
+        bytes[..2].copy_from_slice(&0x0B20u16.to_le_bytes());
+        bytes[2] = 2; // rotate
+        bytes[3..5].copy_from_slice(&1u16.to_le_bytes()); // tab
+
+        let mut reader = ByteReader::without_metadata(&bytes);
+        let packet = UpdateHotkeysPacket::packet_from_bytes(&mut reader).unwrap();
+
+        assert_eq!(packet.rotate, 2);
+        assert_eq!(packet.tab, HotbarTab(1));
+    }
+}
+
+/// `ZC_NOTIFY_EFFECT3` (0x0284 at PACKETVER 20190605): play an effect on an
+/// actor. Reuses the existing special-effect renderer.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0284)]
+#[packet_size(14)]
+pub struct NotifyEffect3Packet {
+    pub account_id: u32,
+    pub effect_id: u32,
+    pub value: u32,
+}
+
+/// `ZC_ITEM_PICKUP_PARTY` (0x02B8): another party member picked up an item.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x02B8)]
+#[packet_size(32)]
+pub struct ItemPickupPartyPacket {
+    pub account_id: u32,
+    pub item_id: u32,
+    pub identified: u8,
+    pub damaged: u8,
+    pub refine: u8,
+    pub cards: [u32; 4],
+    pub location: u16,
+    pub item_type: u8,
+}
+
+/// `ZC_PLAY_NPC_BGM` (0x07FE): play/change the background music.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x07FE)]
+#[packet_size(26)]
+pub struct PlayNpcBgmPacket {
+    #[length(24)]
+    pub bgm: String,
+}
+
+/// `ZC_CLEAR_DIALOG` (0x08D6): close the NPC dialog because the player is idle.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x08D6)]
+#[packet_size(6)]
+pub struct ClearDialogPacket {
+    pub npc_id: u32,
+}
+
+/// `ZC_MSG_COLOR` (0x09CD): display a `msgstringtable.txt` entry in a color.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x09CD)]
+#[packet_size(8)]
+pub struct MsgColorPacket {
+    pub message_id: u16,
+    pub color: u32,
+}
+
+/// One rate detail of [`PersonalInfoPacket`].
+#[derive(Debug, Clone, ByteConvertable, FixedByteSize)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+pub struct PersonalInfoDetail {
+    pub info_type: u8,
+    pub experience_rate: u16,
+    pub death_penalty: u16,
+    pub drop_rate: u16,
+}
+
+/// Personal EXP/death/drop rate summary (`ZC_PERSONAL_INFOMATION`, 0x097B).
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x097B)]
+#[variable_length]
+pub struct PersonalInfoPacket {
+    pub total_experience: u32,
+    pub total_death_penalty: u32,
+    pub total_drop_rate: u32,
+    #[repeating_remaining]
+    pub details: Vec<PersonalInfoDetail>,
 }

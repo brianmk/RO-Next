@@ -25,9 +25,34 @@ impl Client {
             });
 
         if let Some(kind) = kind {
-            self.interface.close_window_with_class(WindowClass::CompanionInfo);
-            self.interface.open_window(CompanionInfoWindow::new(entity_id, kind));
+            match kind {
+                CompanionKind::Homunculus => {
+                    self.interface.close_window_with_class(WindowClass::Homunculus);
+                    self.interface.close_window_with_class(WindowClass::HomunculusConfirm);
+                    self.prepare_homunculus_window();
+                    self.interface.open_window(HomunculusWindow);
+                }
+                _ => {
+                    self.interface.close_window_with_class(WindowClass::CompanionInfo);
+                    self.interface.open_window(CompanionInfoWindow::new(entity_id, kind));
+                }
+            }
         }
+    }
+
+    /// `InputEvent::OpenHomunculusWindow`.
+    pub(crate) fn handle_input_open_homunculus_window(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
+        let InputEvent::OpenHomunculusWindow = event else {
+            unreachable!("handle_input_open_homunculus_window called with a different event variant");
+        };
+
+        // The game menu is modal; close it before opening the window so the
+        // new window is not hidden behind it.
+        self.interface.close_window_with_class(WindowClass::Menu);
+        self.interface.close_window_with_class(WindowClass::Homunculus);
+        self.interface.close_window_with_class(WindowClass::HomunculusConfirm);
+        self.prepare_homunculus_window();
+        self.interface.open_window(HomunculusWindow);
     }
 
     /// `InputEvent::OpenBookPage`.
@@ -46,6 +71,15 @@ impl Client {
         let InputEvent::CloseTopWindow = event else {
             unreachable!("handle_input_close_top_window called with a different event variant");
         };
+
+        // Escape cancels the vending shop editor like the Cancel button: the
+        // server keeps the character in the vending state until it receives
+        // CZ_REQ_OPENSTORE2, so simply closing the window would freeze the
+        // merchant.
+        if self.interface.is_window_with_class_open(WindowClass::Vending) {
+            self.cancel_vending_editor();
+            return;
+        }
 
         let pending_warp_point = self.client_state.follow(client_state().dialog_window()).warp_point_skill();
         let dialog_was_open = self.interface.is_window_with_class_open(WindowClass::Dialog);
@@ -184,6 +218,56 @@ impl Client {
 
         if option == -1 {
             self.interface.close_window_with_class(WindowClass::Dialog);
+        }
+    }
+
+    /// `InputEvent::TogglePersonalInfoWindow`.
+    pub(crate) fn handle_input_toggle_personal_info_window(
+        &mut self,
+        event: InputEvent,
+        _input_report: &InputReport,
+        _client_tick: ClientTick,
+    ) {
+        let InputEvent::TogglePersonalInfoWindow = event else {
+            unreachable!("handle_input_toggle_personal_info_window called with a different event variant");
+        };
+
+        if self.interface.is_window_with_class_open(WindowClass::PersonalInfo) {
+            self.interface.close_window_with_class(WindowClass::PersonalInfo);
+        } else {
+            self.interface.open_window(PersonalInfoWindow);
+        }
+    }
+
+    /// `InputEvent::ResetWindowLayout`.
+    ///
+    /// Restores the shipped default window layout, persists it as the new
+    /// personal layout and moves every already-open window immediately.
+    pub(crate) fn handle_input_reset_window_layout(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
+        let InputEvent::ResetWindowLayout = event else {
+            unreachable!("handle_input_reset_window_layout called with a different event variant");
+        };
+
+        self.interface.reset_window_layout();
+        self.push_localized_chat(client_state().localization().qol().chat_window_layout_reset(), &[]);
+    }
+}
+
+impl Client {
+    /// Fills the rename text box with the current homunculus name and makes
+    /// sure a stale skill window from a previous homunculus is closed.
+    fn prepare_homunculus_window(&mut self) {
+        let companion = self.client_state.follow(client_state().companion());
+        let name = companion.homunculus.as_ref().map(|homunculus| homunculus.name.clone()).unwrap_or_default();
+        self.client_state
+            .follow_mut(client_state().companion())
+            .homunculus_rename_text = name;
+
+        // The official client requests the homunculus info when the window is
+        // opened (`MM_COMMAND_HOMUN` 0 -> `CZ_COMMAND_MER`). rAthena ignores
+        // command 0 but this keeps the packet sequence identical.
+        if self.client_state.follow(client_state().companion()).homunculus.is_some() {
+            let _ = self.networking_system.homunculus_command(0);
         }
     }
 }

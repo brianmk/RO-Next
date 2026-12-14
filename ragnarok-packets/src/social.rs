@@ -14,6 +14,30 @@ pub struct GuildEmblemRequestPacket {
     pub guild_id: u32,
 }
 
+/// Guild id/emblem/name update (`ZC_UPDATE_GDID`, 0x016C at PACKETVER
+/// 20190605).
+///
+/// The 2019 server sends this 43-byte packet when the guild association of a
+/// character is (re)loaded, e.g. on login. It was previously unhandled; the
+/// unknown-packet path left the remaining TCP bytes in the stream and the
+/// following `ZC_SKILLINFO_LIST` / `ZC_SHORTCUT_KEY_LIST` login burst was
+/// swallowed, which made guilded characters show an empty skill list and an
+/// empty hotbar. The client does not need the payload (guild data arrives in
+/// the dedicated guild packets), so it is registered as a no-op to consume it.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x016C)]
+#[packet_size(43)]
+pub struct GuildUpdateIdPacket {
+    pub guild_id: u32,
+    pub emblem_version: i32,
+    pub mode: u32,
+    pub is_master: u8,
+    pub inter_sid: i32,
+    #[length(24)]
+    pub guild_name: String,
+}
+
 /// Sent by the map server as a response to [`GuildEmblemRequestPacket`].
 ///
 /// The emblem data is a classic 24x24 guild emblem BMP file (the same bytes the
@@ -26,6 +50,24 @@ pub struct GuildEmblemRequestPacket {
 pub struct GuildEmblemImagePacket {
     pub guild_id: u32,
     pub emblem_id: u32,
+    #[length_remaining]
+    pub emblem_data: Vec<u8>,
+}
+
+/// Uploads a new guild emblem (CZ_REGISTER_GUILD_EMBLEM_IMG, `0x0153`).
+///
+/// The payload is the **BMP** file, zlib compressed; the map server inflates
+/// it, validates the BMP header and the transparency limit, stores it and
+/// broadcasts the new image to the guild members (`ZC_GUILD_EMBLEM_IMG`,
+/// `0x0152`). The packet has **no guild id field**: rAthena's packet database
+/// defines 0x0153 as `[len].W [emblem].?B` and derives the guild from the
+/// sending character. Sending a guild id first made the server treat those
+/// four bytes as the start of the zlib stream -> "invalid emblem".
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0153)]
+#[variable_length]
+pub struct GuildEmblemChangePacket {
     #[length_remaining]
     pub emblem_data: Vec<u8>,
 }
@@ -1308,6 +1350,20 @@ mod guild_packet_tests {
     }
 
     #[test]
+    fn guild_emblem_change_packet_writes_only_the_payload() {
+        // rAthena `CZ_REGISTER_GUILD_EMBLEM_IMG` (packet_db 0x0153):
+        // <len>.W <zlib compressed BMP>.?B  (no guild id)
+        let packet = GuildEmblemChangePacket::new(vec![0x42, 0x4D, 0x00]);
+        let mut writer = ByteWriter::new();
+        packet.packet_to_bytes(&mut writer).unwrap();
+        let bytes = writer.as_slice();
+
+        assert_eq!(u16::from_le_bytes([bytes[0], bytes[1]]), 0x0153);
+        assert_eq!(u16::from_le_bytes([bytes[2], bytes[3]]) as usize, bytes.len());
+        assert_eq!(&bytes[4..], &[0x42, 0x4D, 0x00]);
+    }
+
+    #[test]
     fn guild_member_info_is_34_bytes() {
         // rAthena `GUILD_MEMBER_INFO` (packets_struct.hpp:4759) at 20190605:
         // 4 + 4 + 5 * 2 + 4 + 4 + 4 + 4 = 34 bytes.
@@ -1877,3 +1933,199 @@ pub struct ChangeChatRoomRequestPacket {
 #[header(0x00E3)]
 #[packet_size(2)]
 pub struct ExitChatRoomPacket {}
+
+#[derive(Debug, Clone, ByteConvertable, FixedByteSize)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+pub struct GuildSkillEntry {
+    pub skill_id: u16,
+    pub skill_type: u32,
+    pub level: u16,
+    pub spell_point_cost: u16,
+    pub attack_range: u16,
+    #[length(24)]
+    pub name: String,
+    pub upgradable: u8,
+}
+
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0162)]
+#[variable_length]
+pub struct GuildSkillInfoPacket {
+    pub skill_points: u16,
+    #[repeating_remaining]
+    pub skills: Vec<GuildSkillEntry>,
+}
+
+/// Ask the map server to validate/look up a character name
+/// (`CZ_CHECKNAME1`, 0x0A13 at PACKETVER 20190605).
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0A13)]
+#[packet_size(26)]
+pub struct CheckNameRequestPacket {
+    #[length(24)]
+    pub name: String,
+}
+
+/// Result of [`CheckNameRequestPacket`] (`ZC_CHECKNAME`, 0x0A51).
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0A51)]
+#[packet_size(34)]
+pub struct CheckedNamePacket {
+    pub character_id: u32,
+    pub class_id: u16,
+    pub base_level: u16,
+    #[length(24)]
+    pub name: String,
+}
+
+/// Guild id/emblem change broadcast (`ZC_CHANGE_GUILD`, 0x0B1F).
+///
+/// Sent to nearby players when a guild emblem changes; the client invalidates
+/// the cached emblem and re-requests the image.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0B1F)]
+#[packet_size(14)]
+pub struct ChangeGuildPacket {
+    pub guild_id: u32,
+    pub emblem_id: u32,
+    pub account_id: u32,
+}
+
+/// `ZC_HOSKILLINFO_LIST` (0x0235): the homunculus skill list.
+///
+/// Variable length; each entry is `PACKET_ZC_HOSKILLINFO_LIST_sub` (37 bytes at
+/// PACKETVER 20190605): skill id, `inf` type flags, unknown, level, SP cost,
+/// range, name and the upgradable flag.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0235)]
+#[variable_length]
+pub struct HomunculusSkillListPacket2019 {
+    #[repeating_remaining]
+    pub skills: Vec<HomunculusSkillListEntry>,
+}
+
+/// One `ZC_HOSKILLINFO_LIST` entry.
+#[derive(Debug, Clone, ByteConvertable, FixedByteSize)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+pub struct HomunculusSkillListEntry {
+    pub skill_id: u16,
+    /// rAthena `skill_get_inf` flags (`1` attack, `2` ground, `4` self,
+    /// `16` support, `32` trap).
+    pub skill_type: u16,
+    pub unknown: u16,
+    pub level: u16,
+    pub spell_point_cost: u16,
+    pub attack_range: u16,
+    #[length(24)]
+    pub name: String,
+    pub upgradable: u8,
+}
+
+/// `ZC_HOSKILLINFO_UPDATE` (0x0239): one homunculus skill changed.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0239)]
+#[packet_size(11)]
+pub struct HomunculusSkillUpdatePacket2019 {
+    pub skill_id: u16,
+    pub level: i16,
+    pub spell_point_cost: i16,
+    pub attack_range: i16,
+    pub upgradable: u8,
+}
+
+/// `CZ_HOMUN_ATTACK` (0x0233): make the homunculus attack a target.
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0233)]
+#[packet_size(11)]
+pub struct HomunculusAttackPacket {
+    pub homunculus_id: EntityId,
+    pub target_id: EntityId,
+    /// Non-zero keeps the attack going (the server passes this to
+    /// `unit_attack` as the continuous flag).
+    pub action_type: u8,
+}
+
+/// `CZ_REQUEST_MOVETOOWNER` (0x0234): recall the homunculus to its master.
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0234)]
+#[packet_size(6)]
+pub struct HomunculusMoveToMasterPacket {
+    pub homunculus_id: EntityId,
+}
+
+/// `CZ_CHANGE_HOMUN_NAME` (0x0231): rename the local homunculus.
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0231)]
+#[packet_size(26)]
+pub struct HomunculusRenamePacket {
+    #[length(24)]
+    pub name: String,
+}
+
+/// `CZ_COMMAND_MER` (0x022D): homunculus menu command.
+///
+/// rAthena reads `<type>.W <command>.B` (5 bytes): `0` = information,
+/// `1` = feed, `2` = delete/vaporize.
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x022D)]
+#[packet_size(5)]
+pub struct HomunculusCommandPacket {
+    pub command_type: u16,
+    pub command: u8,
+}
+
+/// `ZC_CHANGESTATE_MER` (0x0230): homunculus state change.
+///
+/// `<type>.B <state>.B <gid>.L <data>.L` (12 bytes). The server sends this to
+/// the homunculus owner only. State `0` (`SP_ACK`, pre-init) carries the
+/// homunculus block id — it is the only way to learn which visible homunculus
+/// actor belongs to the local player, because honunculus names are not unique.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0230)]
+#[packet_size(12)]
+pub struct HomunculusStateChangePacket2019 {
+    /// Unused by the server (`0`).
+    pub state_type: u8,
+    /// `0` = pre-init, `1` = intimacy, `2` = hunger (rAthena `e_hom_state2`).
+    pub state: u8,
+    /// Block id of the homunculus actor.
+    pub entity_id: EntityId,
+    pub value: i32,
+}
+
+/// `ZC_FEED_MER` (0x022F): result of a homunculus/mercenary feed request.
+///
+/// `<result>.B <item id>.L` (7 bytes at PACKETVER 20190605). `result` is
+/// `0` on failure (the food item was not in the inventory) and `1` on success.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x022F)]
+#[packet_size(7)]
+pub struct FeedResultPacket2019 {
+    pub result: u8,
+    pub item_id: u32,
+}
+
+/// `CZ_CONFIG` (0x02D8): request a configuration change.
+///
+/// `<type>.L <flag>.L` (10 bytes). `type` is the rAthena `e_config_type`:
+/// `2` = pet auto-feed, `3` = homunculus auto-feed.
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x02D8)]
+#[packet_size(10)]
+pub struct ClientConfigurationPacket {
+    pub config_type: u32,
+    pub value: u32,
+}

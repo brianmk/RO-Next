@@ -17,9 +17,9 @@
 //!    default): triangles `{v0, v1, v2}` and `{v1, v2, v3}`.
 //! 2. `RenderAniClip` scales every corner by `ScaleDistance(rhw) =
 //!    viewport.scaleX * rhw / 7` and rotates it by `rz / 2.8444... / 180 *
-//!    3.141592` with the client trig tables. Screen x is `((transform.x - 320)
-//!    + rotatedX) * scale + tlvertX`, screen y is `((transform.y - 240) +
-//!    rotatedY) * scale + tlvertY`.
+//!    3.141592` with the client trig tables. The screen position is the
+//!    transformed offset plus the rotated corner, both scaled by `scale` and
+//!    shifted by the viewport offset (`tlvertX` / `tlvertY`).
 //! 3. The texture is `clip.Texture((int)aniframe)`: the float truncates, a
 //!    negative index clamps to 0, and an index at or past `textureCount` falls
 //!    back to `g_texMgr.Default()`. The port has no default texture, so such a
@@ -199,6 +199,7 @@ pub fn rotation(transform: &Transform) -> (f32, f32) {
     // The original casts the double division back to `float` before the
     // degree-to-radian conversion, and uses the `3.141592` literal.
     let degrees = (transform.rz as f64 / ANGLE_UNITS_PER_DEGREE) as f32;
+    #[allow(clippy::approx_constant)] // official `RenderAniClip` uses the 3.141592f literal
     let radians = degrees / 180.0 * 3.141_592;
     (client_sin(radians), client_cos(radians))
 }
@@ -280,12 +281,11 @@ pub fn visible_layers<'a>(player: Option<&'a Ez2StrPlayer>, clips: &'a [Clip], t
     let mut visible = Vec::new();
 
     // `for (int layer = 1; layer < clipCount; ++layer)`.
-    for layer in 1..clips.len() {
+    for (layer, clip) in clips.iter().enumerate().skip(1) {
         if !player.layer_drawn.get(layer).copied().unwrap_or(false) {
             continue;
         }
 
-        let clip = &clips[layer];
         let transform = &player.transforms[layer];
         let layer_textures = textures.get(layer).map_or(&[][..], Vec::as_slice);
 

@@ -3,6 +3,8 @@
 //! Each handler receives the whole event and destructures it; the
 //! dispatcher in `mod.rs` only routes.
 
+use ragnarok_bytes::FromBytes;
+
 use crate::*;
 
 impl Client {
@@ -96,6 +98,10 @@ impl Client {
         if let Some((entity_id, position)) = warp_spawn {
             self.spawn_map_warp_effect(entity_id, position, client_tick);
         }
+
+        // The inventory list normally arrives before the player entity, so
+        // apply the exact equipped weapon look once the local player exists.
+        self.refresh_local_weapon_view();
     }
 
     /// `NetworkEvent::RemoveEntity`.
@@ -285,6 +291,36 @@ impl Client {
         }
     }
 
+    /// `NetworkEvent::ServerMove`.
+    pub(crate) fn handle_server_move(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::ServerMove {
+            map_name,
+            position,
+            server_ip,
+            server_port,
+        } = event
+        else {
+            unreachable!("handle_server_move called with a different event variant");
+        };
+
+        let Some(mut login_data) = self.saved_map_login_data else {
+            return;
+        };
+        let Some(saved_login_data) = self.saved_login_data.as_ref().copied() else {
+            return;
+        };
+
+        login_data.server_ip = std::net::IpAddr::V4(server_ip);
+        login_data.server_port = server_port;
+        let _ = saved_login_data;
+
+        // Load the destination map first. The backend connection is opened by
+        // the map-load completion handler, so B's spawn packets arrive after
+        // the client has a map and can create the local player.
+        self.pending_server_move = Some(login_data);
+        self.handle_change_map(NetworkEvent::ChangeMap { map_name, position }, _client_tick);
+    }
+
     /// `NetworkEvent::ChangeMap`.
     pub(crate) fn handle_change_map(&mut self, event: NetworkEvent, client_tick: ClientTick) {
         let NetworkEvent::ChangeMap { map_name, position } = event else {
@@ -348,6 +384,7 @@ impl Client {
             // Ask the server for the entities around the new position
             // (same load-end acknowledgement as after a real map change).
             let _ = self.networking_system.map_loaded();
+            let _ = self.networking_system.request_aura_styles();
             return;
         }
 
@@ -371,9 +408,7 @@ impl Client {
         self.effect_holder.clear();
         self.level_99_aura_entities.clear();
         self.status_aura_flags.clear();
-        if let Some(weather) = self.weather.as_mut() {
-            weather.clear();
-        }
+        self.environment.clear_weather();
         self.chat_bubbles.clear();
         self.pending_item_drag = None;
         self.pending_item_drag = None;
@@ -406,11 +441,29 @@ impl Client {
         // statuses of other entities are dropped with the old session.
         self.entity_lifecycle.on_warp();
         self.asset_retries.clear();
-        let own_entity_id = self.client_state.try_follow(this_entity()).map(|entity| entity.get_entity_id().0);
+        //
+        // The local entity can be missing here on the first map entry: the
+        // map server may send the saved status list (`ZC_MSG_STATE_CHANGE3`
+        // for every status restored from `sc_data`) before the client has
+        // created the player entity. Falling back to the login account id
+        // (which is the entity id the server uses for the player) keeps that
+        // login replay instead of clearing the whole buff bar. The buff bar
+        // hides itself while no player entity exists and shows the retained
+        // statuses as soon as the player is there.
+        let own_entity_id = self
+            .client_state
+            .try_follow(this_entity())
+            .map(|entity| entity.get_entity_id().0)
+            .or_else(|| self.saved_login_data.as_ref().map(|login_data| login_data.account_id.0));
         if let Some(own_entity_id) = own_entity_id {
-            self.client_state
-                .follow_mut(client_state().status_effects())
-                .retain_for_entity(own_entity_id);
+            let status_effects = self.client_state.follow_mut(client_state().status_effects());
+            status_effects.retain_for_entity(own_entity_id);
+            let retained = status_effects.effects().len();
+            if retained > 0 {
+                crate::logging::log_debug!(
+                    "status effects: kept {retained} recovered status effect(s) for entity {own_entity_id} across the map entry"
+                );
+            }
         } else {
             self.client_state.follow_mut(client_state().status_effects()).clear();
         }
@@ -480,6 +533,13 @@ impl Client {
             icon,
         );
 
+        // rAthena uses EFST_SKE (status id 160) as its night signal. Only the
+        // local player's status changes the environment, matching the
+        // official client's `render.accountId == g_session.m_aid` gate.
+        if status_index == 160 && self.client_state.try_follow(this_entity()).map(|entity| entity.get_entity_id()) == Some(entity_id) {
+            self.environment.set_server_night(active);
+        }
+
         // Data-driven body visuals (tints/alpha); the table lives in
         // `archive/data/client/status_visual_effects.ron`.
         self.refresh_entity_status_visual(entity_id);
@@ -520,6 +580,28 @@ impl Client {
                 for (ordinal, effect_id) in launch.effects.iter().enumerate() {
                     self.spawn_launched_ported_effect(*effect_id, entity_id, Some(status_index), ordinal as u32, launch_client_tick);
                 }
+            }
+        }
+
+        // `case EFST_RUN:` (`GameObject.cpp:2826-2840`): every status change
+        // deletes `EF_RUN` (`while (this->HasId(EF_RUN)) SendMsg(AM_DELETE...)`);
+        // the TK_RUN stop toggle then plays `EF_STOPEFFECT`
+        // (`GameModePackets.cpp:19157-19162`). The port removes the run body on
+        // status end (which clears `render.flags & 0x8000` and stops the
+        // footprint decals) and starts the official stop flash there.
+        if status_index == 133 {
+            self.effect_holder
+                .remove_effects_by_id(Some(entity_id), ragnarok_packets::EffectId::Run);
+
+            if !active && let Some(position) = self.entity_position(entity_id) {
+                let seed = u64::from(launch_client_tick.0) ^ (u64::from(entity_id.0) << 32) ^ 0x5354_4F50;
+                self.spawn_ported_effect(
+                    ragnarok_packets::EffectId::Stopeffect,
+                    position,
+                    Some(entity_id),
+                    None,
+                    seed,
+                );
             }
         }
 
@@ -656,6 +738,9 @@ impl Client {
             // `CRagEffect::state.deltaPos`; status launches do not travel.
             runtime.target_offset = runtime.position;
             runtime.param = 1.0;
+            // Shared bodies (`EF_MAKEBLUR`) select their official
+            // `SETCOUNT_EFFECT_COLOR` colour from the launching status.
+            runtime.source_status = status_key;
 
             if let Some(listener) = listener {
                 runtime.listener_position = [listener.x, listener.y, listener.z];
@@ -771,7 +856,7 @@ impl Client {
         }
 
         if let Some(guild_id) = guild_id_to_request
-            && self.guild_emblems.request_if_needed(guild_id)
+            && self.guild_emblems.request_if_needed(guild_id, None)
         {
             let _ = self.networking_system.request_guild_emblem(guild_id);
         }
@@ -802,6 +887,7 @@ impl Client {
             blue_damage,
             skill_id,
             skill_start_tick: _,
+            lucky_dodge,
         } = event
         else {
             unreachable!("handle_damage_effect called with a different event variant");
@@ -932,6 +1018,18 @@ impl Client {
                     0.0,
                 );
             }
+
+            // Asura Strike: the screen shake belongs to the impact, not the
+            // cast start. The damage packet is the completion for this
+            // cast-time attack; only the local caster gets the camera shake.
+            if skill_id == SkillId(271)
+                && self
+                    .client_state
+                    .try_follow(this_entity())
+                    .is_some_and(|entity| entity.get_entity_id() == source_entity_id)
+            {
+                self.player_camera.shake(0.8, 1.1);
+            }
         }
 
         // Auto attack logic.
@@ -1029,6 +1127,22 @@ impl Client {
                 .map(TargetSnapshot::from_entity),
         );
 
+        // The miss sprite is not spawned on the damaged actor: the official
+        // client sends `AM_MAKE_MISS` to the **attacker**
+        // (`GameObject.cpp:1768-1777`), exactly like robrowser's
+        // `target = pkt.damage ? dstEntity : srcEntity`. The dying attacker can
+        // already be in `dead_entities`, so resolve it the same way as the
+        // target; when the client has never seen it, the miss is dropped like
+        // the official `attacker == nullptr` case.
+        let source = resolve_target(
+            source_entity_id,
+            self.client_state
+                .follow(client_state().entities())
+                .iter()
+                .chain(self.client_state.follow(client_state().dead_entities()).iter())
+                .map(TargetSnapshot::from_entity),
+        );
+
         if let Some(target) = target {
             if !self
                 .client_state
@@ -1060,6 +1174,9 @@ impl Client {
             // `g_msgEffectShowSpecial` gates every number type in
             // `CMsgEffect::Render` (`MsgEffect.cpp:1586-1602`), including the
             // miss sprite. The hit feedback and the damage pose are unaffected.
+            // `MET_LUCKY_EFFECT` is deliberately absent from that switch
+            // (`:1586-1602`), so the clover still shows with damage numbers
+            // off.
             let show_damage_numbers = *self.client_state.follow(client_state().game_settings().show_damage_numbers());
             let target_is_player =
                 self.client_state.try_follow(this_entity()).map(|player| player.get_entity_id()) == Some(destination_entity_id);
@@ -1069,19 +1186,34 @@ impl Client {
             // job-based `IsPlayerJob(GetEffectiveJob(-1))` test the official
             // branch uses.
             let monster_target = !target.is_player;
-            // `AM_MAKE_MISS` uses white for monster attackers and red for
-            // players (`GameObject.cpp:1774-1779`).
-            let source_is_monster = self
-                .client_state
-                .follow(client_state().entities())
-                .iter()
-                .find(|entity| entity.get_entity_id() == source_entity_id)
-                .is_some_and(|entity| entity.get_entity_type() == EntityType::Monster);
 
             let direction = target.direction;
             let position = target.position;
 
-            if show_damage_numbers {
+            if lucky_dodge {
+                // `AM_ATTACKED_LUCKY` (id 94) sends `AM_MAKE_LUCKY` on the
+                // defender itself (`RenderObject.cpp:3722-3725`,
+                // `GameObject.cpp:1338-1344`): `MET_LUCKY_EFFECT` (type 17),
+                // `msg.act` action 3, one shot, no fade. There is no miss
+                // number and no hit feedback (`GameObject.cpp:1768`).
+                match crate::world::damage_font::damage_font().and_then(|font| font.lucky_assets()) {
+                    Some(lucky) => {
+                        let spawn_offset = crate::world::damage_number::data().lucky.spawn_offset;
+                        self.particle_holder.spawn_particle(Box::new(crate::world::LuckyEffect::new(
+                            destination_entity_id,
+                            position,
+                            lucky.sprite.clone(),
+                            lucky.actions.clone(),
+                            lucky.action_index,
+                            spawn_offset,
+                        )));
+                    }
+                    None => crate::logging::log_debug!(
+                        "damage feedback: lucky dodge by {} has no msg.act action 3, skipping the clover",
+                        destination_entity_id.0
+                    ),
+                }
+            } else if show_damage_numbers {
                 match damage_amount {
                     Some(amount) => {
                         // `damage /= hitCount` (`RenderObject.cpp:5368`), one
@@ -1104,16 +1236,32 @@ impl Client {
                         }
                     }
                     None => {
-                        let color = match source_is_monster {
-                            true => DamageColor::White,
-                            false => DamageColor::PlayerRed,
-                        };
-                        self.particle_holder.spawn_particle(Box::new(DamageNumber::miss(
-                            destination_entity_id,
-                            position,
-                            color,
-                            direction,
-                        )));
+                        // The miss number is spawned on the attacker, not on
+                        // the defender: `attacker->SendMsg(AM_MAKE_MISS)`
+                        // (`GameObject.cpp:1768-1777`). Its colour is white
+                        // for monster/NPC attackers and red for players
+                        // (`:1774-1779`).
+                        if let Some(source) = source {
+                            let source_is_monster = matches!(
+                                EntityType::from(source.job_id),
+                                EntityType::Monster | EntityType::Npc | EntityType::Warp | EntityType::Hidden
+                            );
+                            let color = match source_is_monster {
+                                true => DamageColor::White,
+                                false => DamageColor::PlayerRed,
+                            };
+                            self.particle_holder.spawn_particle(Box::new(DamageNumber::miss(
+                                source_entity_id,
+                                source.position,
+                                color,
+                                source.direction,
+                            )));
+                        } else {
+                            crate::logging::log_debug!(
+                                "damage feedback: attacker {} is not tracked, skipping the miss number",
+                                source_entity_id.0
+                            );
+                        }
                     }
                 }
 
@@ -1241,6 +1389,51 @@ impl Client {
         {
             entity.set_direction(direction);
             entity.set_head_direction(head_direction);
+        }
+    }
+
+    /// `NetworkEvent::AuraStyleChanged` (`ZC_RO_NEXT_AURA`, 0x0B61).
+    ///
+    /// Only newer RO-Next servers send this, and only after the client opted
+    /// in with `CZ_RO_NEXT_GETAURA`. An entity without a style keeps the local
+    /// interface fallback, which is what old clients use.
+    pub(crate) fn handle_aura_style_changed(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::AuraStyleChanged { entity_id, style_id } = event else {
+            unreachable!("handle_aura_style_changed called with a different event variant");
+        };
+
+        crate::logging::log_debug!("aura packet: entity {:?} style_id {}", entity_id, style_id);
+
+        if style_id >= 7 && crate::world::premade_aura_style(style_id).is_some() {
+            self.level_99_premade_auras.insert(entity_id, style_id);
+            return;
+        }
+
+        self.level_99_premade_auras.remove(&entity_id);
+        let style = u8::try_from(style_id)
+            .map(crate::settings::AuraStyle::decode)
+            .unwrap_or(crate::settings::AuraStyle::Auto);
+
+        let Some(style_cell) = self.level_99_aura_style_cells.get(&entity_id).cloned() else {
+            if let Some(entity) = self
+                .client_state
+                .follow_mut(client_state().entities())
+                .iter_mut()
+                .find(|entity| entity.get_entity_id() == entity_id)
+            {
+                entity.set_aura_style(Some(style));
+            }
+            return;
+        };
+
+        style_cell.store(style.encode(), std::sync::atomic::Ordering::Relaxed);
+        if let Some(entity) = self
+            .client_state
+            .follow_mut(client_state().entities())
+            .iter_mut()
+            .find(|entity| entity.get_entity_id() == entity_id)
+        {
+            entity.set_aura_style(Some(style));
         }
     }
 
@@ -1385,6 +1578,7 @@ impl Client {
             entity.stop_movement();
             entity.set_position(map, position, client_tick);
         }
+
     }
 
     /// `NetworkEvent::EntityHighJumped`.
@@ -1445,23 +1639,72 @@ impl Client {
     }
 
     /// `NetworkEvent::SpecialEffect`.
-    pub(crate) fn handle_special_effect(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
-        let NetworkEvent::SpecialEffect { effect_id, .. } = event else {
+    ///
+    /// `ZC_NOTIFY_EFFECT2` (0x01F3) carries two unrelated things:
+    ///
+    /// * ambient map weather ids, which are global and have no actor, and
+    /// * actor `specialeffect`/`specialeffect2` ids from NPC, item and
+    ///   achievement scripts, which the official client applies with
+    ///   `LaunchEffect(effect_id)` on the named actor (`AID`).
+    ///
+    /// Only the weather ids belong to the environment; every other id is
+    /// routed to the ported `LaunchEffect` backend. Unported ids are logged
+    /// instead of being silently treated as weather (which used to drop item
+    /// and NPC script effects).
+    pub(crate) fn handle_special_effect(&mut self, event: NetworkEvent, client_tick: ClientTick) {
+        let NetworkEvent::SpecialEffect { entity_id, effect_id } = event else {
             unreachable!("handle_special_effect called with a different event variant");
         };
 
-        // `ZC_NOTIFY_EFFECT2` (0x01F3) is the map weather packet
-        // (snow/fog/cloud/sakura/...). Indoor maps use the indoor
-        // map type from `ZC_NOTIFY_MAPPROPERTY2`; outdoor weather
-        // effects are not drawn there.
-        let map_type = *self.client_state.follow(client_state().map_type());
-        if crate::state::is_indoor_map_type(map_type) {
-            crate::logging::log_debug!("ignoring outdoor weather effect {effect_id} on an indoor map");
-            if let Some(weather) = self.weather.as_mut() {
-                weather.clear();
+        if crate::world::is_weather_effect(effect_id) {
+            // Indoor maps use the indoor map type from
+            // `ZC_NOTIFY_MAPPROPERTY2`; outdoor weather effects are not drawn
+            // there.
+            let map_type = *self.client_state.follow(client_state().map_type());
+            if crate::state::is_indoor_map_type(map_type) {
+                crate::logging::log_debug!("ignoring outdoor weather effect {effect_id} on an indoor map");
+                self.environment.clear_server_weather();
+            } else {
+                self.environment.set_server_effect(effect_id as i32);
             }
-        } else if let Some(weather) = self.weather.as_mut() {
-            weather.set_effect(effect_id as i32, 0.0);
+            return;
+        }
+
+        // Script `specialeffect` id: decode it exactly like a skill effect id
+        // and launch the ported body on the actor.
+        let bytes = effect_id.to_le_bytes();
+        let Ok(effect) = ragnarok_packets::EffectId::from_bytes(&mut ragnarok_bytes::ByteReader::without_metadata(&bytes)) else {
+            crate::logging::warn_once(
+                module_path!(),
+                "special-effect-unknown",
+                format_args!("special effect: effect id {effect_id} is unknown; effect skipped"),
+            );
+            return;
+        };
+
+        let Some(position) = self.entity_position(entity_id) else {
+            crate::logging::warn_once(
+                module_path!(),
+                "special-effect-missing-entity",
+                format_args!(
+                    "special effect: entity {} for effect {} ({:?}) is not in the entity list; effect skipped",
+                    entity_id.0, effect_id, effect
+                ),
+            );
+            return;
+        };
+
+        let seed = u64::from(client_tick.0) ^ (u64::from(entity_id.0) << 32) ^ u64::from(effect_id);
+        if !self.spawn_ported_effect(effect, position, Some(entity_id), None, seed) {
+            crate::logging::warn_once(
+                module_path!(),
+                "special-effect-unported",
+                format_args!(
+                    "special effect: effect {} ({:?}) has no ported body; effect skipped (this is a missing implementation, not a data \
+                     error)",
+                    effect_id, effect
+                ),
+            );
         }
     }
 

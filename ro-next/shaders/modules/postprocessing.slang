@@ -203,6 +203,12 @@ public func calculate_shadowed_text(
     let pixels_per_em = slug_pixels_per_em(render_coordinate);
     let text_alpha = slug_coverage(curves, bands, glyph, render_coordinate, pixels_per_em);
 
+    // Black text (the vending shop sign) must stay regular black letters: the
+    // shadow is the same colour and just turns every glyph into a thick blob.
+    if (color.r <= 0.001 && color.g <= 0.001 && color.b <= 0.001) {
+        return float4(0.0, 0.0, 0.0, text_alpha);
+    }
+
     var shadow_alpha = text_alpha;
 
     for (var index = 0; index < 8; index++) {

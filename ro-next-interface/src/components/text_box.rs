@@ -1,10 +1,12 @@
 use std::any::Any;
 use std::cell::{Cell, UnsafeCell};
 use std::marker::PhantomData;
+use std::sync::OnceLock;
+use std::time::Instant;
 
 use rust_state::{Path, RustState, Selector, State};
 
-use crate::application::{Application, Size};
+use crate::application::{Application, CornerDiameter, ShadowPadding, Size};
 use crate::element::Element;
 use crate::element::id::{ElementId, FocusIdExt};
 use crate::element::store::{ElementStore, ElementStoreMut, Persistent, PersistentData, PersistentExt};
@@ -43,6 +45,30 @@ where
 pub struct TextBoxData {
     is_hidden: Cell<bool>,
     hidden_text: UnsafeCell<String>,
+}
+
+/// Blink phase shared by every focused text box in the interface.
+static CARET_EPOCH: OnceLock<Instant> = OnceLock::new();
+
+pub struct TextBoxLayoutInfo<App: Application> {
+    pub area: Area,
+    pub font_size: App::FontSize,
+    /// Width of the laid out text, used to place the caret after the last
+    /// glyph. The text box always edits at the end of the string.
+    pub text_width: f32,
+}
+
+/// x coordinate just past the last glyph, matching `add_text`'s alignment.
+fn caret_x(area: Area, alignment: HorizontalAlignment, text_width: f32) -> f32 {
+    let x = match alignment {
+        HorizontalAlignment::Left { offset, border } => area.left + offset + border + text_width,
+        HorizontalAlignment::Center { offset, border } => {
+            area.left + (area.width - text_width) * 0.5 + text_width + offset + border
+        }
+        HorizontalAlignment::Right { offset, border } => area.left + area.width - offset - border,
+    };
+
+    x.clamp(area.left + 1.0, area.left + area.width - 1.0)
 }
 
 impl PersistentData for TextBoxData {
@@ -217,6 +243,8 @@ where
     V: Selector<App, App::OverflowBehavior>,
     Id: Any,
 {
+    type LayoutInfo = TextBoxLayoutInfo<App>;
+
     fn create_layout_info(&mut self, state: &State<App>, store: ElementStoreMut, resolvers: &mut dyn Resolvers<App>) -> Self::LayoutInfo {
         with_single_resolver(resolvers, |resolver| {
             let height = *state.get(&self.height);
@@ -245,11 +273,25 @@ where
                 }
             }
 
+            // Measure the *actual* text for the caret. Using the ghost text
+            // width while focused-but-empty placed the caret after the ghost
+            // placeholder (far to the right) instead of at the start of the
+            // input line.
+            let text_for_caret = display_text;
+            let (caret_size, font_size) = resolver.get_text_dimensions(
+                text_for_caret,
+                *state.get(&self.foreground_color),
+                *state.get(&self.highlight_color),
+                *state.get(&self.font_size),
+                *state.get(&self.horizontal_alignment),
+                *state.get(&self.overflow_behavior),
+            );
+
             if display_text.is_empty() {
                 display_text = state.get(&self.ghost_text).as_ref();
             }
 
-            let (size, font_size) = resolver.get_text_dimensions(
+            let (size, _) = resolver.get_text_dimensions(
                 display_text,
                 *state.get(&self.foreground_color),
                 *state.get(&self.highlight_color),
@@ -261,6 +303,7 @@ where
             Self::LayoutInfo {
                 area: resolver.with_height(height.max(size.height())),
                 font_size,
+                text_width: caret_size.width(),
             }
         })
     }
@@ -392,6 +435,33 @@ where
             *state.get(&self.overflow_behavior),
         );
 
+        // The text box only edits at the end of the string, so a single caret
+        // after the last glyph is enough. Without it the chat input gives no
+        // visual indication of where typing goes.
+        if is_focused {
+            let elapsed = CARET_EPOCH.get_or_init(Instant::now).elapsed();
+            let caret_visible = (elapsed.as_millis() / 500) % 2 == 0;
+
+            if caret_visible {
+                let area = layout_info.area;
+                let caret_height = (area.height * 0.6).max(2.0);
+                let caret_area = Area {
+                    left: caret_x(area, *state.get(&self.horizontal_alignment), layout_info.text_width),
+                    top: area.top + (area.height - caret_height) * 0.5,
+                    width: 1.5,
+                    height: caret_height,
+                };
+
+                layout.add_rectangle(
+                    caret_area,
+                    App::CornerDiameter::new(0.0, 0.0, 0.0, 0.0),
+                    foreground_color,
+                    *state.get(&self.shadow_color),
+                    App::ShadowPadding::none(),
+                );
+            }
+        }
+
         layout.register_focus_id(self.focus_id.focus_id(), element_id);
     }
 }
@@ -433,5 +503,33 @@ where
                 }
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::caret_x;
+    use crate::layout::alignment::HorizontalAlignment;
+    use crate::layout::area::Area;
+
+    fn area() -> Area {
+        Area {
+            left: 10.0,
+            top: 0.0,
+            width: 100.0,
+            height: 20.0,
+        }
+    }
+
+    #[test]
+    fn caret_follows_the_text_alignment() {
+        assert_eq!(caret_x(area(), HorizontalAlignment::Left { offset: 0.0, border: 0.0 }, 30.0), 40.0);
+        assert_eq!(caret_x(area(), HorizontalAlignment::Center { offset: 0.0, border: 0.0 }, 30.0), 75.0);
+    }
+
+    #[test]
+    fn caret_stays_inside_the_text_box() {
+        // The right edge would be 110, but the caret is clamped one pixel in.
+        assert_eq!(caret_x(area(), HorizontalAlignment::Right { offset: 0.0, border: 0.0 }, 30.0), 109.0);
     }
 }

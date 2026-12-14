@@ -20,7 +20,7 @@ fn get_8_dir2(camera_yaw: f32, rot: f32) -> i32 {
         relative -= 360.0;
     }
 
-    if relative < 22.5 || relative > 337.5 {
+    if !(22.5..=337.5).contains(&relative) {
         return 0;
     }
 
@@ -60,6 +60,7 @@ impl PortedEffect for SpearBmr {
 
         let delta_x = target[0] - position[0];
         let delta_z = target[2] - position[2];
+        #[allow(clippy::approx_constant)] // official `Face` uses the 3.141592f literal
         let mut face_angle = if delta_x != 0.0 || delta_z != 0.0 {
             ((delta_x as f64).atan2((-delta_z) as f64) as f32 / 3.141592f32) * 180.0
         } else {

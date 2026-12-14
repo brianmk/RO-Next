@@ -70,22 +70,43 @@ GENERIC_WAV_PATTERNS = (
 def read_grf_names(path: Path) -> list[str]:
     with path.open("rb") as handle:
         header = handle.read(GRF_HEADER_SIZE)
-        if not header.startswith(b"Master of Magic"):
+        if header.startswith(b"Master of Magic"):
+            # 0x200: 32-bit table offset, reserved count, file count, version.
+            table_offset, reserved, file_count, version = struct.unpack("<IIII", header[30:46])
+            if version != 0x200:
+                raise SystemExit(f"unsupported GRF version {version:#x}: {path}")
+            entry_count = file_count - reserved - 7
+            # name + compressed size + aligned size + uncompressed size + flags
+            # + 32-bit offset.
+            entry_tail = 17
+            table_position = GRF_HEADER_SIZE + table_offset
+        elif header.startswith(b"Event Horizon"):
+            # 0x300 "Event Horizon" fork of the Gravity archive (see
+            # `ro-next/src/loaders/archive/native/mod.rs`): same 46-byte
+            # header, but a 64-bit table offset, then the file count and the
+            # version, and the asset table starts one u32 later.
+            table_offset = struct.unpack("<Q", header[30:38])[0]
+            file_count = struct.unpack("<I", header[38:42])[0]
+            version = struct.unpack("<I", header[42:46])[0]
+            if version != 0x300:
+                raise SystemExit(f"unsupported GRF version {version:#x}: {path}")
+            entry_count = file_count
+            # The entry tail is the 0x200 tail with a 64-bit offset.
+            entry_tail = 21
+            table_position = GRF_HEADER_SIZE + table_offset + 4
+        else:
             raise SystemExit(f"not a GRF file: {path}")
-        table_offset, reserved, file_count, version = struct.unpack("<IIII", header[30:46])
-        if version != 0x200:
-            raise SystemExit(f"unsupported GRF version {version:#x}: {path}")
-        handle.seek(GRF_HEADER_SIZE + table_offset)
+        handle.seek(table_position)
         compressed_size, _uncompressed_size = struct.unpack("<II", handle.read(8))
         table = zlib.decompress(handle.read(compressed_size))
 
     names: list[str] = []
     offset = 0
-    for _ in range(file_count - reserved - 7):
+    for _ in range(entry_count):
         end = table.index(b"\0", offset)
         raw = table[offset:end]
         offset = end + 1
-        offset += 17
+        offset += entry_tail
         try:
             names.append(raw.decode("utf-8"))
         except UnicodeDecodeError:

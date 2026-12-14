@@ -1,5 +1,6 @@
 mod achievement;
 mod audio_settings;
+mod aura;
 mod bank;
 mod big_map;
 pub(crate) mod book;
@@ -20,6 +21,7 @@ mod clan;
 #[cfg(feature = "debug")]
 mod commands;
 mod companion;
+mod homunculus;
 mod context_menu;
 mod dialog;
 mod emote_picker;
@@ -31,7 +33,9 @@ mod friend_list;
 mod friend_request;
 mod game_settings;
 mod graphics_settings;
-mod guild;
+mod guild_window;
+mod hunt_guide;
+mod monster_guide;
 mod hotbar;
 mod interface_settings;
 mod inventory;
@@ -42,12 +46,13 @@ mod login;
 mod maps;
 mod menu;
 mod minimap;
-mod monster_database;
 mod navigation;
 mod notification_hud;
 #[cfg(feature = "debug")]
 mod packet_inspector;
 mod party;
+mod personal_info;
+mod party_settings;
 mod pincode;
 #[cfg(feature = "debug")]
 mod profiler;
@@ -69,12 +74,15 @@ mod theme_inspector;
 mod trade;
 mod vending;
 mod vending_browse;
+mod vending_cart;
+mod wardrobe;
 mod whisper;
 
 use serde::{Deserialize, Serialize};
 
 pub use self::achievement::AchievementWindow;
 pub use self::audio_settings::AudioSettingsWindow;
+pub use self::aura::AuraWindow;
 pub use self::bank::BankWindow;
 pub use self::big_map::BigMapWindow;
 pub use self::book::{BookWindow, book_pages};
@@ -95,6 +103,7 @@ pub use self::clan::ClanWindow;
 #[cfg(feature = "debug")]
 pub use self::commands::CommandsWindow;
 pub use self::companion::{CompanionInfoWindow, CompanionKind};
+pub use self::homunculus::{HomunculusConfirmKind, HomunculusConfirmWindow, HomunculusSkillWindow, HomunculusWindow};
 pub use self::context_menu::{CharacterContextMenuWindow, ItemContextMenuWindow, ItemStorageAction};
 pub use self::dialog::{DialogWindow, DialogWindowState};
 pub use self::emote_picker::EmotePickerWindow;
@@ -106,7 +115,8 @@ pub use self::friend_list::{FriendListWindow, FriendListWindowState};
 pub use self::friend_request::FriendRequestWindow;
 pub use self::game_settings::GameSettingsWindow;
 pub use self::graphics_settings::GraphicsSettingsWindow;
-pub use self::guild::GuildWindow;
+pub use self::guild_window::GuildWindow;
+pub use self::hunt_guide::HuntGuideWindow;
 pub use self::hotbar::{HOTBAR_WINDOW_HEIGHT, HOTBAR_WINDOW_WIDTH, HotbarWindow};
 pub use self::interface_settings::InterfaceSettingsWindow;
 pub use self::inventory::InventoryWindow;
@@ -118,12 +128,14 @@ pub use self::login::{LoginWindow, LoginWindowState, LoginWindowStatePathExt};
 pub use self::maps::MapsWindow;
 pub use self::menu::MenuWindow;
 pub use self::minimap::MinimapWindow;
-pub use self::monster_database::MonsterDatabaseWindow;
+pub use self::monster_guide::MonsterGuideWindow;
 pub use self::navigation::NavigationWindow;
 pub use self::notification_hud::{NOTIFICATION_HUD_WIDTH, NotificationHudWindow};
 #[cfg(feature = "debug")]
 pub use self::packet_inspector::PacketInspectorWindow;
 pub use self::party::{PartyInviteWindow, PartyWindow};
+pub use self::party_settings::PartySettingsWindow;
+pub use self::personal_info::PersonalInfoWindow;
 pub use self::pincode::PincodeWindow;
 #[cfg(feature = "debug")]
 pub use self::profiler::{ProfilerWindow, ProfilerWindowState};
@@ -137,13 +149,18 @@ pub use self::sell::SellWindow;
 pub use self::sell_cart::SellCartWindow;
 pub use self::server_selection::ServerSelectionWindow;
 pub use self::skill_description::SkillDescriptionWindow;
-pub use self::skill_tree::{SkillTreeWindow, SkillTreeWindowState, SkillTreeWindowStatePathExt};
+mod skill_window;
+pub use self::skill_tree::{SkillTreeWindowState, SkillTreeWindowStatePathExt};
+pub use self::skill_window::SkillTreeWindow;
+pub(crate) use self::skill_window::class_tab_names;
 pub use self::stats::StatsWindow;
 pub use self::storage::StorageWindow;
 #[cfg(feature = "debug")]
 pub use self::theme_inspector::{ThemeInspectorWindow, ThemeInspectorWindowState};
 pub use self::trade::{TradeRequestWindow, TradeWindow};
 pub use self::vending::VendingWindow;
+pub use self::vending_cart::VendingCartWindow;
+pub use self::wardrobe::WardrobeWindow;
 pub use self::vending_browse::VendingBrowseWindow;
 pub use self::whisper::WhisperWindow;
 
@@ -180,11 +197,20 @@ pub enum WindowClass {
     TradeRequest,
     Vending,
     VendingBrowse,
+    VendingCart,
     Cart,
     Storage,
     Achievement,
     Navigation,
     MonsterDatabase,
+    /// Hunting Guide: grounds ranked by how well they suit the player.
+    HuntGuide,
+    /// Wardrobe: headgear sprite catalogue.
+    Wardrobe,
+    /// Classic Plus exact-UI prototype board (login, wardrobe, hunt guide,
+    /// party, death recap) painted at the source client's native sizes.
+    /// Aura picker: local styles and the server style catalogue.
+    Aura,
     Whisper,
     FriendList,
     FriendRequest,
@@ -193,9 +219,17 @@ pub enum WindowClass {
     Menu,
     Minimap,
     Party,
+    PartySettings,
+    PersonalInfo,
     Guild,
     Clan,
     CompanionInfo,
+    /// Official 2019 homunculus info window.
+    Homunculus,
+    /// Homunculus skill list window opened from the info window.
+    HomunculusSkill,
+    /// Confirmation prompt for destructive homunculus actions.
+    HomunculusConfirm,
     Quest,
     PartyInvite,
     Pincode,

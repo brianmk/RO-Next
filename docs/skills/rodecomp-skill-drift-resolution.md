@@ -61,13 +61,106 @@ Coverage (`./tools/audit_rodecomp_coverage.py`): complete **283** (was 269),
 partial **0** (was 11), uncovered **5** (was 8), flag_only 12, no_effect 157.
 The 5 remaining uncovered skills are deliberately unchanged (see below).
 
-## Remaining unresolved
+## Resolved in 0.2.149
 
-| skill | blocker | what would decide it |
+| skill | decision | implementation |
 | --- | --- | --- |
-| 304 `BD_ADAPTATION` | only official mapping is `EF_DANCE2` (848), whose name/semantics do not match a cast-speed self-buff; the 2019 table has no entry | the 2019 skill switch, or a client recording |
-| 428/429/430 `SG_*_WARM` | conflicting 2019-era evidence: the 2019 table maps them to `EF_FLOWERCAST` (488, sound `T_안락한마법` "comfort magic"), while the 2026 client uses `EF_DOUBLEGUMGANG`+`EF_REDLIGHTBODY`+`EF_HATED2` (418/544/572) and `EF_HATED2`'s sound is `T_따듯한마법` "warm magic" (present in `CondaRO.exe`); both effect ids exist in 2019 | the 2019 skill switch (`GameModePackets`) disassembly, or a recording of the three skills |
-| 487 `CG_LONGINGFREEDOM` | 2019 table says `EF_CHEMICALBODY` (500, a body-tint flag with no asset), 2026 says `EF_BEGINSPELL_N6` (843, a member of the newer `EF_BEGINSPELL_N*` family; the 2019 client's cast effects are `EF_BEGINSPELL2..7` = 54..59). Neither name matches the skill | the 2019 skill switch, or the 2019 implementation of 500 |
+| 428/429/430 `SG_*_WARM` | **2019 id 488 `EF_FLOWERCAST`** (2019 table, sound `T_안락한마법`; the 2026 ids are 2026-only) | ported `EF_FLOWERCAST` 488 + primitive 108 (`PP_FLOWERCAST`, `PrimFlowerCast`) and mapped all three skills to it |
+| 487 `CG_LONGINGFREEDOM` | **2019 id 500 `EF_CHEMICALBODY`** (2019 table) | mapped to the already ported `ChemicalBody`; its blue body tint/blend is rendered by the flag path |
+| 304 `BD_ADAPTATION` | **no 2026 dance body**: the 2019 table has no entry and `EF_DANCE2` does not match a cast-speed self-buff; keep the small 2019-era cast flash of `skill_effects.ron` | dropped the `EF_DANCE2` mapping (`CURATED_REMOVED_LANES` in `gen_ported_skill_map.py`) |
 
 `TK_HIGHJUMP` (426), `SL_KAUPE` (464) and the other `flag_only` skills remain
-sprite-level effects (section 4.4), not an id-drift problem.
+sprite-level effects (section 4.4), not an id-drift problem; they are covered by
+the body-flag renderer now.
+
+## Round 2: Classic Plus `SkillEffect.js` identity audit
+
+Source of truth for this round is the RO Classic Plus client's 2019-era
+`SkillEffect.js` / `EffectTable.js` tables (the same tables
+`tools/data/windows_client_skill_effects.json` is extracted from), with the
+implementation for the chosen id taken from the decompiled client
+(`rodecomp`) when the 2019-era row has no layers of its own. Effect names come
+from `rodecomp/Source/Contents/Effects/Core/EffectTypes.h`; the 2026 launch
+sites below are `GameModePackets.cpp` / `JobInheritance.cpp` /
+`SkillActionInfo.cpp`.
+
+### Mapped to the 2019 id (ported body exists)
+
+| skill | 2019 field -> id | was | implementation |
+| --- | --- | --- | --- |
+| 21 `MG_THUNDERSTORM` | `groundEffectIdByLevel` -> `EF_THUNDERSTORM` 30 | `Hit` lane (phase-fallback: `groundEffectIdByLevel` is not a `FIELD_PHASE` key) | curated `Ground` lane; the bogus "storm on every hit" lane is gone |
+| 136 `AS_SONICBLOW` | `effectId` -> `EF_SONICBLOW2` 143 | `EF_SONICBLOW` 121 (wrong field: 121 is `effectIdOnCaster`) | ported `EF_SONICBLOW2` (`.str` clip player, `SonicBlow.str`); the companion `hitEffectId` `EF_SONICBLOWHIT` 122 stays on `Hit` |
+| 137 `AS_GRIMTOOTH` | `releaseEffectId` -> `EF_GRIMTOOTH` 123, `hitEffectId` -> `EF_GRIMTOOTHATK` 132 | `Hit` -> `EF_GRIMTOOTH` 123 | `Release` -> ported `Grimtooth` (travels from the caster), `Hit` -> ported `Grimtoothatk` |
+| 266 `MO_INVESTIGATE` | `effectId` -> `EF_CHIMTO` 267 | `EF_TEIHIT2` 264 (companion body) | ported `EF_CHIMTO` (`JobInheritance.cpp:2232-2245` launches both; the named body is primary) |
+| 375 `PF_SOULBURN` | `effectId` -> `EF_SOULBURN` 406 | `EF_MAGICCRASHER` 380 (companion body) | ported `EF_SOULBURN` (`GameModePackets.cpp:19082-19090` launches both) |
+| 462 `SL_KAIZEL` | `effectId` -> `EF_KAIZEL` 590 | `EF_HATED` 543 (coverage listed `[543, 590]`, generator took the first) | ported `EF_KAIZEL` (`GameModePackets.cpp:19237-19243` launches both) |
+
+### Expressed through the committed descriptor row (id not ported)
+
+* **80 `WZ_FIREPILLAR`**: the 2019 `effectId` is `EF_FIREPILLAR` 96 (not
+  ported). The committed `Success` descriptor row is exactly that effect's 2019
+  layers (`firepillar.str` + `effect\wizard_fire_pillar_a.wav`,
+  `EffectTable.js:3377-3386`), so the wrong `EF_FIREPILLARBOMB` 97 mapping on
+  `Success` is dropped. `Hit` keeps `EF_FIREPILLARBOMB` 97, which is the 2019
+  `hitEffectId`.
+* **141 `AS_SPLASHER`**: the 2019 `effectId` is `EF_SPLASHER` 129 (not ported).
+  The committed `Success` descriptor row is that effect's 2019 layers
+  (`venomsplasher.str` + `effect\assasin_venomsplasher.wav`,
+  `EffectTable.js:3758-3763`), so the wrong `EF_ENCHANTPOISON` 125 mapping is
+  dropped. This supersedes the `AS_SPLASHER -> EF_ENCHANTPOISON (125)` line
+  of `docs/skills/rodecomp-skill-status-aura-audit.md` section 5.
+* **468 `SL_STUN`**: the 2019 `effectId` is `[EF_STIN3 (555), 'ef_sl_stun']`.
+  `EF_STIN3`'s 2019 row is WAV-only; the visible body is the custom
+  `ef_sl_stun` STR (`stun.str`, `EffectTable.js:23440-23448`), which the
+  committed descriptor row already carries. The mapped `EF_HITLINE4` 429 body
+  suppressed it (2026 `JobInheritance.cpp:2460-2466` launches it on the
+  *target*, not the caster), so that mapping is dropped. This supersedes the
+  "render 429" single-id compromise in the table above.
+
+### Lane correction
+
+* **496/497/498 `AM_TWILIGHT1/2/3`**: the 2019 `SkillEffect.js` values
+  497/498/499 are `EF_SLIM`/`EF_SLIM2`/`EF_SLIM3` in that same client's
+  `EffectConst.js` and their `EffectTable` rows are the commented-out
+  `EF_TWILIGHT1..3` placeholders (`EffectTable.js:11662-11664`), so they are a
+  roBrowser transcription bug, not the effect ids. The 2019 client plays the
+  trio from `CSession::GetSkillActionInfo`'s **cast-begin** `effectId`
+  (`EF_TWILIGHT1/2/3` 573/574/575, `SkillActionInfo.cpp:430-440`, body
+  `ScatterItemIcons` `RagEffect.cpp:21297-21310`). The ids stay; the lane moves
+  `Success` -> `Cast`, which also removes the double visual (cast descriptor
+  item-icons *and* the ported body on success).
+
+### Confirmed unchanged
+
+| skill | 2019 id | kept | why |
+| --- | --- | --- | --- |
+| 138 `AS_ENCHANTPOISON` | `EF_PATTACK` 20 | `EF_ENCHANTPOISON` 125 | 20 is not a registered `EffectId`, and the 2026 client groups 20/125 on the same `PoisonAttack` body (`RagEffect.cpp:23830-23832`); the ported 125 body is that visual |
+| 464 `SL_KAUPE` | `EF_SMA_READY` 546 | `EF_BLUEBODY` 542 | 546 has no 2019 `EffectTable` row at all (nothing to port); the 2019 client draws the blue body tint and the `flag_only` path owns it (section 4.4) |
+| 1005 `RG_CLOSECONFINE` | `EF_NPC_STOP2` 604 | `EF_QUAKEBODY4` 602 | 604 is not ported; 602 is the official switch's body (`GameModePackets.cpp:19554-19558`) |
+| 271 `MO_EXTREMITYFIST` | `beginCastEffectId` `EF_BEGINSPELL` 12 | `EF_BEGINASURA` 328 | 12 is not ported and is the generic `beginspell`; `GetSkillActionInfo` gives the level-scaled `EF_BEGINASURA` (`SkillActionInfo.cpp:123-125`) |
+| 366 `HW_MAGICPOWER` | `beginCastEffectId` `EF_BASH` 16 | `EF_LIGHTBLADE` 382 | 16 is not ported; the official switch launches `EF_LIGHTBLADE` (`GameModePackets.cpp:19058`) |
+| 371 `CH_TIGERFIST` | `effectId` `EF_BASH3D2` 377 | `EF_GUMGANG3` 263 | 377 is not ported; 263 is the other body of the same switch (`RenderObject.cpp:5849-5856`) |
+| 411 `TK_RUN` | `effectId` `EF_STOPRUN` 443 | `EF_RUN` 442 | 443 is the *stop* body; the 2019 client launches `EF_RUN` at cast start (`GameModePackets.cpp:19156-19162`), already curated |
+| 476/504/505/513 | `EF_RG_COIN2`/`EF_MADNESS_BLUE`/`EF_MADNESS_RED`/`EF_RG_COIN3` | same | already the mapped ids at HEAD; the audit diff was against the raw coverage list, not the generated map. Pinned in `CURATED_SKILL_EFFECTS` so a coverage regeneration cannot regress them |
+| 488/538/1016 | `EF_BOTTOM_HERMODE` 517 / `EF_BOTTOM_SUITON` 620 / `EF_GI_EXPLOSION` 514 | same | already correct in the generated map |
+| 251 `CR_SHIELDBOOMERANG` | `effectId` 249 | `EF_SHIELDBOOMERANG` 249 | already mapped (`Success`, target) at HEAD with the release projectile descriptor row |
+
+### Coverage gaps (CP plays an effect, RO-Next spawns nothing)
+
+* **117 `HT_ANKLESNARE`**: the 2019 table references the named effect
+  `ef_anklesnare`, which that client's own `EffectTable` does not define; the
+  visual is the trap **unit** model (`외부소품\트랩01.rsm`,
+  `Skill.cpp:136/599`). Left to the skill-unit work.
+* **118 `HT_SHOCKWAVE`**: `EF_SHOCKWAVE` 145 is not ported; the 2019 client
+  launches it on the trap unit (`Skill.cpp:626-631`) and CP's `shockwave.spr`
+  is not in the archives (only `shockwave.str` is). Left to the skill-unit
+  work.
+* **404 `PF_FOGWALL`**: the official visual is the unit body
+  `EF_BOTTOM_FOGWALL` 405 (`MsgEffect.cpp:647-654`), not ported. Added a
+  `Ground` descriptor approximation from the 2019 named `405_ground` FUNC
+  (grey fog tile + `data\texture\effect\lens_w.bmp`,
+  `EffectTable.js:9315-9327`) in `tools/data/skill_effects_overrides.ron`.
+* **500 `GS_GLITTERING`**, **1001 `KN_CHARGEATK`**, **1013 `BS_GREED`**: the
+  2019 rows are sound-only / empty (`gunslinger_coin`, `white_pulse` +
+  `enemy_hit_normal1`, `ef_greed_sound`), handled by the sounds stream and the
+  hit-feedback system. No stale mapping exists.

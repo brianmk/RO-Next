@@ -34,7 +34,11 @@ impl Client {
         // bodies).
         crate::logging::log_info!(
             "client: ported effect backend {}",
-            if crate::client::effects::ported_effects_enabled() { "enabled" } else { "disabled (RO_NEXT_PORTED_FX=0)" }
+            if crate::client::effects::ported_effects_enabled() {
+                "enabled"
+            } else {
+                "disabled (RO_NEXT_PORTED_FX=0)"
+            }
         );
 
         // Check if ro-next is in the correct working directory and if not, try to
@@ -61,6 +65,11 @@ impl Client {
             let directional_shadow_partitions = Arc::new(Mutex::new([DirectionalShadowPartition::default(); PARTITION_COUNT]));
             let input_system = InputSystem::new(picker_value.clone());
             let mut graphics_settings = GraphicsSettings::new();
+
+            // The initial/default map is loaded before the first frame, so the
+            // terrain setting has to reach the loader here already.
+            crate::loaders::set_terrain_detail(graphics_settings.terrain_detail.subdivision());
+            crate::loaders::set_grass_detail(graphics_settings.grass_detail.blades_per_tile());
 
             if graphics_settings.apply_environment_overrides() {
                 println!(
@@ -97,7 +106,11 @@ impl Client {
             // Native Windows defaults to DX12. `WGPU_BACKEND` still overrides
             // this (for example `WGPU_BACKEND=vulkan`), but an unset
             // environment no longer lets wgpu pick Vulkan first on NVIDIA.
-            let default_backends = if cfg!(target_os = "windows") { Backends::DX12 } else { Backends::all() };
+            let default_backends = if cfg!(target_os = "windows") {
+                Backends::DX12
+            } else {
+                Backends::all()
+            };
 
             let instance = Instance::new(InstanceDescriptor {
                 backends: default_backends.with_env(),
@@ -135,6 +148,23 @@ impl Client {
 
         time_phase!("create device", {
             let capabilities = Capabilities::from_adapter(&adapter);
+
+            // A persisted settings file (or the default) may request an MSAA
+            // level this adapter cannot create a render target for. Wine's
+            // software Vulkan, for example, does not expose 4x MSAA for
+            // `Depth32Float`, so the default `X4` used to panic while creating
+            // the forward depth texture. Clamp before the first context is
+            // built and keep the effective value in the settings so the UI and
+            // `active_graphics_settings` agree with what is rendered.
+            let effective_msaa = capabilities.clamp_msaa(graphics_settings.msaa);
+            if effective_msaa != graphics_settings.msaa {
+                crate::logging::log_warn!(
+                    "graphics: requested MSAA {} is not supported by this adapter, using {}",
+                    graphics_settings.msaa,
+                    effective_msaa
+                );
+                graphics_settings.msaa = effective_msaa;
+            }
 
             let (device, queue) = pollster::block_on(async {
                 adapter
@@ -220,7 +250,7 @@ impl Client {
             let audio_engine = Arc::new(AudioEngine::new(game_file_loader.clone()));
         });
 
-        let skill_sounds = SkillSoundPlayer::new(audio_engine.clone(), game_file_loader.clone());
+        let skill_sounds = std::sync::Arc::new(SkillSoundPlayer::new(audio_engine.clone(), game_file_loader.clone()));
 
         if skill_sounds.is_muted() {
             println!("[sound] muted mode active: skill sound playback is logged, not audible");
@@ -230,6 +260,12 @@ impl Client {
             std::fs::create_dir_all(MENU_THEMES_PATH).unwrap();
             std::fs::create_dir_all(IN_GAME_THEMES_PATH).unwrap();
             std::fs::create_dir_all(WORLD_THEMES_PATH).unwrap();
+
+            crate::logging::log_info!(
+                "graphics: bindless support {:?}, max texture array elements {}",
+                capabilities.bindless_support(),
+                capabilities.get_max_texture_binding_array_count()
+            );
 
             let model_loader = Arc::new(ModelLoader::new(game_file_loader.clone(), capabilities.bindless_support()));
             let texture_loader = Arc::new(TextureLoader::new(
@@ -339,11 +375,16 @@ impl Client {
 
         time_phase!("load warp portal assets", {
             let warp_portal = WarpPortal::new(&texture_loader, &sprite_loader);
-            let weather = crate::world::Weather::new(&texture_loader);
+            let environment = crate::world::Environment::new(&texture_loader);
         });
 
         time_phase!("load spirit sphere assets", {
             let spirit_sphere_texture = texture_loader.get_or_load("effect\\thunder_center.bmp", ImageType::Color).ok();
+        });
+
+        time_phase!("load vending sign assets", {
+            let vending_sign_texture = Some(crate::renderer::vending_sign::build_vending_sign_texture(&texture_loader));
+            let vending_sign_icon_texture = texture_loader.get_or_load("유저인터페이스\\shop.bmp", ImageType::Color).ok();
         });
 
         time_phase!("create graphics engine", {
@@ -382,6 +423,8 @@ impl Client {
 
         // TODO: Move all of these to the ClientState
         let saved_login_data: Option<LoginServerLoginData> = None;
+        let saved_map_login_data: Option<CharacterServerLoginData> = None;
+        let pending_server_move: Option<CharacterServerLoginData> = None;
         let saved_character_server: Option<CharacterServerInformation> = None;
         let saved_login_server_address = None;
         let saved_password = String::new();
@@ -483,6 +526,288 @@ impl Client {
                 .set_marker_textures(marker_textures);
         }
 
+        // Sample party for the exact-UI Party window preview. Only active with
+        // RO_PARTY_DEMO=1, so the normal login flow never sees it.
+        if std::env::var_os("RO_PARTY_DEMO").is_some() {
+            use ragnarok_packets::{AccountId, CharacterId, JobId, PartyId};
+
+            use crate::state::party::PartyMember;
+
+            let party = client_state.follow_mut(crate::client_state().party());
+            party.party_id = Some(PartyId(1));
+            party.name = "Midgard".to_owned();
+            party.experience_option = 1;
+            party.item_pickup = true;
+            party.item_share = false;
+            party.members = vec![
+                PartyMember {
+                    account_id: AccountId(1),
+                    character_id: CharacterId(1),
+                    name: "Kurimet".to_owned(),
+                    job_id: JobId(1),
+                    base_level: 86,
+                    map_name: "prontera".to_owned(),
+                    position: None,
+                    health_points: Some(4210),
+                    maximum_health_points: Some(4210),
+                    online: true,
+                    leader: true,
+                    dead: false,
+                },
+                PartyMember {
+                    account_id: AccountId(2),
+                    character_id: CharacterId(2),
+                    name: "Sable".to_owned(),
+                    job_id: JobId(1),
+                    base_level: 84,
+                    map_name: "prontera".to_owned(),
+                    position: None,
+                    health_points: Some(2600),
+                    maximum_health_points: Some(4200),
+                    online: true,
+                    leader: false,
+                    dead: false,
+                },
+                PartyMember {
+                    account_id: AccountId(3),
+                    character_id: CharacterId(3),
+                    name: "Orin".to_owned(),
+                    job_id: JobId(1),
+                    base_level: 81,
+                    map_name: "geffen".to_owned(),
+                    position: None,
+                    health_points: Some(1760),
+                    maximum_health_points: Some(5600),
+                    online: false,
+                    leader: false,
+                    dead: false,
+                },
+            ];
+        }
+
+        // Sample guild for the exact-UI Guild window preview.
+        if std::env::var_os("RO_GUILD_DEMO").is_some() {
+            use ragnarok_packets::{AccountId, CharacterId, GuildSkillEntry, JobId};
+
+            use crate::state::guild::{GuildAlliance, GuildMember, GuildPosition};
+
+            let guild = client_state.follow_mut(crate::client_state().guild());
+            guild.has_info = true;
+            guild.guild_id = 7;
+            guild.name = "Midgard".to_owned();
+            guild.level = 12;
+            guild.online_members = 3;
+            guild.max_members = 24;
+            guild.average_level = 84;
+            guild.experience = 1_240_000;
+            guild.max_experience = 4_800_000;
+            guild.points = 320;
+            guild.manage_land = "Prontera".to_owned();
+            guild.master_name = "Kurimet".to_owned();
+            guild.members = vec![
+                GuildMember {
+                    account_id: AccountId(1),
+                    character_id: CharacterId(1),
+                    name: "Kurimet".to_owned(),
+                    job_id: JobId(1),
+                    level: 86,
+                    position_id: 0,
+                    online: true,
+                    contribution_exp: 128_000,
+                    last_login: 0,
+                },
+                GuildMember {
+                    account_id: AccountId(2),
+                    character_id: CharacterId(2),
+                    name: "Sable".to_owned(),
+                    job_id: JobId(1),
+                    level: 84,
+                    position_id: 1,
+                    online: true,
+                    contribution_exp: 74_000,
+                    last_login: 0,
+                },
+                GuildMember {
+                    account_id: AccountId(3),
+                    character_id: CharacterId(3),
+                    name: "Orin".to_owned(),
+                    job_id: JobId(1),
+                    level: 81,
+                    position_id: 1,
+                    online: false,
+                    contribution_exp: 31_500,
+                    last_login: 0,
+                },
+            ];
+            guild.positions = vec![
+                GuildPosition {
+                    position_id: 0,
+                    name: "Guild Master".to_owned(),
+                    mode: 0x111,
+                    ranking: 0,
+                    pay_rate: 0,
+                },
+                GuildPosition {
+                    position_id: 1,
+                    name: "Officer".to_owned(),
+                    mode: 0x011,
+                    ranking: 1,
+                    pay_rate: 2,
+                },
+                GuildPosition {
+                    position_id: 2,
+                    name: "Member".to_owned(),
+                    mode: 0x000,
+                    ranking: 2,
+                    pay_rate: 0,
+                },
+            ];
+            guild.alliances = vec![
+                GuildAlliance {
+                    guild_id: 8,
+                    name: "Crimson".to_owned(),
+                    antagonist: false,
+                },
+                GuildAlliance {
+                    guild_id: 9,
+                    name: "Vanguard".to_owned(),
+                    antagonist: true,
+                },
+            ];
+            guild.skills = vec![
+                GuildSkillEntry {
+                    skill_id: 1,
+                    skill_type: 0,
+                    level: 3,
+                    spell_point_cost: 2,
+                    attack_range: 0,
+                    name: "Guild Extension".to_owned(),
+                    upgradable: 0,
+                },
+                GuildSkillEntry {
+                    skill_id: 2,
+                    skill_type: 0,
+                    level: 1,
+                    spell_point_cost: 1,
+                    attack_range: 0,
+                    name: "Battle Orders".to_owned(),
+                    upgradable: 0,
+                },
+            ];
+            guild.skill_points = 4;
+            guild.notice_subject = "Weekly WoE".to_owned();
+            guild.notice = "Wednesday and Sunday at 20:00 server time. Meet in Prontera. Bring potions and a party.".to_owned();
+        }
+
+        // Sample skill tree for the exact-UI Skill window preview.
+        if std::env::var_os("RO_SKILL_DEMO").is_some() {
+            use hashbrown::HashMap;
+            use ragnarok_packets::{AttackRange, ClientTick, SkillId, SkillLevel, SkillType};
+
+            use crate::state::skills::{LearnableSkill, LearnedSkill, SkillAcquisition, SkillTabLayout, SkillTreeLayout};
+            use crate::world::SpriteAnimationState;
+
+            fn learnable(skill_id: u16, name: &str, maximum_level: u16) -> LearnableSkill {
+                LearnableSkill {
+                    skill_id: SkillId(skill_id),
+                    maximum_level: SkillLevel(maximum_level),
+                    file_name: String::new(),
+                    skill_name: name.to_owned(),
+                    can_select_level: false,
+                    acquisition: SkillAcquisition::Job,
+                    required_skills: HashMap::new(),
+                    required_for_skills: HashMap::new(),
+                    sprite: None,
+                    actions: None,
+                    animation_state: SpriteAnimationState {
+                        action_base_offset: 0,
+                        start_time: ClientTick(0),
+                        time: 0,
+                    },
+                }
+            }
+
+            let mut novice = HashMap::new();
+            novice.insert(0, learnable(1, "Basic Skill", 9));
+            novice.insert(1, learnable(2, "First Aid", 1));
+            novice.insert(2, learnable(3, "Play Dead", 1));
+            novice.insert(7, learnable(4, "Increase HP Recovery", 10));
+            novice.insert(8, learnable(5, "Sword Mastery", 10));
+
+            let mut swordsman = HashMap::new();
+            swordsman.insert(0, learnable(6, "Bash", 10));
+            swordsman.insert(1, learnable(7, "Provoke", 10));
+            swordsman.insert(2, learnable(8, "Magnum Break", 10));
+            swordsman.insert(3, learnable(9, "Endure", 10));
+            swordsman.insert(7, learnable(10, "Two-Handed Sword Mastery", 10));
+
+            let mut layout = SkillTreeLayout::default();
+            layout.tabs = vec![
+                SkillTabLayout {
+                    name: "Novice".to_owned(),
+                    skills: novice,
+                },
+                SkillTabLayout {
+                    name: "Swordsman".to_owned(),
+                    skills: swordsman,
+                },
+            ];
+
+            let mut skills = Vec::new();
+            for (skill_id, level, name) in [(1u16, 7u16, "Basic Skill"), (6, 5, "Bash"), (9, 3, "Endure")] {
+                skills.push(LearnedSkill {
+                    skill_id: SkillId(skill_id),
+                    skill_level: SkillLevel(level),
+                    skill_type: SkillType::Passive,
+                    spell_point_cost: 0,
+                    attack_range: AttackRange(1),
+                    skill_name: name.to_owned(),
+                    upgradable: true,
+                });
+            }
+
+            *client_state.follow_mut(crate::client_state().skill_tree().layout()) = layout;
+            *client_state.follow_mut(crate::client_state().skill_tree().skills()) = skills;
+        }
+
+        // Sample quest log for the exact-UI Quest menu preview.
+        if std::env::var_os("RO_QUEST_DEMO").is_some() {
+            use crate::state::quest_log::{QuestEntry, QuestObjective};
+
+            client_state.follow_mut(crate::client_state().quest_log()).set_entries(vec![
+                QuestEntry {
+                    quest_id: 1001,
+                    active: true,
+                    objectives: vec![
+                        QuestObjective {
+                            name: "Poring".to_owned(),
+                            current: 7,
+                            total: 10,
+                        },
+                        QuestObjective {
+                            name: "Fabre".to_owned(),
+                            current: 3,
+                            total: 5,
+                        },
+                    ],
+                },
+                QuestEntry {
+                    quest_id: 1002,
+                    active: true,
+                    objectives: vec![QuestObjective {
+                        name: "Orc Lady".to_owned(),
+                        current: 12,
+                        total: 30,
+                    }],
+                },
+                QuestEntry {
+                    quest_id: 9001,
+                    active: false,
+                    objectives: vec![],
+                },
+            ]);
+        }
+
         let active_interface_settings = client_state.follow(crate::client_state().interface_settings()).clone();
 
         // The audio engine is created before the client state, so the saved
@@ -517,6 +842,82 @@ impl Client {
             crate::client_state().login_settings(),
             crate::client_state().client_info(),
         ));
+
+        // Quest menu preview for the exact-UI rebuild.
+        if std::env::var_os("RO_QUEST_DEMO").is_some() {
+            interface.open_window_at(crate::interface::windows::QuestWindow, ScreenPosition { left: 40.0, top: 40.0 });
+        }
+
+        // Skill tree preview for the exact-UI rebuild.
+        if std::env::var_os("RO_SKILL_DEMO").is_some() {
+            interface.open_window_at(
+                crate::interface::windows::SkillTreeWindow::new(2, crate::interface::windows::class_tab_names("JOB_SWORDMAN")),
+                ScreenPosition { left: 40.0, top: 40.0 },
+            );
+        }
+
+        // Monster guide preview for the exact-UI rebuild.
+        if std::env::var_os("RO_GUIDE_DEMO").is_some() {
+            interface.open_window_at(
+                crate::interface::windows::MonsterGuideWindow::new(
+                    library.monster_database(),
+                    library.monster_stats(),
+                    sprite_loader.clone(),
+                    1,
+                ),
+                ScreenPosition { left: 40.0, top: 40.0 },
+            );
+        }
+
+        // Hunt guide preview: a level-70 hunter profile exercises the level
+        // band and the ranged job ranking.
+        if std::env::var_os("RO_HUNT_DEMO").is_some() {
+            interface.open_window_at(
+                crate::interface::windows::HuntGuideWindow::new(
+                    library.monster_database(),
+                    library.monster_stats(),
+                    sprite_loader.clone(),
+                    70,
+                    Some(ragnarok_packets::JobId(11)),
+                    "Hunter".to_string(),
+                ),
+                ScreenPosition { left: 40.0, top: 40.0 },
+            );
+        }
+
+        // Guild window preview for the exact-UI rebuild.
+        if std::env::var_os("RO_GUILD_DEMO").is_some() {
+            // Use a real emblem texture from the archives so the emblem
+            // painting path is exercised without a guilded character.
+            let emblem = texture_loader
+                .get_or_load(
+                    "유저인터페이스\\clan_system\\clan_emblem00.bmp",
+                    crate::loaders::ImageType::Color,
+                )
+                .ok();
+
+            interface.open_window_at(crate::interface::windows::GuildWindow::new(emblem), ScreenPosition {
+                left: 40.0,
+                top: 40.0,
+            });
+        }
+
+        // Party window preview for the exact-UI rebuild, with sample members.
+        if std::env::var_os("RO_PARTY_DEMO").is_some() {
+            interface.open_window_at(crate::interface::windows::PartyWindow::new(3), ScreenPosition {
+                left: 40.0,
+                top: 40.0,
+            });
+        }
+
+        // Status window preview for the exact-UI rebuild; the login screen has
+        // no character yet, so this shows the zeroed player state.
+        if std::env::var_os("RO_STATS_DEMO").is_some() {
+            interface.open_window_at(
+                crate::interface::windows::StatsWindow::new(crate::state::this_player().manually_asserted(), true),
+                ScreenPosition { left: 40.0, top: 40.0 },
+            );
+        }
 
         // Official status icon textures for the head mark overlay (opt1/opt2).
         let head_marks = HeadMarks::new(&texture_loader);
@@ -573,6 +974,8 @@ impl Client {
             input_event_buffer,
             network_event_buffer,
             saved_login_data,
+            saved_map_login_data,
+            pending_server_move,
             saved_character_server,
             saved_login_server_address,
             saved_password,
@@ -589,11 +992,17 @@ impl Client {
             guild_emblems: GuildEmblemCache::default(),
             transient_asset_notices: TransientAssetNoticeLimiter::default(),
             current_map_name: None,
+            map_name_display: None,
             level_99_aura_style_cell: Arc::new(AtomicU8::new(AuraStyle::Auto.encode())),
+            level_99_aura_style_cells: HashMap::new(),
+            level_99_premade_auras: HashMap::new(),
+            level_99_premade_spawned: HashMap::new(),
             level_99_aura_entities: HashSet::new(),
             skill_sound_gate: SkillSoundGate::default(),
             status_aura_flags: HashMap::new(),
             status_aura_frame: 0,
+            footprint_tracks: HashMap::new(),
+            footprint_frame: 0,
             status_visual_flags: HashMap::new(),
             status_visual_frame: 0,
             map_window_cycle: MapWindowCycle::Closed,
@@ -602,6 +1011,7 @@ impl Client {
             projectile_assets: HashMap::new(),
             point_light_manager,
             effect_holder,
+            unit_models: HashMap::new(),
             chat_bubbles: ChatBubbles::default(),
             head_marks,
             pending_item_drag: None,
@@ -610,8 +1020,10 @@ impl Client {
             skill_completion_tracker: SkillCompletionTracker::default(),
             aftercast_act_until: None,
             warp_portal,
-            weather,
+            environment,
             spirit_sphere_texture,
+            vending_sign_texture,
+            vending_sign_icon_texture,
             teleport_vanish_sound_effect,
             recent_teleport_vanishes: Vec::new(),
             path_finder,
@@ -636,7 +1048,6 @@ impl Client {
             active_graphics_settings: graphics_settings,
             graphics_engine,
             queue,
-            #[cfg(feature = "debug")]
             device,
             window: None,
             backend_is_wayland: false,

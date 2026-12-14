@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::graphics::{
     DEFAULT_BACKGROUND_MAX_FPS, DEFAULT_MAX_FPS, FRAMERATE_PRESETS, FramesPerSecond, Msaa, PresentModeInfo, ScreenSpaceAntiAliasing,
-    ShadowDetail, ShadowMethod, ShadowResolution, Ssaa, TextureSamplerType, WindowResolution,
+    AmbientOcclusionQuality, GrassDetail, ShadowDetail, ShadowMethod, ShadowResolution, Ssaa, TerrainDetail, TextureSamplerType,
+    WindowResolution,
 };
 use crate::state::localization::dropdown_keys;
 
@@ -82,6 +83,40 @@ pub struct GraphicsSettings {
     pub shadow_method: ShadowMethod,
     pub shadow_resolution: ShadowResolution,
     pub shadow_detail: ShadowDetail,
+    /// Ground displacement detail (the terrain prototype).
+    #[serde(default = "default_terrain_detail")]
+    pub terrain_detail: TerrainDetail,
+    /// Procedural grass density on grassy ground tiles.
+    #[serde(default = "default_grass_detail")]
+    pub grass_detail: GrassDetail,
+    /// Schema revision used to migrate old settings defaults.
+    #[serde(default)]
+    pub settings_revision: u32,
+    /// Whether map weather (snow, sakura, leaves, clouds, fog and the
+    /// ground-hugging fog) is rendered.
+    #[serde(default = "default_weather_enabled")]
+    pub weather: bool,
+    /// Resolution of the screen-space ambient-occlusion target.
+    #[serde(default = "default_ambient_occlusion", deserialize_with = "deserialize_ambient_occlusion")]
+    pub ambient_occlusion: AmbientOcclusionQuality,
+    /// Extra strength of the light every nearby character throws around
+    /// itself, `0.0..=1.0` on top of the former maximum.
+    ///
+    /// The renderer adds `1.0`, so the **minimum** (`0.0`) is the former
+    /// maximum and the slider can only make the character light stronger.
+    /// The light is active at all times, not only when the scene is dark.
+    #[serde(default = "default_character_light_strength")]
+    pub character_light_strength: f32,
+    /// Gamma-style brightness applied to the final image, `0.0..=1.0`.
+    ///
+    /// The renderer maps this to a gamma of `1 / (1 + brightness)`: `0.0`
+    /// leaves the image unchanged and `1.0` uses a 0.5 gamma. That lifts dark
+    /// areas (night maps) much more than bright ones, so nights get far
+    /// brighter without blowing out daylight. It is applied in the screen
+    /// blit, after the interface has been composited, so it affects the whole
+    /// client.
+    #[serde(default)]
+    pub brightness: f32,
     pub sdsm: bool,
     pub high_quality_interface: bool,
     /// The resolution of the game window. This is applied while the client is
@@ -92,6 +127,46 @@ pub struct GraphicsSettings {
     /// enabled, [`Self::window_resolution`] is ignored.
     #[serde(default)]
     pub fullscreen: bool,
+}
+
+fn default_terrain_detail() -> TerrainDetail {
+    TerrainDetail::High
+}
+
+fn default_grass_detail() -> GrassDetail {
+    GrassDetail::High
+}
+
+fn default_weather_enabled() -> bool {
+    true
+}
+
+fn default_ambient_occlusion() -> AmbientOcclusionQuality {
+    AmbientOcclusionQuality::Low
+}
+
+/// Accepts the old boolean value (`true` = Low, `false` = Off) as well as the
+/// new Low/Medium/High enum, so existing `graphics_settings.ron` files migrate.
+fn deserialize_ambient_occlusion<'de, D>(deserializer: D) -> Result<AmbientOcclusionQuality, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Raw {
+        Bool(bool),
+        Quality(AmbientOcclusionQuality),
+    }
+
+    Ok(match Raw::deserialize(deserializer)? {
+        Raw::Bool(true) => AmbientOcclusionQuality::Low,
+        Raw::Bool(false) => AmbientOcclusionQuality::Off,
+        Raw::Quality(quality) => quality,
+    })
+}
+
+fn default_character_light_strength() -> f32 {
+    0.0
 }
 
 fn default_window_resolution() -> WindowResolution {
@@ -113,6 +188,13 @@ impl Default for GraphicsSettings {
             shadow_method: ShadowMethod::SoftPCSS,
             shadow_resolution: ShadowResolution::Normal,
             shadow_detail: ShadowDetail::Medium,
+            terrain_detail: TerrainDetail::High,
+            grass_detail: GrassDetail::High,
+            settings_revision: 2,
+            weather: default_weather_enabled(),
+            ambient_occlusion: default_ambient_occlusion(),
+            character_light_strength: default_character_light_strength(),
+            brightness: 0.0,
             sdsm: true,
             high_quality_interface: true,
             window_resolution: default_window_resolution(),
@@ -131,6 +213,16 @@ impl GraphicsSettings {
 
             Default::default()
         });
+
+        // Old installs persisted `Off` for these fields (it was the old
+        // default) and never saw the HD terrain pack. Migrate once, then let
+        // the player turn them off explicitly.
+        if settings.settings_revision < 2 {
+            settings.terrain_detail = TerrainDetail::High;
+            settings.grass_detail = GrassDetail::High;
+            settings.settings_revision = 2;
+            settings.save();
+        }
 
         settings.apply_environment_overrides();
         settings.sanitize();
@@ -318,6 +410,9 @@ pub struct GraphicsSettingsCapabilities {
     shadow_method_options: Vec<ShadowMethod>,
     shadow_resolution_options: Vec<ShadowResolution>,
     shadow_detail_options: Vec<ShadowDetail>,
+    terrain_detail_options: Vec<TerrainDetail>,
+    grass_detail_options: Vec<GrassDetail>,
+    ambient_occlusion_options: Vec<AmbientOcclusionQuality>,
     window_resolution_options: Vec<WindowResolution>,
     vsync_setting_disabled: bool,
 }
@@ -348,6 +443,24 @@ impl Default for GraphicsSettingsCapabilities {
             shadow_method_options: vec![ShadowMethod::Hard, ShadowMethod::SoftPCF, ShadowMethod::SoftPCSS],
             shadow_resolution_options: vec![ShadowResolution::Normal, ShadowResolution::Ultra, ShadowResolution::Insane],
             shadow_detail_options: vec![ShadowDetail::Low, ShadowDetail::Medium, ShadowDetail::High, ShadowDetail::Ultra],
+            terrain_detail_options: vec![
+                TerrainDetail::Off,
+                TerrainDetail::Low,
+                TerrainDetail::High,
+                TerrainDetail::Ultra,
+            ],
+            ambient_occlusion_options: vec![
+                AmbientOcclusionQuality::Off,
+                AmbientOcclusionQuality::Low,
+                AmbientOcclusionQuality::Medium,
+                AmbientOcclusionQuality::High,
+            ],
+            grass_detail_options: vec![
+                GrassDetail::Off,
+                GrassDetail::Low,
+                GrassDetail::Medium,
+                GrassDetail::High,
+            ],
             window_resolution_options: WindowResolution::OPTIONS.to_vec(),
             vsync_setting_disabled: true,
         }
@@ -435,6 +548,8 @@ mod tests {
         assert_eq!(settings.max_fps, FramesPerSecond::new(60));
         assert_eq!(settings.background_max_fps, FramesPerSecond::new(30));
         assert!(settings.vsync);
+        assert_eq!(settings.terrain_detail, TerrainDetail::High);
+        assert_eq!(settings.grass_detail, GrassDetail::High);
     }
 
     #[test]

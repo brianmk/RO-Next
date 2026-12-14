@@ -14,7 +14,7 @@ pub(crate) struct ScreenBlitBlitterDrawer {
     pipeline: RenderPipeline,
 }
 
-impl Drawer<{ BindGroupCount::None }, { ColorAttachmentCount::One }, { DepthAttachmentCount::None }> for ScreenBlitBlitterDrawer {
+impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttachmentCount::None }> for ScreenBlitBlitterDrawer {
     type Context = ScreenBlitRenderPassContext;
     type DrawData<'data> = &'data AttachmentTexture;
 
@@ -42,9 +42,11 @@ impl Drawer<{ BindGroupCount::None }, { ColorAttachmentCount::One }, { DepthAtta
             false,
         );
 
+        let global_bind_group_layout = GlobalContext::global_bind_group_layout(device);
+
         let pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some(&label),
-            bind_group_layouts: &[Some(&texture_bind_group_layout)],
+            bind_group_layouts: &[Some(global_bind_group_layout), Some(&texture_bind_group_layout)],
             immediate_size: 0,
         });
 
@@ -79,7 +81,8 @@ impl Drawer<{ BindGroupCount::None }, { ColorAttachmentCount::One }, { DepthAtta
 
     fn draw(&mut self, pass: &mut RenderPass<'_>, draw_data: Self::DrawData<'_>) {
         pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, draw_data.get_bind_group(), &[]);
+        // Group 0 is bound by the pass context; the source texture is group 1.
+        pass.set_bind_group(1, draw_data.get_bind_group(), &[]);
         pass.draw(0..3, 0..1);
     }
 }

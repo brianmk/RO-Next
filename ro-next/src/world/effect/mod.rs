@@ -20,6 +20,7 @@ mod aura;
 mod cast_circle;
 #[allow(dead_code)]
 pub(crate) mod port;
+mod premade_aura;
 mod procedural;
 mod skill_aura;
 pub(crate) mod spirit_spheres;
@@ -28,11 +29,13 @@ mod status_aura;
 mod status_visual;
 mod storm_cloud;
 mod teleport_vanish;
+mod unit_model;
 mod warp;
 mod weather;
 pub(crate) use self::arrow_effect::ArrowEffect;
 pub use self::aura::*;
 pub use self::cast_circle::*;
+pub use self::premade_aura::*;
 pub use self::procedural::*;
 pub use self::skill_aura::*;
 pub(crate) use self::spirit_spheres as spirit_sphere_renderer;
@@ -41,8 +44,11 @@ pub use self::status_aura::StatusAura;
 pub use self::status_visual::{StatusGroundRing, StatusLoopingEffect};
 pub use self::storm_cloud::StormCloud;
 pub use self::teleport_vanish::TeleportVanish;
+pub use self::unit_model::UnitModelEffect;
+pub(crate) use self::unit_model::{create_index_buffer, create_vertex_buffer, trap_model};
 pub use self::warp::WarpPortal;
-pub use self::weather::Weather;
+pub(crate) use self::weather::is_weather_effect;
+pub use self::weather::{Kind as WeatherKind, Weather};
 
 /// Identity of a visual that lives exactly as long as one active status of one
 /// entity.
@@ -75,6 +81,15 @@ pub trait EffectBase {
         None
     }
 
+    /// The official `EF_*` id of a ported effect body.
+    ///
+    /// The status handler uses it to delete the status-owned effects the
+    /// official `AM_STATUS_CHANGE` cleanup retires (`EFST_RUN` deletes
+    /// `EF_RUN`, `GameObject.cpp:2826-2840`).
+    fn ported_effect_id(&self) -> Option<ragnarok_packets::EffectId> {
+        None
+    }
+
     /// Applies the effect's per-frame caster-actor requests to the entity that
     /// owns it (`EffectHolder::add_unit`).
     ///
@@ -91,6 +106,14 @@ pub trait EffectBase {
     /// Called by [`EffectHolder::update`] before the effect object is dropped;
     /// implementations clear only the state they actually applied.
     fn clear_caster_state(&mut self, _entity: &mut crate::world::Entity) {}
+
+    /// `Some(entity)` when this effect is a ground cast circle for that entity.
+    ///
+    /// `EffectHolder::remove_cast_circle` uses this to keep repeated cast-start
+    /// packets from stacking several identical circles on one caster.
+    fn cast_circle_owner(&self) -> Option<EntityId> {
+        None
+    }
 
     /// `Some` when this effect is a status-launched visual, i.e. it lives
     /// exactly as long as the status that launched it.
@@ -175,7 +198,22 @@ impl Effect {
         }
     }
 
-    pub fn render(&self, renderer: &mut EffectRenderer, camera: &dyn Camera, frame_timer: &FrameTimer, position: Point3<f32>, scale: f32) {
+    #[allow(clippy::too_many_arguments)]
+    pub fn render(
+        &self,
+        renderer: &mut EffectRenderer,
+        camera: &dyn Camera,
+        frame_timer: &FrameTimer,
+        position: Point3<f32>,
+        scale: f32,
+        screen_offset: Vector2<f32>,
+        depth_bias: f32,
+    ) {
+        let depth = {
+            let clip_space_position = camera.view_projection_matrix() * position.to_homogeneous();
+            (crate::renderer::clip_space_depth(clip_space_position) * depth_bias).min(1.0)
+        };
+
         for layer in &self.layers {
             let Some(frame) = layer.interpolate_frame(frame_timer) else {
                 continue;
@@ -185,7 +223,7 @@ impl Effect {
                 continue;
             }
 
-            renderer.render_effect(
+            renderer.render_effect_with_depth(
                 camera,
                 position,
                 layer.textures[frame.texture_index].clone(),
@@ -195,13 +233,14 @@ impl Effect {
                     Vector2::new(frame.xy[3], frame.xy[7]) * scale,
                     Vector2::new(frame.xy[2], frame.xy[6]) * scale,
                 ],
+                [depth; 4],
                 [
                     Vector2::new(frame.uv[0] + frame.uv[2], frame.uv[3] + frame.uv[1]),
                     Vector2::new(frame.uv[0] + frame.uv[2], frame.uv[1]),
                     Vector2::new(frame.uv[0], frame.uv[1]),
                     Vector2::new(frame.uv[0], frame.uv[3] + frame.uv[1]),
                 ],
-                frame.offset,
+                frame.offset + screen_offset,
                 frame.angle,
                 frame.color,
                 frame.source_blend_factor,
@@ -427,6 +466,12 @@ pub struct EffectWithLight {
     /// sprites sized in pixels, so this value is a plain multiplier of the
     /// size defined in the file (1.0 = original size).
     scale: f32,
+    /// Extra screen-space offset (the official `ProcessEZ2STR` offset) added
+    /// to every quad of the `.str` effect.
+    screen_offset: Vector2<f32>,
+    /// Depth multiplier for the effect quads (reverse-z: > 1 pulls them in
+    /// front of geometry at the same world position).
+    depth_bias: f32,
     point_light_id: PointLightId,
     light_offset: Vector3<f32>,
     light_color: Color,
@@ -456,6 +501,8 @@ impl EffectWithLight {
             center,
             effect_offset,
             scale,
+            screen_offset: Vector2::new(0.0, 0.0),
+            depth_bias: 1.0,
             point_light_id,
             light_offset,
             light_color,
@@ -464,6 +511,22 @@ impl EffectWithLight {
             current_light_intensity: 0.0,
             gets_deleted: false,
         }
+    }
+}
+
+impl EffectWithLight {
+    /// Adds the official screen-space offset to every `.str` quad.
+    pub fn with_screen_offset(mut self, screen_offset: Vector2<f32>) -> Self {
+        self.screen_offset = screen_offset;
+        self
+    }
+
+    /// Pulls the effect quads slightly in front of geometry at the same world
+    /// position (reverse-z depth multiplier). Used by item effects, which the
+    /// official client draws over the character.
+    pub fn with_depth_bias(mut self, depth_bias: f32) -> Self {
+        self.depth_bias = depth_bias;
+        self
     }
 }
 
@@ -525,6 +588,8 @@ impl EffectBase for EffectWithLight {
                 &self.frame_timer,
                 self.center.to_position() + self.effect_offset,
                 self.scale,
+                self.screen_offset,
+                self.depth_bias,
             );
         }
     }
@@ -784,6 +849,7 @@ impl EffectHolder {
     pub fn dropped_effects(&self) -> u64 {
         self.dropped_effects
     }
+
     /// Drain the `MM_QUAKE` requests recorded by the effects this frame.
     pub fn take_shakes(&mut self) -> u32 {
         std::mem::take(&mut self.pending_shakes)
@@ -871,6 +937,14 @@ impl EffectHolder {
     /// is deleted before the status launches it again, and on the status end.
     /// Only effects that carry the matching [`StatusVisualKey`] are marked, so
     /// a status can never remove another actor's or another status's effect.
+    /// Retires the previous cast circle of one entity before a new one starts.
+    pub fn remove_cast_circle(&mut self, entity_id: EntityId) {
+        self.effects
+            .iter_mut()
+            .filter(|(effect, _)| effect.cast_circle_owner() == Some(entity_id))
+            .for_each(|(effect, _)| effect.mark_for_deletion());
+    }
+
     pub fn remove_status_visual(&mut self, entity_id: EntityId, status_index: u16) {
         let key = StatusVisualKey { entity_id, status_index };
 
@@ -878,6 +952,18 @@ impl EffectHolder {
             .iter_mut()
             .filter(|(effect, _)| effect.status_visual_key() == Some(key))
             .for_each(|(effect, _)| effect.mark_for_deletion());
+    }
+
+    /// Retires every ported effect of one `EF_*` id owned by `entity_id`.
+    ///
+    /// The official status switches delete their status-owned effects by id
+    /// (`while (this->HasId(EF_RUN)) SendMsg(AM_DELETE_EFFECT, ...)`,
+    /// `GameObject.cpp:2826-2840`).
+    pub fn remove_effects_by_id(&mut self, entity_id: Option<EntityId>, effect: ragnarok_packets::EffectId) {
+        self.effects
+            .iter_mut()
+            .filter(|(visual, owner)| *owner == entity_id && visual.ported_effect_id() == Some(effect))
+            .for_each(|(visual, _)| visual.mark_for_deletion());
     }
 
     /// Whether a live status-launched visual with this key is in the list.

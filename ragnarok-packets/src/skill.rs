@@ -1860,3 +1860,13 @@ pub struct UpdateSkillPacket {
 pub struct RemoveSkillPacket {
     pub skill_id: SkillId,
 }
+
+/// Legacy skill level update (`ZC_SKILL_UPDATE`, 0x01AC, 6 bytes).
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x01AC)]
+#[packet_size(6)]
+pub struct SkillLevelUpdatePacket {
+    pub skill_id: SkillId,
+    pub skill_level: SkillLevel,
+}

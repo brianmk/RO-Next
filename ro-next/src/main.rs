@@ -15,6 +15,12 @@ struct Arguments {
     #[arg(long)]
     sync_cache: bool,
 
+    /// Keep the outdoor light at midday by disabling the day/night cycle.
+    /// Overrides the game setting for this launch (useful for captures and
+    /// benchmarks, where a moving sun would skew the comparison).
+    #[arg(long)]
+    no_day_night_cycle: bool,
+
     /// Validate the item stats data and exit.
     ///
     /// Without a path the compiled fallback is validated; with a path that data
@@ -86,6 +92,12 @@ struct Arguments {
     /// otherwise.
     #[arg(long, value_name = "PATH", num_args = 0..=1)]
     check_skills: Option<Option<std::path::PathBuf>>,
+
+    /// Dump the skill tree the library resolves for the given job ids and exit.
+    ///
+    /// Diagnostic for missing skill names/icons in the skill tree and hotbar.
+    #[arg(long, value_name = "JOB_ID", num_args = 1..)]
+    dump_job_skills: Vec<u16>,
 
     /// Validate the data-driven world/login configuration and exit.
     ///
@@ -265,6 +277,11 @@ fn main() {
         }
     }
 
+    if !arguments.dump_job_skills.is_empty() {
+        ro_next::dump_job_skills(&arguments.dump_job_skills);
+        return;
+    }
+
     if let Some(path) = arguments.check_skills {
         match ro_next::check_skills(path.as_deref()) {
             Ok(summary) => {
@@ -361,6 +378,8 @@ fn main() {
         verbosity,
         arguments.verbose,
     );
+
+    ro_next::set_cycle_disabled_by_cli(arguments.no_day_night_cycle);
 
     if let Some(mut client) = Client::init(arguments.sync_cache) {
         client.run();

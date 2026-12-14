@@ -250,6 +250,11 @@ impl JobProfile {
         JobId(self.id)
     }
 
+    /// Display name of the job (`Novice`, `Swordman`, `Lord Knight`, ...).
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
     /// Verified body sprite stem that the client uses for the job.
     pub fn sprite(&self) -> &str {
         &self.sprite
@@ -632,7 +637,6 @@ pub fn validate_compiled() -> Result<usize, String> {
 }
 
 /// Returns the profile of a known job id.
-#[cfg(test)]
 pub fn profile(job_id: JobId) -> Option<&'static JobProfile> {
     registry().job(job_id.0)
 }
@@ -1312,8 +1316,8 @@ mod tests {
         );
         assert_eq!(
             player_sprite_stem(JobId(4014)),
-            "로드나이트",
-            "only the missing client sprite uses a fallback"
+            "로드페코",
+            "Lord Knight rides the PecoPeco body (5210fd68); only the missing client sprite uses a fallback"
         );
         assert_eq!(player_sprite_stem(JobId(65535)), "초보자", "unknown job uses the novice sprite");
         assert!(profile(JobId(4252)).is_some());
@@ -1562,6 +1566,10 @@ mod tests {
         assert_eq!(appearance_job(JobId(7), OPTION_OKTOBERFEST), JobId(29));
         // A union outfit is ignored (union overrides holiday outfits).
         assert_eq!(appearance_job(JobId(7), OPTION_UNION | OPTION_XMAS), JobId(7));
+        // Lord Knight riding selects the mounted 로드페코 body (4014), not
+        // the unmounted 로드나이트 body.
+        assert_eq!(appearance_job(JobId(4008), OPTION_RIDING), JobId(4014));
+        assert_eq!(player_sprite_stem(JobId(4014)), "로드페코");
         // Unmounted jobs stay unchanged by a riding bit.
         assert_eq!(appearance_job(JobId(1), OPTION_RIDING), JobId(1));
         assert!(is_outfit_job(JobId(22)) && !is_outfit_job(JobId(7)));

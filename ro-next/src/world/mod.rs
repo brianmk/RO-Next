@@ -6,15 +6,19 @@ mod chat_bubble;
 pub mod damage_font;
 pub(crate) mod damage_number;
 mod effect;
-pub(crate) use self::effect::{port, spirit_sphere_renderer};
+pub(crate) use self::effect::{is_weather_effect, port, spirit_sphere_renderer};
+pub mod environment;
 mod entity;
 mod fade_state;
 mod ground_item;
-mod guild_emblem;
+pub(crate) mod guild_emblem;
+pub(crate) mod item_effects;
 mod head_marks;
 mod item_details;
 pub(crate) mod jobs;
 mod library;
+pub(crate) use self::library::monster_stats::{MonsterStats, MonsterStatsDatabase};
+pub(crate) use self::library::wardrobe;
 pub(crate) mod skills;
 pub(crate) use self::library::{
     LayerAnchor, LayerKind, LayerPlacement, LayerPrimitive, LayerVertical, MAX_LAYERS_PER_PHASE, MonsterDatabase, MonsterEntry,
@@ -28,6 +32,7 @@ pub(crate) use self::library::{
     validate_status_visual_data,
 };
 mod light;
+mod lucky_effect;
 mod map;
 mod model;
 mod object;
@@ -55,6 +60,7 @@ pub use self::cast_bar::*;
 pub use self::chat_bubble::*;
 pub use self::damage_number::*;
 pub use self::effect::*;
+pub use self::environment::*;
 pub use self::entity::*;
 pub use self::fade_state::*;
 pub use self::ground_item::*;
@@ -64,6 +70,7 @@ pub use self::item_details::*;
 pub use self::jobs::AppearanceAudit;
 pub use self::library::*;
 pub use self::light::*;
+pub use self::lucky_effect::*;
 pub use self::map::*;
 pub use self::model::*;
 pub use self::object::*;

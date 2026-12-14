@@ -47,6 +47,11 @@ where
         }
     }
 
+    /// Current available area, before the next child consumes part of it.
+    pub fn available_area(&self) -> PartialArea {
+        self.available_area
+    }
+
     pub fn push_available_area(&mut self) -> PartialArea {
         self.push_gaps();
 

@@ -184,6 +184,16 @@ fn main() {
     println!("cargo:rerun-if-changed={}", shader_dir.display());
     println!("cargo:rerun-if-changed=build.rs");
 
+    // Tracking the directory alone only catches files being added or removed:
+    // editing a shader in place leaves the directory mtime untouched, so the
+    // modules would silently not be recompiled. Register every shader file.
+    for shader_file in discover_module_files(&modules_dir)
+        .into_iter()
+        .chain(discover_pass_files(&passes_dir))
+    {
+        println!("cargo:rerun-if-changed={}", shader_file.display());
+    }
+
     if output_dir.exists() {
         fs::remove_dir_all(&output_dir).expect("failed to remove output directory");
     }

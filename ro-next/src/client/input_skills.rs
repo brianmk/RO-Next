@@ -20,12 +20,28 @@ impl Client {
         if self.client_state.try_follow(this_entity()).is_some() {
             match self.interface.is_window_with_class_open(WindowClass::SkillTree) {
                 true => self.interface.close_window_with_class(WindowClass::SkillTree),
-                false => self.interface.open_window(SkillTreeWindow::new(
-                    client_state().skill_tree_window(),
-                    client_state().skill_tree().layout(),
-                    client_state().skill_tree().skills(),
-                    this_player().manually_asserted().skill_points(),
-                )),
+                false => {
+                    let layout = self.client_state.follow(client_state().skill_tree().layout());
+                    // The window lays skills out row-major (7 per row), so
+                    // the row count is how many skills a tab has, not the
+                    // largest tree slot index.
+                    let rows = layout
+                        .tabs
+                        .iter()
+                        .map(|tab| tab.skills.len().div_ceil(7).max(1))
+                        .max()
+                        .unwrap_or(1);
+
+                    let job_name = self
+                        .client_state
+                        .try_follow(this_player())
+                        .and_then(|player| crate::world::jobs::profile(player.common.job_id))
+                        .map(|profile| profile.name().to_string())
+                        .unwrap_or_default();
+                    let class_tabs = crate::interface::windows::class_tab_names(&job_name);
+
+                    self.interface.open_window(SkillTreeWindow::new(rows, class_tabs))
+                }
             }
         }
     }
@@ -40,6 +56,8 @@ impl Client {
         else {
             unreachable!("handle_input_move_skill called with a different event variant");
         };
+
+        crate::logging::log_info!("skill move: skill={} {:?} -> {:?}", skill.skill_id.0, source, destination);
 
         match (source, destination) {
             (SkillSource::SkillTree, SkillSource::Hotbar { slot }) => {
@@ -136,7 +154,18 @@ impl Client {
             unreachable!("handle_input_rotate_hotbar_rows called with a different event variant");
         };
 
-        self.client_state.follow_mut(client_state().hotbar()).rotate_rows(delta);
+        let tab = self.client_state.follow(client_state().hotbar()).active_tab();
+        let row = self.client_state.follow_mut(client_state().hotbar()).rotate_rows(delta);
+
+        // Persist the rotated row server-side (`CZ_SHORTCUTKEYBAR_ROTATE2`);
+        // the next login's ZC_SHORTCUT_KEY_LIST echo restores it.
+        if self
+            .networking_system
+            .set_hotkey_row_shift(ragnarok_packets::HotbarTab(tab as u16), row as u8)
+            .is_err()
+        {
+            crate::logging::log_debug!("hotbar: could not persist the rotated row (not connected)");
+        }
     }
 
     /// `InputEvent::BeginRebind`.
@@ -220,6 +249,10 @@ impl Client {
             unreachable!("handle_input_use_skill_in_slot called with a different event variant");
         };
 
+        // A manual skill use ends the auto-attack loop with this target;
+        // otherwise the buffered attack would be re-sent and cancel the cast.
+        *self.client_state.follow_mut(client_state().buffered_action()) = None;
+
         // Item hotkeys use the first matching inventory item, like the
         // original client uses the first stack of that item.
         if let Some(item) = self.client_state.follow(client_state().hotbar()).item_in_slot(slot) {
@@ -285,6 +318,10 @@ impl Client {
             unreachable!("handle_input_use_skill called with a different event variant");
         };
 
+        // A manual skill use ends the auto-attack loop with this target;
+        // otherwise the buffered attack would be re-sent and cancel the cast.
+        *self.client_state.follow_mut(client_state().buffered_action()) = None;
+
         // Double clicking a skill in the skill tree uses it, like in
         // the original client. Unlearned and passive skills are
         // ignored.
@@ -310,10 +347,40 @@ impl Client {
             skill_id,
             skill_type,
             level,
+            homunculus,
         } = event
         else {
             unreachable!("handle_input_cast_skill called with a different event variant");
         };
+
+        if homunculus {
+            // The server routes the skill id to the homunculus; the client
+            // only has to send the same target/ground packets. No player range
+            // check applies: the homunculus can be somewhere else.
+            match skill_type {
+                SkillType::Attack | SkillType::Support => {
+                    if let PickerTarget::Entity(entity_id) = input_report.mouse_target {
+                        let _ = self.networking_system.cast_skill(skill_id, level, entity_id);
+                    }
+                }
+                SkillType::Ground | SkillType::Trap => {
+                    if let PickerTarget::Tile { x, y } = input_report.mouse_target {
+                        let _ = self.networking_system.cast_ground_skill(skill_id, level, TilePosition { x, y });
+                    }
+                }
+                SkillType::SelfCast => {
+                    if let Some(entity_id) = self.homunculus_entity_id() {
+                        let _ = self.networking_system.cast_skill(skill_id, level, entity_id);
+                    }
+                }
+                SkillType::Passive => self.push_localized_chat(client_state().localization().chat_skill_passive(), &[(
+                    "skill",
+                    &skill_id.0.to_string(),
+                )]),
+            }
+
+            return;
+        }
 
         // The skill type comes from the skill the player selected (hotbar or
         // skill tree); the learned list is only used for the range, with a
@@ -512,16 +579,17 @@ impl Client {
                             }
                         }
                     } else {
+                        // Original behaviour: a support skill needs a real
+                        // entity target. Clicking empty ground must not turn
+                        // Blessing/Increase AGI/Heal into a self-cast.
                         crate::logging::log_debug!(
-                            "cast skill {:?}: support skill without an entity target, casting on self",
+                            "cast skill {:?}: support skill without an entity target, dropping the cast",
                             skill_id
                         );
-
-                        let _ = self.networking_system.cast_skill(
-                            skill_id,
-                            level,
-                            self.client_state.follow(this_entity().manually_asserted()).get_entity_id(),
-                        );
+                        self.push_localized_chat(client_state().localization().chat_skill_no_target(), &[(
+                            "skill",
+                            &skill_id.0.to_string(),
+                        )]);
                     }
                 }
             }
@@ -619,5 +687,27 @@ impl Client {
                 break;
             }
         }
+
+        // The server answers with the new skill levels; the pending list is a
+        // UI-only overlay and must not survive the request.
+        self.client_state
+            .follow_mut(client_state().skill_tree_window().pending_skill_points())
+            .clear();
+    }
+
+    /// `InputEvent::ResetSkillPoints`.
+    pub(crate) fn handle_input_reset_skill_points(
+        &mut self,
+        event: InputEvent,
+        _input_report: &InputReport,
+        _client_tick: ClientTick,
+    ) {
+        let InputEvent::ResetSkillPoints = event else {
+            unreachable!("handle_input_reset_skill_points called with a different event variant");
+        };
+
+        self.client_state
+            .follow_mut(client_state().skill_tree_window().pending_skill_points())
+            .clear();
     }
 }

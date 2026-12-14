@@ -41,7 +41,7 @@ impl VioletRingCloud {
             state.size = 4.0;
         }
 
-        for index in 0..3usize {
+        for (index, rot) in rots.iter().enumerate() {
             let distance = match index {
                 0 => 4.0,
                 1 => 3.0,
@@ -54,7 +54,7 @@ impl VioletRingCloud {
             slot.process = 0;
             slot.full_display_angle = 360;
             slot.max_height = 50.0;
-            slot.rot_start = rots[index];
+            slot.rot_start = *rot;
             slot.alpha_b = 0;
             slot.distance = distance;
             slot.rise_angle = 90;

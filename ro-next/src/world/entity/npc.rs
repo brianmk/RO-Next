@@ -15,10 +15,6 @@ impl Npc {
         entity_data: EntityData,
         client_tick: ClientTick,
     ) -> Option<Self> {
-        if GR2_MODEL_ACTOR_JOB_IDS.contains(&entity_data.job_id.0) {
-            return None;
-        }
-
         let Some(position) = map.get_world_position(entity_data.position.tile_position()) else {
             #[cfg(feature = "debug")]
             ro_next_debug::logging::print_debug!(

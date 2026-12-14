@@ -36,7 +36,15 @@ where
         health_points: packet.health_points,
         maximum_health_points: packet.maximum_health_points,
     })?;
+    packet_handler.register(|packet: AuraStylePacket| NetworkEvent::AuraStyleChanged {
+        entity_id: ragnarok_packets::EntityId(packet.entity_id),
+        style_id: packet.style_id,
+    })?;
+
     register_ignored_noop::<_, ExchangeUndoPacket2019>(packet_handler)?;
+    // 43-byte guild association update; without a consumer the login burst
+    // after it (skill list + hotkeys) is lost for guilded characters.
+    register_ignored_noop::<_, GuildUpdateIdPacket>(packet_handler)?;
 
     packet_handler.register(|packet: UpdatePartyInvitationStatePacket| NetworkEvent::PartyConfig {
         allow_invites: packet.allowed == 0,
@@ -157,6 +165,10 @@ where
         menu_flags: packet.menu_flags,
     })?;
 
+    packet_handler.register(|packet: GuildSkillInfoPacket| NetworkEvent::GuildSkills {
+        skill_points: packet.skill_points,
+        skills: packet.skills,
+    })?;
     packet_handler.register(|packet: GuildInfoPacket| NetworkEvent::GuildInfo { information: packet })?;
 
     packet_handler.register(|packet: GuildCreateResultPacket| NetworkEvent::GuildCreateResult { result: packet.result })?;
@@ -300,6 +312,33 @@ where
         },
     )?;
 
+    packet_handler.register(|packet: HomunculusStateChangePacket2019| NetworkEvent::HomunculusStateChanged {
+        state: packet.state,
+        entity_id: packet.entity_id,
+        value: packet.value,
+    })?;
+
+    packet_handler.register(|packet: FeedResultPacket2019| NetworkEvent::FeedResult {
+        success: packet.result != 0,
+        item_id: packet.item_id,
+    })?;
+
+    packet_handler.register(|packet: UpdateConfigurationPacket| match packet.config_type {
+        // CONFIG_HOMUNCULUS_AUTOFEED (rAthena `e_config_type`).
+        3 => Some(NetworkEvent::HomunculusAutoFeedChanged { enabled: packet.value != 0 }),
+        _ => None,
+    })?;
+
+    packet_handler.register(|packet: HomunculusSkillListPacket2019| NetworkEvent::HomunculusSkillList { skills: packet.skills })?;
+
+    packet_handler.register(|packet: HomunculusSkillUpdatePacket2019| NetworkEvent::HomunculusSkillUpdated {
+        skill_id: packet.skill_id,
+        level: packet.level,
+        spell_point_cost: packet.spell_point_cost,
+        attack_range: packet.attack_range,
+        upgradable: packet.upgradable != 0,
+    })?;
+
     packet_handler.register(|packet: MercenaryInfoPacket2019| NetworkEvent::MercenaryInfo { info: packet })?;
 
     packet_handler.register(
@@ -308,6 +347,19 @@ where
             value: packet.value,
         },
     )?;
+
+    packet_handler.register(|packet: CheckedNamePacket| NetworkEvent::CheckedName {
+        character_id: packet.character_id,
+        class_id: packet.class_id,
+        base_level: packet.base_level,
+        name: packet.name,
+    })?;
+
+    packet_handler.register(|packet: ChangeGuildPacket| NetworkEvent::GuildEmblemChanged {
+        account_id: packet.account_id,
+        guild_id: packet.guild_id,
+        emblem_id: packet.emblem_id,
+    })?;
 
     Ok(())
 }

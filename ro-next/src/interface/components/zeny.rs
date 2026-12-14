@@ -66,7 +66,9 @@ where
         // official client starts at 0 until the first `ZC_LONGPAR_CHANGE`.
         self.text = format_zeny(zeny.unwrap_or(0));
 
-        with_single_resolver(resolvers, |resolver| resolver.with_height(18.0))
+        // Keep the balance readable: the inventory footer uses the larger body
+        // font at 150% of its normal size.
+        with_single_resolver(resolvers, |resolver| resolver.with_height(27.0))
     }
 
     fn lay_out<'a>(
@@ -81,7 +83,7 @@ where
         layout.add_text(
             *layout_info,
             &self.text,
-            *state.get(&client_theme().tokens().typography().font_body_lg()),
+            (*state.get(&client_theme().tokens().typography().font_body_lg())).scaled_by(1.5),
             *state.get(&item_card_theme.text_color()),
             *state.get(&item_card_theme.highlight_color()),
             HorizontalAlignment::Right { offset: 3.0, border: 3.0 },

@@ -132,6 +132,80 @@ impl Client {
         self.toggle_monster_database_window()
     }
 
+    /// `InputEvent::ToggleHuntGuideWindow`.
+    pub(crate) fn handle_input_toggle_hunt_guide_window(
+        &mut self,
+        event: InputEvent,
+        _input_report: &InputReport,
+        _client_tick: ClientTick,
+    ) {
+        let InputEvent::ToggleHuntGuideWindow = event else {
+            unreachable!("handle_input_toggle_hunt_guide_window called with a different event variant");
+        };
+
+        self.toggle_hunt_guide_window()
+    }
+
+    /// `InputEvent::ToggleWardrobeWindow`.
+    pub(crate) fn handle_input_toggle_wardrobe_window(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
+        let InputEvent::ToggleWardrobeWindow = event else {
+            unreachable!("handle_input_toggle_wardrobe_window called with a different event variant");
+        };
+
+        self.toggle_wardrobe_window()
+    }
+
+    /// `InputEvent::SelectWardrobeView`.
+    pub(crate) fn handle_input_select_wardrobe_view(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
+        let InputEvent::SelectWardrobeView { view_id } = event else {
+            unreachable!("handle_input_select_wardrobe_view called with a different event variant");
+        };
+
+        self.client_state.follow_mut(client_state().wardrobe()).select(view_id);
+    }
+
+    /// `InputEvent::SetGuildTab`.
+    pub(crate) fn handle_input_set_guild_tab(
+        &mut self,
+        event: InputEvent,
+        _input_report: &InputReport,
+        _client_tick: ClientTick,
+    ) {
+        let InputEvent::SetGuildTab { tab } = event else {
+            unreachable!("handle_input_set_guild_tab called with a different event variant");
+        };
+
+        self.client_state.follow_mut(client_state().guild()).select_tab(tab);
+    }
+
+    /// `InputEvent::ToggleAuraWindow`.
+    pub(crate) fn handle_input_toggle_aura_window(
+        &mut self,
+        event: InputEvent,
+        _input_report: &InputReport,
+        _client_tick: ClientTick,
+    ) {
+        let InputEvent::ToggleAuraWindow = event else {
+            unreachable!("handle_input_toggle_aura_window called with a different event variant");
+        };
+
+        self.toggle_aura_window()
+    }
+
+    /// `InputEvent::SetAuraStyle`.
+    pub(crate) fn handle_input_set_aura_style(
+        &mut self,
+        event: InputEvent,
+        _input_report: &InputReport,
+        _client_tick: ClientTick,
+    ) {
+        let InputEvent::SetAuraStyle { style } = event else {
+            unreachable!("handle_input_set_aura_style called with a different event variant");
+        };
+
+        self.set_aura_style(style);
+    }
+
     /// `InputEvent::ClaimAchievementReward`.
     pub(crate) fn handle_input_claim_achievement_reward(
         &mut self,

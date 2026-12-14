@@ -276,6 +276,15 @@ pub struct EffectRuntime {
     /// bridge that copies it onto the caster entity is described in
     /// [`Self::set_parent_color`].
     pub parent_color: Option<[i16; 4]>,
+    /// The `EFST_*` status id that launched this effect, when known.
+    ///
+    /// The official client colours a shared body per status by sending
+    /// `AM_SETCOUNT, SETCOUNT_EFFECT_COLOR, <effect id>` right after the launch
+    /// (`RagEffect.cpp:14879-14917`); `EF_MAKEBLUR` is the first body that
+    /// needs it (Two Hand/One Hand/Spear Quicken yellow, Overthrust red,
+    /// Energy Coat blue). The status-launch spawner stores the status id here
+    /// so the body can select the colour without extending the launch schema.
+    pub source_status: Option<u16>,
     /// `state.parent->render.flags` bits the body requests this frame.
     ///
     /// The official actor clears `render.flags` after every rendered frame
@@ -373,6 +382,20 @@ pub struct EffectRuntime {
     /// `world::entity::render_phase::pulse_scale` and applied to every actor
     /// layer scale in `Common::render`.
     pub parent_shrink_phase: Option<u8>,
+    /// `state.parent->render.growPhase` write of the effect body -
+    /// `RenderObjectState.h:122` (`unsigned char`, the high byte of the
+    /// `pulsePhaseState` union).
+    ///
+    /// `EF_GIANTBODY` writes `stateCnt` while `stateCnt <= 45`
+    /// (`RagEffect.cpp:24495-24501`); `EF_GIANTBODY2` pins it to 45
+    /// (`:24503-24507`). Only `CRenderObject::Reset` clears it.
+    ///
+    /// Additive. The client bridge stores it on the caster entity
+    /// ([`crate::world::Entity::set_render_grow_phase`]). Its consumer is the
+    /// flag-`0x400` grow branch of `CRenderObject::ScaleByPulse`
+    /// (`RenderObject.cpp:760-767`), ported as
+    /// `world::entity::render_phase::grow_scale`.
+    pub parent_grow_phase: Option<u8>,
     /// `state.parent->render.runStartTick` write of the effect body -
     /// `RenderObjectState.h:129` (`unsigned char`).
     ///
@@ -394,6 +417,13 @@ pub struct EffectRuntime {
     /// dummy-effect selection (`RagEffect.cpp:17127`), neither of which the
     /// client models; applied-but-record-only.
     pub parent_run_start_tick: Option<u8>,
+    /// One-shot afterimage request of the current frame: `(colour, alpha)`.
+    ///
+    /// `CRagEffect::SpawnPaleBlur` (`RagEffect.cpp:13779-13793`) creates a
+    /// `CBlurPC` copy of the actor every 20 frames. The port records the
+    /// request so the client bridge can snapshot the caster's body into a
+    /// world-space ghost ([`crate::world::Entity::add_body_ghost`]).
+    pub parent_ghost_request: Option<(crate::graphics::Color, f32)>,
     /// `CRagEffect::NotifyGameMode(char value)` - `RagEffect.cpp:8672-8676`:
     /// on frame 0 it sends `MM_SONG_TALK` with `value` to the current mode.
     ///
@@ -479,13 +509,16 @@ impl EffectRuntime {
             str_player: None,
             str_offset: DEFAULT_STR_OFFSET,
             parent_color: None,
+            source_status: None,
             parent_flags: 0,
             parent_state: None,
             parent_outline_alpha: None,
             parent_effect_phase: None,
             parent_tint_phase: None,
             parent_shrink_phase: None,
+            parent_grow_phase: None,
             parent_run_start_tick: None,
+            parent_ghost_request: None,
             game_mode_notify: None,
             parent_frame_sequence: None,
             parent_frame_sequence_frame: -1,
@@ -572,6 +605,7 @@ impl EffectRuntime {
         let delta_z = z - self.position[2];
 
         if delta_x != 0.0 || delta_z != 0.0 {
+            #[allow(clippy::approx_constant)] // official `Face` uses the 3.141592f literal
             let mut angle = ((delta_x as f64).atan2((-delta_z) as f64) as f32 / 3.141592f32) * 180.0;
             self.render_angle = angle;
 
@@ -595,6 +629,7 @@ impl EffectRuntime {
     pub fn heading(x: f32, z: f32, target_x: f32, target_z: f32) -> f32 {
         let delta_x = target_x - x;
         let delta_z = target_z - z;
+        #[allow(clippy::approx_constant)] // official `Heading` uses the 3.141592f literal
         let mut angle = ((delta_x as f64).atan2((-delta_z) as f64) as f32 / 3.141592f32) * 180.0;
 
         if angle >= 360.0 {
@@ -809,6 +844,13 @@ impl EffectRuntime {
         self.parent_shrink_phase = Some(phase);
     }
 
+    /// `state.parent->render.growPhase = phase`.
+    ///
+    /// Stored verbatim; see [`Self::parent_grow_phase`].
+    pub fn set_parent_grow_phase(&mut self, phase: u8) {
+        self.parent_grow_phase = Some(phase);
+    }
+
     /// `state.parent->render.runStartTick = tick`.
     ///
     /// Stored verbatim; see [`Self::parent_run_start_tick`].
@@ -820,6 +862,17 @@ impl EffectRuntime {
     ///
     /// Stored verbatim; see [`Self::game_mode_notify`] for why the client does
     /// not dispatch the `MM_SONG_TALK` message yet.
+    /// Requests one body afterimage copy at the current parent position
+    /// (`CBlurPC` in `CRagEffect::SpawnPaleBlur`).
+    pub fn request_body_ghost(&mut self, color: crate::graphics::Color, alpha: f32) {
+        self.parent_ghost_request = Some((color, alpha));
+    }
+
+    /// Takes (and clears) the frame's afterimage request.
+    pub fn take_body_ghost(&mut self) -> Option<(crate::graphics::Color, f32)> {
+        self.parent_ghost_request.take()
+    }
+
     pub fn notify_game_mode(&mut self, value: i8) {
         self.game_mode_notify = Some(value);
     }

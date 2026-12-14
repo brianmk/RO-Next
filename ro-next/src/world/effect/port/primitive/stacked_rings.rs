@@ -37,7 +37,7 @@ pub fn on_process(state: &mut EffectPrimitiveState, rng: &mut EffectRng) {
 
         let slot = &mut state.slots[index];
         // `static_cast<std::int16_t>(rotStart + (turn >= 0 ? turn : 0) + 3)`
-        slot.rot_start = (slot.rot_start + (turn as i16) + 3) as i16;
+        slot.rot_start = slot.rot_start + (turn as i16) + 3;
 
         if slot.rot_start >= 360 {
             slot.rot_start -= 360;

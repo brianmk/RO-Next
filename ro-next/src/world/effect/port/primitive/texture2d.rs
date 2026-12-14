@@ -55,10 +55,10 @@ pub fn on_process(state: &mut EffectPrimitiveState, angles: &Angles, master: &Ma
         state.position[1] = master.screen[1] + state.delta_pos2[1];
     }
 
-    state.speed = state.accel + state.speed;
-    state.roll_speed = state.roll_accel + state.roll_speed;
+    state.speed += state.accel;
+    state.roll_speed += state.roll_accel;
     state.width_speed += state.width_accel;
-    state.height_speed = state.height_accel + state.height_speed;
+    state.height_speed += state.height_accel;
 
     if (state.pattern & 2u32) != 0 && state.state_cnt >= state.ch_cnt as i32 {
         state.width_accel = 0.0;
@@ -78,9 +78,9 @@ pub fn on_process(state: &mut EffectPrimitiveState, angles: &Angles, master: &Ma
     }
 
     let direction_x = state.longitude as i32;
-    state.roll = state.roll_speed + state.roll;
-    state.width_size = state.width_speed + state.width_size;
-    state.height_size = state.height_speed + state.height_size;
+    state.roll += state.roll_speed;
+    state.width_size += state.width_speed;
+    state.height_size += state.height_speed;
 
     let next_x = angles.sine(direction_x) * state.speed + state.delta_pos[0];
     let direction = state.longitude as i32;
@@ -90,11 +90,11 @@ pub fn on_process(state: &mut EffectPrimitiveState, angles: &Angles, master: &Ma
     let next_y = state.delta_pos[1] - step_y;
 
     state.red = (state.red as u32).wrapping_add(state.red_speed as u32) as i32;
-    state.position[0] = state.delta_pos[0] + state.position[0];
+    state.position[0] += state.delta_pos[0];
     state.green = (state.green as u32).wrapping_add(state.green_speed as u32) as i32;
     state.blue = (state.blue as u32).wrapping_add(state.blue_speed as u32) as i32;
     state.delta_pos[1] = next_y;
-    state.position[1] = next_y + state.position[1];
+    state.position[1] += next_y;
 
     if state.red > 255 {
         state.red = 0;
@@ -102,17 +102,9 @@ pub fn on_process(state: &mut EffectPrimitiveState, angles: &Angles, master: &Ma
         state.red = 255;
     }
 
-    if state.green > 255 {
-        state.green = 255;
-    } else if state.green < 0 {
-        state.green = 0;
-    }
+    state.green = state.green.clamp(0, 255);
 
-    if state.blue > 255 {
-        state.blue = 255;
-    } else if state.blue < 0 {
-        state.blue = 0;
-    }
+    state.blue = state.blue.clamp(0, 255);
 
     if (state.pattern & 8u32) != 0 && state.state_cnt % state.ch_cnt.max(1) as i32 == 0 {
         state.longitude = rng.clamped_random(16) as f32 + (state.longitude - 8.0);

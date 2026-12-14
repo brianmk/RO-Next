@@ -17,16 +17,17 @@ use super::rag::{
     CartRevolution, Chemical3, Chemical4, ChemicalLine, ChemicalProtection, Chimto, Cloud11Burst, CloudDrift, DecAgility, Detoxication,
     Devotion, DoubleThrowItem, EarthSpike, ElementalWeapon, EnchantPoison, EnchantPoisonCast, Endure, EnergyDrain2, EnergyDrain3,
     EnergyDrainBlack, Entry, Exit, FeatherBurst, FeatherRing, FireArrow, FireBall, FirePillar, FireSparks, FirstAid, ForestLight6,
-    FrostDiver, FrostDiver2, FrostMysty, GlassWall, Glasswall2, Gloria, GrandCross, GrimTooth, GrimToothAtk, Guard2, Hated, HealBurst, HealRingSparkle,
-    Hit2, HolyCross, IceArrow, IceWall, IncAgility, JumpKick, Kaizel, Kouenka, LineLink, LkConcentration, LockOn, Loud, MagicRing, Magnum2,
-    MagnumBreak, MetallicSoundLine, NapalmBeat, NapalmValcan, Overthrust, ParentTint, PortalRings, PortalSpell, PotionPill, Pressure,
-    Providence, QuadRingStack, RedParticleSpray, RejectSword, RemoveTrap, Revive, RingWave, RisingOrbs, RocketPunch, RogueCoin, Ruwach,
-    ShieldBoomerang3, ShieldCharge, Signum, SlashCross, SlashFan, SlashLevel, SlashWave, SonicBlow, SonicBlowHit, SoulBreaker,
-    SoulBreaker2, SoulLink, SoulStrike, SpearBmr, Sphere, SprayPond, SprinkleSand, Stin3, StoneSpike, StopEffect, StormGust, StormKick,
-    Tanji, TeiHit1T, TeiHit2, TeleportSpiral, TexturedBeam, TexturedBlueRing, TexturedComet, TexturedGlow, TexturedHalo, TexturedMagicRing,
-    TexturedPulse, TexturedPulseKind, TexturedQuadSpin, TexturedScatter, TexturedShieldThrow, TexturedSkillAura, TexturedSpreadFlat,
-    TexturedTumble, ThrowItem, Thunderstorm, TorchDustRing, TripleOrbit, Vallentine, VioletRingCloud, Warp, WaterBall, WaterBall2,
-    WaterBallBurst, White02Burst, WhiteSparkRing, WhiteSparkStreak, WhiteSpray,
+    FrostDiver, FrostDiver2, FrostMysty, GlassWall, Glasswall2, Gloria, GrandCross, GrimTooth, GrimToothAtk, Guard2, Hated, HealBurst,
+    Flowercast, Foot, Foot2, Foot3, Foot4,
+    HealRingSparkle, Hit2, HolyCross, IceArrow, IceWall, IncAgility, JumpKick, Kaizel, Kouenka, LineLink, LkConcentration, LockOn, Loud,
+    MagicRing, Magnum2, MagnumBreak, MetallicSoundLine, NapalmBeat, NapalmValcan, Overthrust, ParentTint, PortalRings, PortalSpell,
+    PotionPill, Pressure, Providence, QuadRingStack, RedParticleSpray, RejectSword, RemoveTrap, Revive, RingWave, RisingOrbs, RocketPunch,
+    RogueCoin, Ruwach, ShieldBoomerang3, ShieldCharge, Signum, SlashCross, SlashFan, SlashLevel, SlashWave, SonicBlow, SonicBlowHit,
+    SoulBreaker, SoulBreaker2, SoulLink, SoulStrike, SpearBmr, Sphere, SprayPond, SprinkleSand, Stin3, StoneSpike, StopEffect, StormGust,
+    StormKick, Tanji, TeiHit1T, TeiHit2, TeleportSpiral, TexturedBeam, TexturedBlueRing, TexturedComet, TexturedGlow, TexturedHalo,
+    TexturedMagicRing, TexturedPulse, TexturedPulseKind, TexturedQuadSpin, TexturedScatter, TexturedShieldThrow, TexturedSkillAura,
+    TexturedSpreadFlat, TexturedTumble, ThrowItem, Thunderstorm, TorchDustRing, TripleOrbit, Vallentine, VioletRingCloud, Warp, WaterBall,
+    WaterBall2, WaterBallBurst, White02Burst, WhiteSparkRing, WhiteSparkStreak, WhiteSpray,
 };
 use super::runtime::PortedEffect;
 
@@ -100,6 +101,10 @@ pub fn spawn(effect: EffectId) -> Option<Box<dyn PortedEffect>> {
         return Some(body);
     }
 
+    if let Some(body) = super::rag::elemental_hit::spawn(effect) {
+        return Some(body);
+    }
+
     if let Some(body) = super::rag::textured_slam::spawn(effect) {
         return Some(body);
     }
@@ -110,6 +115,15 @@ pub fn spawn(effect: EffectId) -> Option<Box<dyn PortedEffect>> {
 
     Some(match effect {
         EffectId::Hit2 => Box::new(Hit2::new(0)),
+        // Footprint ground decals: `TexturedRise` prim 67, launched by
+        // `CPlayer::UpdateFootprints` (`RagEffect.cpp:17077-17150`).
+        // `case EF_FLOWERCAST:` - `RagEffect.cpp:23605-23619` (the 2019
+        // "comfort" flower rings of `SG_*_WARM`).
+        EffectId::Flowercast => Box::new(Flowercast::new()),
+        EffectId::Foot => Box::new(Foot::default()),
+        EffectId::Foot2 => Box::new(Foot2::default()),
+        EffectId::Foot3 => Box::new(Foot3::default()),
+        EffectId::Foot4 => Box::new(Foot4::default()),
         EffectId::Endure => Box::new(Endure::default()),
         EffectId::Enchantpoison => Box::new(EnchantPoison::default()),
         EffectId::Detoxication => Box::new(Detoxication::default()),
@@ -244,8 +258,8 @@ pub fn spawn(effect: EffectId) -> Option<Box<dyn PortedEffect>> {
         EffectId::Revive => Box::new(Revive::default()),
         EffectId::Fireball => Box::new(FireBall::default()),
         // `RagEffect.cpp:23287-23288` / `:23278-23279`.
-        EffectId::Firearrow => Box::new(FireArrow::default()),
-        EffectId::Icearrow => Box::new(IceArrow::default()),
+        EffectId::Firearrow => Box::new(FireArrow),
+        EffectId::Icearrow => Box::new(IceArrow),
         // `RagEffect.cpp:19764-19781`; `EffectTypes.cpp:863-872` lifetimes 300.
         // `EF_CHEMICAL3` / `EF_CHEMICAL4` - `RagEffect.cpp:24367-24373`,
         // `:21124-21133`; lifetimes `EffectTypes.cpp:448`, `:632`.
@@ -526,7 +540,18 @@ pub fn spawn(effect: EffectId) -> Option<Box<dyn PortedEffect>> {
 /// 20-60, and `Hit2` is gated on `stateCnt == 0`, so the original never spawns
 /// a shard (`RagEffect.cpp:23293-23301`, `:807-812`). The body is sound-only.
 pub fn spawns_no_geometry(effect: EffectId) -> bool {
-    matches!(effect, EffectId::Napalmvalcan | EffectId::Jumpkick | EffectId::ScreenQuake)
+    matches!(
+        effect,
+        EffectId::Napalmvalcan
+            | EffectId::Jumpkick
+            | EffectId::ScreenQuake
+            | EffectId::Cloaking
+            | EffectId::Spinedbody
+            | EffectId::Jumpbody
+            | EffectId::Stoprun
+            | EffectId::Bunsinjyutsu
+            | EffectId::Makeblur
+    )
 }
 
 /// Whether the effect opens an official `.str` screen-sprite resource
@@ -566,6 +591,30 @@ pub fn ported_ids() -> Vec<EffectId> {
         EffectId::TetraGround,
         EffectId::Gravitation,
         EffectId::Firepillarbomb,
+        EffectId::BottomGospel,
+        EffectId::Cloaking,
+        EffectId::BottomVo,
+        EffectId::BottomDe,
+        EffectId::BottomVi,
+        EffectId::Hitline,
+        EffectId::Hitline2,
+        EffectId::Flasher,
+        EffectId::GiExplosion,
+        EffectId::BottomSuiton,
+        EffectId::BottomHermode,
+        EffectId::Blackdevil,
+        EffectId::Sight2,
+        EffectId::Electric,
+        EffectId::Electric2,
+        EffectId::Peong,
+        EffectId::Spinedbody,
+        EffectId::Jumpbody,
+        EffectId::Stoprun,
+        EffectId::Twilight1,
+        EffectId::Twilight2,
+        EffectId::Twilight3,
+        EffectId::Bunsinjyutsu,
+        EffectId::Makeblur,
         EffectId::Meteorstorm,
         EffectId::Lord,
         EffectId::Hit2,
@@ -625,6 +674,11 @@ pub fn ported_ids() -> Vec<EffectId> {
         EffectId::Linelink3,
         EffectId::Chemicalprotection,
         EffectId::Firstaid,
+        EffectId::Flowercast,
+        EffectId::Foot,
+        EffectId::Foot2,
+        EffectId::Foot3,
+        EffectId::Foot4,
         EffectId::Stormkick,
         EffectId::Stormkick1,
         EffectId::Stormkick2,
@@ -871,6 +925,12 @@ pub fn ported_ids() -> Vec<EffectId> {
         // Walk's "on use" lane (`RagEffect.cpp:23584-23591`, lifetime
         // `EffectTypes.cpp:67`).
         EffectId::Beginspell6,
+        // Elemental hit `.str` clips (`rag/elemental_hit.rs`).
+        EffectId::Firehit,
+        EffectId::Windhit,
+        EffectId::Earthhit,
+        EffectId::Holyhit,
+        EffectId::Coldhit,
     ]);
 
     ids

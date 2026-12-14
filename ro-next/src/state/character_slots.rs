@@ -7,11 +7,11 @@ use crate::state::ClientState;
 /// Maximum number of character slots the character selection window shows.
 ///
 /// The character server may report more slots (rAthena allows up to
-/// `MAX_CHARS`) and premium accounts can even have more than nine; the
-/// selection window intentionally shows a compact 3x3 grid and therefore hides
-/// the slots behind the ninth. Empty slots inside the visible grid keep their
+/// `MAX_CHARS`) and premium accounts can even have more than twelve; the
+/// selection window shows a compact 4x3 grid, so twelve characters fit without
+/// scrolling. Empty slots inside the visible grid keep their
 /// create-character behaviour.
-pub const MAX_CHARACTER_SLOTS: usize = 9;
+pub const MAX_CHARACTER_SLOTS: usize = 12;
 
 /// Number of character slots the selection window should display for a
 /// character server that reports `reported_slots` slots.
@@ -133,11 +133,11 @@ mod tests {
     use super::{MAX_CHARACTER_SLOTS, visible_character_slots};
 
     #[test]
-    fn at_most_nine_slots_are_visible() {
+    fn at_most_twelve_slots_are_visible() {
         assert_eq!(visible_character_slots(0), 0);
         assert_eq!(visible_character_slots(6), 6);
-        assert_eq!(visible_character_slots(MAX_CHARACTER_SLOTS), 9);
-        assert_eq!(visible_character_slots(12), 9);
-        assert_eq!(visible_character_slots(15), 9);
+        assert_eq!(visible_character_slots(MAX_CHARACTER_SLOTS), 12);
+        assert_eq!(visible_character_slots(12), 12);
+        assert_eq!(visible_character_slots(15), 12);
     }
 }

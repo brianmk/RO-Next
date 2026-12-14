@@ -13,7 +13,7 @@ use super::super::runtime::{EffectRuntime, PortedEffect};
 /// `EF_FROSTDIVER` lifetime in frames.
 pub const LIFETIME: i32 = 150;
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct FrostDiver {
     variant: i32,
 }
@@ -21,12 +21,6 @@ pub struct FrostDiver {
 impl FrostDiver {
     pub fn new(variant: i32) -> Self {
         Self { variant }
-    }
-}
-
-impl Default for FrostDiver {
-    fn default() -> Self {
-        Self { variant: 0 }
     }
 }
 
@@ -51,7 +45,7 @@ impl PortedEffect for FrostDiver {
             runtime.face(runtime.target_offset[0], runtime.target_offset[2]);
 
             let mut rotation = Matrix::identity();
-            rotation.make_y_rotation(-(runtime.render_angle as f32).to_radians());
+            rotation.make_y_rotation(-runtime.render_angle.to_radians());
 
             let reach = rotated_forward(&rotation, 5.0);
             runtime.delta_pos3[0] -= reach[0];

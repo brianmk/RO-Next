@@ -48,6 +48,62 @@
             relaunch: true,
             source: "official AM_STATUS_CHANGE EFST_DBARRIER -> EF_SU_STOOP (GameObject.cpp:2686-2702, LaunchEffect at :2700); re-applied by CPlayer::ReapplySkillEffects (Player.cpp:3324); the official case deletes the previous instance and launches again",
         ),
+        // EFST_SOULLINK (149) -> EF_ASURABODY: the official case only launches when the effect is absent.
+        (
+            id: 149,
+            effects: [424],
+            relaunch: false,
+            source: "official AM_STATUS_CHANGE EFST_SOULLINK -> EF_ASURABODY (GameObject.cpp:3308-3311, LaunchEffect at :3309); re-applied by CPlayer::ReapplySkillEffects (); the official case only launches when the effect is absent",
+        ),
+        // EFST_KAITE (153) -> EF_REFLECTBODY + EF_BLUEBODY: the official case deletes the previous instance and launches again.
+        (
+            id: 153,
+            effects: [419, 542],
+            relaunch: true,
+            source: "official AM_STATUS_CHANGE EFST_KAITE -> EF_REFLECTBODY + EF_BLUEBODY (GameObject.cpp:2729-2735, LaunchEffect at :2734); re-applied by CPlayer::ReapplySkillEffects (Player.cpp:3267); the official case deletes the previous instance and launches again",
+        ),
+        // EFST_TWOHANDQUICKEN (2) -> EF_MAKEBLUR: the official case deletes the previous instance and launches again.
+        (
+            id: 2,
+            effects: [166],
+            relaunch: true,
+            source: "official AM_STATUS_CHANGE EFST_TWOHANDQUICKEN -> EF_MAKEBLUR (GameObject.cpp:2582-2592, LaunchEffect at :2588); re-applied by CPlayer::ReapplySkillEffects (Player.cpp:3205); the official case deletes the previous instance and launches again",
+        ),
+        // EFST_ONEHANDQUICKEN (161) -> EF_MAKEBLUR: the official case deletes the previous instance and launches again.
+        (
+            id: 161,
+            effects: [166],
+            relaunch: true,
+            source: "official AM_STATUS_CHANGE EFST_ONEHANDQUICKEN -> EF_MAKEBLUR (GameObject.cpp:2582-2592, LaunchEffect at :2588); re-applied by CPlayer::ReapplySkillEffects (Player.cpp:3212); the official case deletes the previous instance and launches again",
+        ),
+        // EFST_SPEARQUICKEN (68) -> EF_MAKEBLUR: the official case deletes the previous instance and launches again.
+        (
+            id: 68,
+            effects: [166],
+            relaunch: true,
+            source: "official AM_STATUS_CHANGE EFST_SPEARQUICKEN -> EF_MAKEBLUR (GameObject.cpp:2595-2606, LaunchEffect at :2600); re-applied by CPlayer::ReapplySkillEffects (Player.cpp:3247); the official case deletes the previous instance and launches again",
+        ),
+        // EFST_OVERTHRUST (25) -> EF_MAKEBLUR: the official case deletes the previous instance and launches again.
+        (
+            id: 25,
+            effects: [166],
+            relaunch: true,
+            source: "official AM_STATUS_CHANGE EFST_OVERTHRUST -> EF_MAKEBLUR (GameObject.cpp:2851-2862, LaunchEffect at :2857); re-applied by CPlayer::ReapplySkillEffects (Player.cpp:3226); the official case deletes the previous instance and launches again",
+        ),
+        // EFST_OVERTHRUSTMAX (188) -> EF_MAKEBLUR: the official case deletes the previous instance and launches again.
+        (
+            id: 188,
+            effects: [166],
+            relaunch: true,
+            source: "official AM_STATUS_CHANGE EFST_OVERTHRUSTMAX -> EF_MAKEBLUR (GameObject.cpp:2852-2863, LaunchEffect at :2857); re-applied by CPlayer::ReapplySkillEffects (Player.cpp:3233); the official case deletes the previous instance and launches again",
+        ),
+        // EFST_ENERGYCOAT (31) -> EF_MAKEBLUR: the official case deletes the previous instance and launches again.
+        (
+            id: 31,
+            effects: [166],
+            relaunch: true,
+            source: "official AM_STATUS_CHANGE EFST_ENERGYCOAT -> EF_MAKEBLUR (GameObject.cpp:2864-2875, LaunchEffect at :2869); re-applied by CPlayer::ReapplySkillEffects (Player.cpp:3240); the official case deletes the previous instance and launches again",
+        ),
     ],
     skills: [
         // CH_SOULCOLLECT (401) -> EF_PORTAL5 (402) on cast start.

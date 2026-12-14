@@ -79,7 +79,7 @@ fn sightrasher_fan(runtime: &mut EffectRuntime, frame: i32, shadow: bool) {
         state.duration = duration;
         state.pattern |= 0x400;
         state.delta_pos2 = [reach * sine, delta_y, -reach * cosine];
-        state.speed3d = [sine, 0.0, cosine * -1.0];
+        state.speed3d = [sine, 0.0, -cosine];
         state.anim_speed = anim_speed;
         state.size = size;
         state.alpha = ((75 - frame) * 2) as f32;

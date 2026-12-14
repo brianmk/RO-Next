@@ -12,8 +12,8 @@ use super::{EffectPrimitiveState, MasterState, RenderTriangle, Vertex};
 pub fn on_process(state: &mut EffectPrimitiveState, master: &MasterState) {
     state.position[0] = state.delta_pos2[0] + master.screen[0];
     state.position[1] = state.delta_pos2[1] + master.screen[1];
-    state.radius_speed = state.radius_accel + state.radius_speed;
-    state.radius = state.radius_speed + state.radius;
+    state.radius_speed += state.radius_accel;
+    state.radius += state.radius_speed;
 
     if (state.pattern & 1u32) != 0 || state.radius < state.inner_size {
         state.size = state.radius;

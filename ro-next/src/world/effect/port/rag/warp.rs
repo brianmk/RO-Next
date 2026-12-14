@@ -39,6 +39,7 @@ impl PortedEffect for Warp {
             state.arc_angle = 22.5;
             state.inner_size = 10.0;
             state.latitude = 90.0;
+            #[allow(clippy::approx_constant)] // official `MakeXRotation(90 / 180 * 3.141592f)`
             state.transform.make_x_rotation(90.0 / 180.0 * 3.141592);
             state.radius_speed = 1.25;
             state.radius_accel = -(state.radius_speed / state.duration as f32) * 0.5;

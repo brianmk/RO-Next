@@ -1,6 +1,8 @@
 #![cfg_attr(feature = "interface", feature(negative_impls))]
 #![cfg_attr(feature = "interface", feature(impl_trait_in_assoc_type))]
 
+mod aura;
+pub use self::aura::*;
 mod character;
 pub use self::character::*;
 mod commerce;

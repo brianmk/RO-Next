@@ -222,7 +222,7 @@ impl ThrowItemParticles {
         // `if (this->id == 981)` only; every other id keeps offset 0.
         let offset = if self.id == EF_THROW_HAPPOKUNAI {
             let base = (360 / self.projectile_count) as i16;
-            (base as i32 * particle.row_index as i32) as u16 as i32
+            (base as i32 * particle.row_index) as u16 as i32
         } else {
             0
         };
@@ -306,7 +306,9 @@ impl ThrowItemParticles {
 
                 if particle.alpha > 0 {
                     let mut view = Matrix::identity();
+                    #[allow(clippy::approx_constant)] // official rotation uses the 3.141592f literal
                     view.make_x_rotation(camera_pitch / 180.0 * 3.141592);
+                    #[allow(clippy::approx_constant)] // official rotation uses the 3.141592f literal
                     view.append_y_rotation(rotation / 180.0 * 3.141592);
 
                     let mut scale = Matrix::identity();
@@ -369,6 +371,7 @@ impl PortedEffect for ThrowItemParticles {
 /// `DirectionAngle(float x, float z)` - `EffectLists.cpp:135-144`.
 fn direction_angle(x: f32, z: f32) -> f32 {
     let length = (x * x + z * z).sqrt();
+    #[allow(clippy::approx_constant)] // official `DirectionAngle` uses the 3.141592f literal
     let angle = ((1.0f32 / length * x) as f64).acos() as f32 / 3.141592f32 * 180.0f32;
 
     if z < 0.0 {

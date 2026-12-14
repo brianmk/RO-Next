@@ -8,6 +8,7 @@ use rust_state::{PathExt, State};
 use crate::input::InputEvent;
 use crate::interface::resource::ItemSource;
 use crate::interface::windows::{CompanionKind, WindowClass};
+use crate::settings::InterfaceSettingsPathExt;
 use crate::state::inventory::ItemUseAction;
 use crate::state::localization::{LocalizationPathExt, UiTextsPathExt, template_text};
 use crate::state::theme::InterfaceThemeType;
@@ -474,6 +475,8 @@ impl CustomWindow<ClientState> for ItemContextMenuWindow {
                 button! {
                     text: client_state().localization().ui().context_menu_drop(),
                     tooltip: client_state().localization().ui().context_menu_drop_tooltip(),
+                    disabled: client_state().interface_settings().inventory_drop_lock(),
+                    disabled_tooltip: "Drop lock is enabled in the inventory footer",
                     event: move |_: &State<ClientState>, queue: &mut EventQueue<ClientState>| {
                         queue.queue(InputEvent::DropItem {
                             inventory_index: info_index,

@@ -47,7 +47,7 @@ impl TexturedQuadSpin {
         state.texture = Some(self.texture);
         state.roll = 0.0;
 
-        for index in 0..4usize {
+        for (index, rot_start) in rot_starts.iter().enumerate() {
             let slot = &mut state.slots[index];
 
             slot.life = 1;
@@ -68,7 +68,7 @@ impl TexturedQuadSpin {
                 slot.rise_angle = (phase * 22 + index as i32 * 90) as i16;
             }
 
-            slot.rot_start = rot_starts[index];
+            slot.rot_start = *rot_start;
             slot.alpha_b = 0;
             slot.height[0] = -12.0;
         }

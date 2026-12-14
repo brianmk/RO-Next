@@ -16,7 +16,9 @@ use crate::input::ShortcutAction;
 use crate::interface::resource::{ItemSource, SkillSource};
 use crate::loaders::ServiceId;
 use crate::state::ClientState;
+use crate::settings::AuraStyle;
 use crate::state::chat_markup::ChatMarkupLink;
+use crate::state::guild::GuildTab;
 use crate::state::skills::LearnableSkill;
 #[cfg(feature = "debug")]
 use crate::world::MarkerIdentifier;
@@ -67,8 +69,16 @@ pub enum InputEvent {
     ToggleEquipmentWindow,
     /// Open or close the skill tree window. Only works while playing.
     ToggleSkillTreeWindow,
+    /// Start dragging the window of `class` from its painted title bar.
+    BeginWindowDrag {
+        class: crate::interface::windows::WindowClass,
+    },
     /// Open or close the stats window. Only works while playing.
     ToggleStatsWindow,
+    /// Re-open the stats window after the Details toggle changed its width.
+    SetStatsDetails {
+        visible: bool,
+    },
     /// Open or close the game settings window.
     ToggleGameSettingsWindow,
     /// Open or close the interface settings window.
@@ -164,6 +174,8 @@ pub enum InputEvent {
     },
     /// Open or close the party window.
     TogglePartyWindow,
+    /// Open or close the party settings window (EXP share, item rules, leader).
+    TogglePartySettingsWindow,
     /// Create a new party with the given name.
     CreateParty {
         /// Name of the party.
@@ -341,6 +353,13 @@ pub enum InputEvent {
         /// Skill to move.
         skill: LearnableSkill,
     },
+    /// Bind an inventory item (a consumable) to a hotbar slot.
+    AssignItemToHotbar {
+        /// Visible slot to bind.
+        slot: HotbarSlot,
+        /// Item that was dropped onto the slot.
+        item: InventoryItem<ResourceMetadata>,
+    },
     /// Cast a skill at the current mouse target.
     CastSkill {
         /// Id of the skill to cast.
@@ -351,6 +370,8 @@ pub enum InputEvent {
         skill_type: SkillType,
         /// Level to cast the skill at.
         level: SkillLevel,
+        /// Whether the skill belongs to the homunculus instead of the player.
+        homunculus: bool,
     },
     /// Switch the visible hotbar tab (F11/F12 like a paging key).
     CycleHotbarTab {
@@ -364,6 +385,44 @@ pub enum InputEvent {
     UseSkillInSlot {
         /// Slot of the hotbar that the skill is bound to.
         slot: HotbarSlot,
+    },
+    /// Open the homunculus status/skill window.
+    OpenHomunculusWindow,
+    /// Open the homunculus skill list window.
+    OpenHomunculusSkillWindow,
+    /// Toggle the homunculus auto-feed option (`CZ_CONFIG` 0x02D8, type 3).
+    ToggleHomunculusAutoFeed,
+    /// Ask for confirmation before feeding the homunculus.
+    OpenHomunculusFeedConfirm,
+    /// Ask for confirmation before vaporizing the homunculus.
+    OpenHomunculusDeleteConfirm,
+    /// Confirmed: feed the homunculus.
+    ConfirmHomunculusFeed,
+    /// Confirmed: vaporize the homunculus.
+    ConfirmHomunculusDelete,
+    /// Dismiss the homunculus confirmation prompt.
+    CancelHomunculusConfirm,
+    /// Use one of the homunculus skills from the homunculus window.
+    UseHomunculusSkill {
+        skill_id: SkillId,
+        skill_type: SkillType,
+        level: SkillLevel,
+    },
+    /// Recall the homunculus to the player.
+    HomunculusMoveToMaster,
+    /// Feed the homunculus from the inventory.
+    HomunculusFeed,
+    /// Vaporize/delete the homunculus.
+    HomunculusVaporize,
+    /// Rename the homunculus.
+    HomunculusRename {
+        name: String,
+    },
+    /// Arm the next world click as a homunculus attack command.
+    BeginHomunculusAttack,
+    /// Send the armed homunculus attack at the clicked entity.
+    HomunculusAttack {
+        target_entity_id: EntityId,
     },
     /// Use a learned skill directly, e.g. by double clicking it in the skill
     /// tree. Skills that require a target start a target selection, self cast
@@ -446,6 +505,9 @@ pub enum InputEvent {
         /// Id of the skill to level up.
         skill_id: SkillId,
     },
+    /// Discard the skill points that were distributed in the skill window but
+    /// not applied yet.
+    ResetSkillPoints,
     /// Level up a skill.
     LevelUpSkills {
         /// List of skills to level up by one. This list is allowed to contain
@@ -553,6 +615,12 @@ pub enum InputEvent {
         /// does not have enough zeny.
         price: u32,
     },
+    /// Open the full item preview (image, description, stats) of a row in the
+    /// vending shop browse window.
+    OpenVendingShopItemInfo {
+        /// Seller cart slot from the shop list.
+        cart_index: InventoryIndex,
+    },
     /// Open or close the Rodex mailbox window. Opening also requests the inbox
     /// (`CZ_REQ_OPEN_MAILBOX2`, 0x0AC0).
     OpenMailboxWindow,
@@ -580,6 +648,14 @@ pub enum InputEvent {
     },
     /// Open or close the guild window. Only works while playing.
     ToggleGuildWindow,
+    /// Select a sidebar section of the guild window.
+    SetGuildTab {
+        tab: GuildTab,
+    },
+    /// Open/close the personal rates window (`ZC_PERSONAL_INFOMATION`).
+    TogglePersonalInfoWindow,
+    /// Ask the map server for the guild skill list (`CZ_REQ_GUILD_INFO` type 3).
+    RequestGuildSkills,
     /// Invite a character to the guild (`CZ_REQ_JOIN_GUILD2`, 0x0916).
     InviteToGuild {
         name: String,
@@ -598,6 +674,14 @@ pub enum InputEvent {
     /// Create a guild (`CZ_REQ_MAKE_GUILD`, 0x0165).
     CreateGuild {
         name: String,
+    },
+    /// Upload a new guild emblem (`CZ_REGISTER_GUILD_EMBLEM_IMG`, 0x0153).
+    ///
+    /// `emblem_data` is the emblem BMP, already validated/resized to 24x24 and
+    /// zlib compressed by
+    /// [`crate::world::guild_emblem::encode_emblem`].
+    ChangeGuildEmblem {
+        emblem_data: Vec<u8>,
     },
     /// Accept or decline a guild invitation (`CZ_JOIN_GUILD`, 0x016B).
     ReplyGuildInvite {
@@ -632,6 +716,8 @@ pub enum InputEvent {
     },
     /// Forget all player key binding overrides and restore the data defaults.
     ResetKeybinds,
+    /// Restore every interface window to the shipped default layout.
+    ResetWindowLayout,
     /// Turn the battle-mode keyboard routing on or off (`/bm`). `None` toggles
     /// the current value.
     ToggleBattleMode {
@@ -766,6 +852,21 @@ pub enum InputEvent {
     ToggleNavigationWindow,
     /// Open or close the monster database window.
     ToggleMonsterDatabaseWindow,
+    /// Open or close the hunting guide window.
+    ToggleHuntGuideWindow,
+    /// Switch the hunting guide between the best-now and all-grounds views.
+    /// Open or close the wardrobe window.
+    ToggleWardrobeWindow,
+    /// Open or close the aura picker window.
+    ToggleAuraWindow,
+    /// Set the local level-99 aura style (same as `/aura <style>`).
+    SetAuraStyle {
+        style: AuraStyle,
+    },
+    /// Select a headgear in the wardrobe window.
+    SelectWardrobeView {
+        view_id: u16,
+    },
     /// Claim the reward of a completed achievement (`CZ_REQ_ACH_REWARD`).
     ClaimAchievementReward {
         achievement_id: u32,

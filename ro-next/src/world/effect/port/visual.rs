@@ -41,10 +41,11 @@ use ro_next_audio::AudioEngine;
 
 use super::holder::PortedEffectHolder;
 use super::runtime::{EffectRuntime, PendingEffectLaunch};
-use super::sound_sink::AudioEffectSink;
+use super::sound_sink::{AudioEffectSink, SkillSoundSink};
 use crate::loaders::{ActionLoader, GameFileLoader, ImageType, SpriteLoader, TextureLoader};
 use crate::renderer::EffectRenderer;
 use crate::world::effect::EffectBase;
+use crate::world::skill_sound::SkillSoundPlayer;
 use crate::world::{Camera, PointLightManager};
 
 /// A live ported effect in the client's effect list.
@@ -56,6 +57,14 @@ pub struct PortedVisual {
     /// The client's audio engine. `None` in unit tests (no audio device); the
     /// recorded sounds are then dropped by [`PortedEffectHolder::update`].
     audio_engine: Option<Arc<AudioEngine<GameFileLoader>>>,
+    /// Client skill-sound lanes, used by [`SkillSoundSink`] when available so
+    /// the ported body's waves are deduplicated against the completion sound.
+    sound_player: Option<Arc<SkillSoundPlayer>>,
+    /// Entity the skill/status effect belongs to (sound lane + diagnostics).
+    owner_entity_id: Option<ragnarok_packets::EntityId>,
+    /// Skill id owning the sounds, so only a repeat of the same skill is
+    /// collapsed and other skills sharing the generic wave stay audible.
+    skill_id: Option<u16>,
     /// Assets already requested from the loader. Ported bodies launch their
     /// primitives over time, so the texture list grows after construction.
     /// Owned strings because a `.str` clip's texture names come from its
@@ -84,6 +93,10 @@ pub struct PortedVisual {
     sprite_loader: Option<Arc<SpriteLoader>>,
     action_loader: Option<Arc<ActionLoader>>,
     game_file_loader: Option<Arc<GameFileLoader>>,
+    /// When set, the effect follows this entity (id + spawn offset) every
+    /// frame. Entity-attached skill effects (Blessing on an ally, caster auras,
+    /// ...) must move with the character instead of staying where it was cast.
+    follow_owner: Option<(ragnarok_packets::EntityId, [f32; 3])>,
     /// Child visuals spawned since the last step, handed to the client's
     /// effect holder through `EffectBase::take_spawned_effects`.
     pending_effects: Vec<Box<dyn EffectBase + Send + Sync>>,
@@ -110,6 +123,9 @@ impl PortedVisual {
                 .with_game_file_loader(&game_file_loader),
             texture_loader: Some(texture_loader),
             audio_engine: None,
+            sound_player: None,
+            owner_entity_id: None,
+            skill_id: None,
             prefetched: HashSet::new(),
             gets_deleted: false,
             applied_tint: None,
@@ -118,6 +134,7 @@ impl PortedVisual {
             sprite_loader: Some(sprite_loader),
             action_loader: Some(action_loader),
             game_file_loader: Some(game_file_loader),
+            follow_owner: None,
             pending_effects: Vec::new(),
             launch_counter: 0,
         };
@@ -143,6 +160,24 @@ impl PortedVisual {
     /// by a status.
     pub fn status_key(&self) -> Option<crate::world::effect::StatusVisualKey> {
         self.status_key
+    }
+
+    /// Routes the ported body's sounds through the client's skill-sound
+    /// player, so they share a lane/duplicate window with the completion sound
+    /// of the same cast.
+    pub fn with_sound_player(mut self, player: Arc<SkillSoundPlayer>, entity_id: ragnarok_packets::EntityId, skill_id: u16) -> Self {
+        self.sound_player = Some(player);
+        self.owner_entity_id = Some(entity_id);
+        self.skill_id = Some(skill_id);
+        self
+    }
+
+    /// Makes the effect follow `entity_id`, keeping the world offset it was
+    /// spawned with. Used for entity-attached skill effects whose ported body
+    /// would otherwise stay at the cast position.
+    pub fn follow_owner(mut self, entity_id: ragnarok_packets::EntityId, offset: [f32; 3]) -> Self {
+        self.follow_owner = Some((entity_id, offset));
+        self
     }
 
     /// Attaches the client's audio engine, so the sounds the ported bodies
@@ -212,6 +247,9 @@ impl PortedVisual {
             holder,
             texture_loader: Some(texture_loader),
             audio_engine: self.audio_engine.clone(),
+            sound_player: self.sound_player.clone(),
+            owner_entity_id: self.owner_entity_id,
+            skill_id: self.skill_id,
             prefetched: HashSet::new(),
             gets_deleted: false,
             applied_tint: None,
@@ -220,6 +258,7 @@ impl PortedVisual {
             sprite_loader: self.sprite_loader.clone(),
             action_loader: self.action_loader.clone(),
             game_file_loader: self.game_file_loader.clone(),
+            follow_owner: None,
             pending_effects: Vec::new(),
             launch_counter: 0,
         };
@@ -293,19 +332,30 @@ impl PortedVisual {
 }
 
 impl EffectBase for PortedVisual {
-    fn update(&mut self, _entities: &[crate::world::Entity], delta_time: f32) -> bool {
+    fn update(&mut self, entities: &[crate::world::Entity], delta_time: f32) -> bool {
         if self.gets_deleted {
             return false;
         }
 
-        let alive = match &self.audio_engine {
-            Some(audio_engine) => {
+        if let Some((entity_id, offset)) = self.follow_owner
+            && let Some(entity) = entities.iter().find(|entity| entity.get_entity_id() == entity_id)
+        {
+            let position = entity.get_position();
+            self.holder.runtime_mut().position = [position.x + offset[0], position.y + offset[1], position.z + offset[2]];
+        }
+
+        let alive = match (&self.audio_engine, &self.sound_player, self.owner_entity_id, self.skill_id) {
+            (Some(_), Some(player), Some(entity_id), Some(skill_id)) => {
+                let mut sink = SkillSoundSink::new(player, entity_id, skill_id);
+                self.holder.update_with_sounds(delta_time as f64, &mut sink)
+            }
+            (Some(audio_engine), ..) => {
                 let mut sink = AudioEffectSink::new(audio_engine);
                 self.holder.update_with_sounds(delta_time as f64, &mut sink)
             }
             // No audio device (tests): the simulation still steps and drops
             // the sounds.
-            None => self.holder.update(delta_time as f64),
+            (None, ..) => self.holder.update(delta_time as f64),
         };
         self.prefetch_textures();
 
@@ -362,6 +412,8 @@ impl EffectBase for PortedVisual {
         let parent = entity.get_position();
         self.holder.runtime_mut().parent_position = Some([parent.x, parent.y, parent.z]);
 
+        let body_ghost = self.holder.runtime_mut().take_body_ghost();
+
         let runtime = self.holder.runtime();
 
         if let Some(channels) = runtime.parent_color {
@@ -388,6 +440,17 @@ impl EffectBase for PortedVisual {
         }
 
         apply_render_fields(entity, CasterRenderFields::read(runtime));
+
+        if let Some((color, alpha)) = body_ghost {
+            entity.add_body_ghost(color, alpha, client_tick);
+        }
+
+        // `render.flags & 8` is the official Assumptio pulse outline
+        // (`Player.cpp:1085`). The status reconciliation in
+        // `Client::update_status_auras` clears it when the status ends.
+        if runtime.parent_flags & 8 != 0 {
+            entity.set_status_pulse_outline(true);
+        }
     }
 
     /// Clears the tint this visual applied when the effect retires.
@@ -410,6 +473,10 @@ impl EffectBase for PortedVisual {
 
     fn mark_for_deletion(&mut self) {
         self.gets_deleted = true;
+    }
+
+    fn ported_effect_id(&self) -> Option<ragnarok_packets::EffectId> {
+        self.holder.effect()
     }
 
     fn status_visual_key(&self) -> Option<crate::world::effect::StatusVisualKey> {
@@ -484,10 +551,16 @@ struct CasterRenderFields {
     /// `unsigned char render.shrinkPhase` (`:121`, low byte of the
     /// `pulsePhaseState` union).
     shrink_phase: Option<u8>,
+    /// `unsigned char render.growPhase` (`:122`, high byte of the
+    /// `pulsePhaseState` union).
+    grow_phase: Option<u8>,
     /// `unsigned char render.outlineAlpha` (`:125`).
     outline_alpha: Option<u8>,
     /// `unsigned char render.runStartTick` (`:129`).
     run_start_tick: Option<u8>,
+    /// `unsigned int render.flags` of the current frame (cleared after every
+    /// frame by the official client).
+    flags: u32,
 }
 
 impl CasterRenderFields {
@@ -499,8 +572,10 @@ impl CasterRenderFields {
             effect_phase: runtime.parent_effect_phase,
             tint_phase: runtime.parent_tint_phase,
             shrink_phase: runtime.parent_shrink_phase,
+            grow_phase: runtime.parent_grow_phase,
             outline_alpha: runtime.parent_outline_alpha,
             run_start_tick: runtime.parent_run_start_tick,
+            flags: runtime.parent_flags,
         }
     }
 }
@@ -522,6 +597,10 @@ fn apply_render_fields(entity: &mut crate::world::Entity, fields: CasterRenderFi
         entity.set_render_shrink_phase(Some(phase));
     }
 
+    if let Some(phase) = fields.grow_phase {
+        entity.set_render_grow_phase(Some(phase));
+    }
+
     if let Some(alpha) = fields.outline_alpha {
         entity.set_render_outline_alpha(Some(alpha));
     }
@@ -529,6 +608,8 @@ fn apply_render_fields(entity: &mut crate::world::Entity, fields: CasterRenderFi
     if let Some(tick) = fields.run_start_tick {
         entity.set_render_run_start_tick(Some(tick));
     }
+
+    entity.set_render_flags(fields.flags);
 }
 
 /// Clears exactly the registers [`apply_render_fields`] installed.
@@ -545,6 +626,10 @@ fn clear_render_fields(entity: &mut crate::world::Entity, fields: CasterRenderFi
         entity.set_render_shrink_phase(None);
     }
 
+    if fields.grow_phase.is_some() {
+        entity.set_render_grow_phase(None);
+    }
+
     if fields.outline_alpha.is_some() {
         entity.set_render_outline_alpha(None);
     }
@@ -552,6 +637,8 @@ fn clear_render_fields(entity: &mut crate::world::Entity, fields: CasterRenderFi
     if fields.run_start_tick.is_some() {
         entity.set_render_run_start_tick(None);
     }
+
+    entity.set_render_flags(0);
 }
 
 #[cfg(test)]
@@ -565,6 +652,9 @@ mod tests {
             holder: PortedEffectHolder::new(effect, 1).expect("registered effect"),
             texture_loader: None,
             audio_engine: None,
+            sound_player: None,
+            owner_entity_id: None,
+            skill_id: None,
             prefetched: HashSet::new(),
             gets_deleted: false,
             applied_tint: None,
@@ -573,6 +663,7 @@ mod tests {
             sprite_loader: None,
             action_loader: None,
             game_file_loader: None,
+            follow_owner: None,
             pending_effects: Vec::new(),
             launch_counter: 0,
         }
@@ -674,6 +765,9 @@ mod tests {
                 .with_str_clips(clips),
             texture_loader: None,
             audio_engine: None,
+            sound_player: None,
+            owner_entity_id: None,
+            skill_id: None,
             prefetched: HashSet::new(),
             gets_deleted: false,
             applied_tint: None,
@@ -682,6 +776,7 @@ mod tests {
             sprite_loader: None,
             action_loader: None,
             game_file_loader: None,
+            follow_owner: None,
             pending_effects: Vec::new(),
             launch_counter: 0,
         };
@@ -738,6 +833,7 @@ mod tests {
         runtime.set_parent_effect_phase(14);
         runtime.set_parent_tint_phase(63);
         runtime.set_parent_shrink_phase(22);
+        runtime.set_parent_grow_phase(45);
         runtime.set_parent_outline_alpha(200);
         runtime.set_parent_run_start_tick(7);
 
@@ -745,8 +841,10 @@ mod tests {
             effect_phase: Some(14),
             tint_phase: Some(63),
             shrink_phase: Some(22),
+            grow_phase: Some(45),
             outline_alpha: Some(200),
             run_start_tick: Some(7),
+            flags: runtime.parent_flags,
         });
     }
 

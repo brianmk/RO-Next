@@ -366,21 +366,15 @@ impl Client {
     }
 
     pub(crate) fn update_level_99_auras(&mut self) {
-        let style = *self.client_state.follow(client_state().interface_settings().level_99_aura_style());
+        let fallback_style = *self
+            .client_state
+            .follow(client_state().interface_settings().level_99_aura_style());
 
-        self.level_99_aura_style_cell.store(style.encode(), Ordering::Relaxed);
-
-        if style == AuraStyle::Off {
-            for entity_id in self.level_99_aura_entities.drain() {
-                self.effect_holder.remove_unit(entity_id);
-            }
-
-            return;
-        }
+        self.level_99_aura_style_cell.store(fallback_style.encode(), Ordering::Relaxed);
 
         let mut valid_entities = HashSet::new();
 
-        let player_ids: Vec<(EntityId, Point3<f32>, usize, bool)> = self
+        let player_ids: Vec<(EntityId, Point3<f32>, usize, bool, Option<AuraStyle>, Option<u16>)> = self
             .client_state
             .follow(client_state().entities())
             .iter()
@@ -394,38 +388,108 @@ impl Client {
                         entity.get_position(),
                         level,
                         entity.is_transcendent_job(),
+                        entity.aura_style(),
+                        self.level_99_premade_auras.get(&entity.get_entity_id()).copied(),
                     )
                 })
             })
             .collect();
 
-        for (entity_id, position, level, transcendent) in player_ids {
-            valid_entities.insert(entity_id);
+        for (entity_id, position, level, transcendent, server_style, premade_id) in player_ids {
+            if let Some(premade_id) = premade_id {
+                if crate::world::premade_aura_style(premade_id).is_none() {
+                    self.level_99_premade_auras.remove(&entity_id);
+                } else {
+                    valid_entities.insert(entity_id);
 
-            if self.level_99_aura_entities.contains(&entity_id) {
+                    // A legacy aura (or a previously spawned premade style)
+                    // must be retired before the new theme is attached.
+                    let style_changed = self.level_99_premade_spawned.get(&entity_id).copied() != Some(premade_id);
+                    if self.level_99_aura_entities.contains(&entity_id) && !style_changed {
+                        continue;
+                    }
+                    if self.level_99_aura_entities.remove(&entity_id) {
+                        self.effect_holder.remove_unit(entity_id);
+                    }
+                    self.level_99_aura_style_cells.remove(&entity_id);
+                    self.level_99_premade_spawned.remove(&entity_id);
+
+                    let Some(style) = crate::world::premade_aura_style(premade_id) else {
+                        continue;
+                    };
+                    let center = crate::world::EffectCenter::Entity(entity_id, position);
+                    let Some(effect) = crate::world::PremadeAura::new(*style, &self.texture_loader, center) else {
+                        continue;
+                    };
+
+                    crate::logging::log_debug!(
+                        "aura: created premade style {} ({}) for entity {:?}",
+                        premade_id,
+                        style.name,
+                        entity_id
+                    );
+                    self.effect_holder.add_unit(Box::new(effect), entity_id);
+                    self.level_99_aura_entities.insert(entity_id);
+                    self.level_99_premade_spawned.insert(entity_id, premade_id);
+                    continue;
+                }
+            } else if self.level_99_premade_spawned.remove(&entity_id).is_some() {
+                if self.level_99_aura_entities.remove(&entity_id) {
+                    self.effect_holder.remove_unit(entity_id);
+                }
+            }
+
+            let style = server_style.unwrap_or(fallback_style);
+
+            if style == AuraStyle::Off {
+                if self.level_99_aura_entities.remove(&entity_id) {
+                    self.effect_holder.remove_unit(entity_id);
+                }
+                self.level_99_aura_style_cells.remove(&entity_id);
                 continue;
             }
 
-            let Some(mut aura) = crate::world::Aura::new(self.level_99_aura_style_cell.clone(), level, transcendent, &self.texture_loader)
-            else {
+            valid_entities.insert(entity_id);
+
+            let has_server_cell = self.level_99_aura_style_cells.contains_key(&entity_id);
+            if self.level_99_aura_entities.contains(&entity_id) {
+                // A server style arriving after the aura was created with the
+                // local fallback needs a per-entity cell; drop the old effect
+                // so it is recreated below with the right one.
+                if server_style.is_some() && !has_server_cell {
+                    self.effect_holder.remove_unit(entity_id);
+                    self.level_99_aura_entities.remove(&entity_id);
+                } else {
+                    continue;
+                }
+            }
+
+            let style_cell = match server_style {
+                Some(_) => self
+                    .level_99_aura_style_cells
+                    .entry(entity_id)
+                    .or_insert_with(|| Arc::new(AtomicU8::new(style.encode())))
+                    .clone(),
+                None => self.level_99_aura_style_cell.clone(),
+            };
+            style_cell.store(style.encode(), Ordering::Relaxed);
+
+            let Some(mut aura) = crate::world::Aura::new(style_cell, level, transcendent, &self.texture_loader) else {
                 continue;
             };
 
             crate::logging::log_debug!(
-                "level-99 aura: created for entity {:?} (level {}, transcendent {})",
+                "level-99 aura: created for entity {:?} (level {}, transcendent {}, style {:?})",
                 entity_id,
                 level,
-                transcendent
+                transcendent,
+                style
             );
             aura.attach_to_entity(entity_id, position);
             self.effect_holder.add_unit(Box::new(aura), entity_id);
             self.level_99_aura_entities.insert(entity_id);
         }
 
-        // Forget auras of entities that are no longer valid (despawned, dead or
-        // below the level threshold). The effect removes itself on its next
-        // update; removing the id here only makes sure it is re-created when
-        // the entity becomes eligible again.
         let stale = self
             .level_99_aura_entities
             .iter()
@@ -434,6 +498,8 @@ impl Client {
             .collect::<Vec<_>>();
         for entity_id in stale {
             self.level_99_aura_entities.remove(&entity_id);
+            self.level_99_aura_style_cells.remove(&entity_id);
+            self.level_99_premade_spawned.remove(&entity_id);
         }
     }
 
@@ -454,6 +520,50 @@ impl Client {
     pub(crate) fn update_status_auras(&mut self) {
         self.status_aura_frame = self.status_aura_frame.wrapping_add(1);
         let frame = self.status_aura_frame;
+
+        // Official `CPc::ApplyLayerEffects` enables the white pulse outline
+        // while EFST_ASSUMPTIO / EFST_ASSUMPTIO2 is active. It is a render
+        // flag, not a spawned aura; reconcile it before the glow pass so an
+        // ended status clears the outline immediately.
+        let pulse_entity_ids: HashSet<u32> = {
+            let statuses = self.client_state.follow(client_state().status_effects());
+            statuses
+                .effects()
+                .iter()
+                .filter(|status| matches!(status.status_index(), 110 | 473))
+                .map(|status| status.entity_id())
+                .collect()
+        };
+
+        // EFST_SOULLINK (149): the linked character gets the same style of
+        // character-only fill as the night moon, but stronger and blue.
+        let soul_link_entity_ids: HashSet<u32> = {
+            let statuses = self.client_state.follow(client_state().status_effects());
+            statuses
+                .effects()
+                .iter()
+                .filter(|status| status.status_index() == 149)
+                .map(|status| status.entity_id())
+                .collect()
+        };
+        {
+            let entities = self.client_state.follow_mut(client_state().entities());
+            for entity in entities.iter_mut() {
+                // The server can expose Assumptio through EFST 110/473 or
+                // the classic actor option bit 0x800 (`OPT3_ASSUMPTIO`); the
+                // official client checks the option as well.
+                let active = (pulse_entity_ids.contains(&entity.get_entity_id().0) || entity.effect_state() & 0x800 != 0)
+                    && !entity.is_dead()
+                    && !entity.is_fading();
+                entity.set_status_pulse_outline(active);
+
+                let soul_linked = soul_link_entity_ids.contains(&entity.get_entity_id().0) && !entity.is_dead() && !entity.is_fading();
+                // The blue multiply lives in the EFST 149 BodyTint; this light
+                // only adds a little brightness so the tinted sprite still
+                // reads as lit. Additive, low strength, no full-screen blue.
+                entity.set_extra_light(soul_linked.then_some(Color::rgba(0.35, 0.50, 1.0, 0.144)));
+            }
+        }
 
         let statuses = self.client_state.follow(client_state().status_effects());
         let entities = self.client_state.follow(client_state().entities());
@@ -562,7 +672,11 @@ impl Client {
                         continue;
                     };
                     let offset = match anchor {
-                        crate::world::StatusVisualAnchor::Body => cgmath::Vector3::new(0.0, 0.0, 0.0),
+                        // Body auras (Maximize Power, Adrenaline, Two Hand
+                        // Quicken) are drawn from the actor's feet origin;
+                        // lift them to the middle of the body so they read as
+                        // a character aura instead of a plane on the ground.
+                        crate::world::StatusVisualAnchor::Body => cgmath::Vector3::new(0.0, 12.0, 0.0),
                         crate::world::StatusVisualAnchor::Overhead => cgmath::Vector3::new(0.0, 20.0, 0.0),
                         crate::world::StatusVisualAnchor::Ground => cgmath::Vector3::new(0.0, 1.0, 0.0),
                     };
@@ -745,9 +859,61 @@ impl Client {
                     skill_id,
                     skill_type,
                     level,
+                    homunculus: false,
                 },
             }),
         }
+    }
+
+    /// Uses a homunculus skill selected in the homunculus window.
+    ///
+    /// The server dispatches the skill by its id (`SKILL_CHK_HOMUN` in
+    /// `clif_parse_UseSkillToId`), so the client sends the ordinary
+    /// `CZ_USE_SKILL` packets; only the source position/range checks differ.
+    pub(crate) fn use_homunculus_skill(&mut self, skill_id: SkillId, skill_type: SkillType, level: SkillLevel, _client_tick: ClientTick) {
+        match skill_type {
+            SkillType::Passive => self.push_localized_chat(client_state().localization().chat_skill_passive(), &[(
+                "skill",
+                &skill_id.0.to_string(),
+            )]),
+            SkillType::SelfCast => {
+                if let Some(entity_id) = self.homunculus_entity_id() {
+                    let _ = self.networking_system.cast_skill(skill_id, level, entity_id);
+                }
+            }
+            skill_type => self.interface.set_mouse_mode(MouseMode::Custom {
+                mode: MouseInputMode::TargetSkill {
+                    slot: None,
+                    skill_id,
+                    skill_type,
+                    level,
+                    homunculus: true,
+                },
+            }),
+        }
+    }
+
+    /// Returns the actor id of the local player's homunculus.
+    ///
+    /// The authoritative id comes from `ZC_CHANGESTATE_MER` (0x0230, state `0`).
+    /// Only when the server has not sent that yet (e.g. old captures) fall back
+    /// to matching the homunculus name from `ZC_PROPERTY_HOMUN`; names are not
+    /// unique across players, so that fallback can pick another player's
+    /// homunculus and must stay a last resort.
+    pub(crate) fn homunculus_entity_id(&self) -> Option<EntityId> {
+        let companion = self.client_state.follow(client_state().companion());
+        if let Some(entity_id) = companion.homunculus_entity_id {
+            return Some(entity_id);
+        }
+
+        let name = &companion.homunculus.as_ref()?.name;
+        self.client_state
+            .follow(client_state().entities())
+            .iter()
+            .find(|entity| {
+                entity.get_entity_type() == EntityType::Homunculus && entity.get_details().map(String::as_str) == Some(name.as_str())
+            })
+            .map(|entity| entity.get_entity_id())
     }
 
     /// Casts a self-cast skill at the local player.
@@ -763,5 +929,156 @@ impl Client {
         } else {
             let _ = self.networking_system.cast_skill(skill_id, level, entity_id);
         }
+    }
+}
+
+/// Per-entity footprint step state of `CPlayer::UpdateFootprints(2)`
+/// (`RagEffect.cpp:17077-17150`).
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct FootprintTrack {
+    /// `footprintCounter`: advances once per frame and wraps at
+    /// `2 * interval`; a decal is spawned on `interval` and `2 * interval`.
+    counter: i32,
+    /// The actor position of the previous frame (the official
+    /// `render.position` delta).
+    last_position: Option<Point3<f32>>,
+}
+
+/// `(interval, left effect, right effect)` of the two `UpdateFootprints`
+/// kinds: interval 12 walk / 7 run, `EF_FOOT`/`EF_FOOT2` and
+/// `EF_FOOT3`/`EF_FOOT4` (`RagEffect.cpp:17077-17150`).
+fn footprint_kind(running: bool) -> (i32, ragnarok_packets::EffectId, ragnarok_packets::EffectId) {
+    if running {
+        (7, ragnarok_packets::EffectId::Foot3, ragnarok_packets::EffectId::Foot4)
+    } else {
+        (12, ragnarok_packets::EffectId::Foot, ragnarok_packets::EffectId::Foot2)
+    }
+}
+
+impl Client {
+    /// Spawns the official walking/running footprint decals.
+    ///
+    /// `CPlayer::Render` calls `UpdateFootprints(1)` for a chase-walking
+    /// player (`Player.cpp:2294-2297`) and `UpdateFootprints(2)` while the
+    /// run flag `render.flags & 0x8000` is set
+    /// (`RagEffect.cpp:17077-17150`). The two variants differ in interval
+    /// (12 walk / 7 run) and dummy effect (`EF_FOOT` 326 + `EF_FOOT2` 327
+    /// walk, `EF_FOOT3` 447 + `EF_FOOT4` 448 run); the left/right decal
+    /// alternates on the two spawn frames of each interval pair. The launch
+    /// angle is the movement direction plus 135 degrees.
+    pub(crate) fn update_footprints(&mut self) {
+        self.footprint_frame = self.footprint_frame.wrapping_add(1);
+        let frame = self.footprint_frame;
+
+        let mut spawns: Vec<(ragnarok_packets::EffectId, Point3<f32>, i16, u64)> = Vec::new();
+        let mut live: HashSet<EntityId> = HashSet::new();
+
+        {
+            let entities = self.client_state.follow(client_state().entities());
+
+            for entity in entities.iter() {
+                let entity_id = entity.get_entity_id();
+
+                if !matches!(entity.get_entity_type(), EntityType::Player) || entity.is_dead() || entity.is_fading() {
+                    continue;
+                }
+
+                live.insert(entity_id);
+
+                let position = entity.get_position();
+                // `CPc::Render` (`Player.cpp:2294-2298`) only runs the walking
+                // footprint pass while `IsChaseWalking(stateFlags)` is set
+                // (state flag bit 14 / `OPTION_CHASEWALK`, `0x4000`), and the
+                // running pass only while `render.flags & 0x8000` (the `EF_RUN`
+                // body of TK_RUN) is set. A normally walking player leaves no
+                // footprints.
+                let chase_walking = entity.effect_state() & 0x4000 != 0;
+                let running = entity.render_flags() & 0x8000 != 0;
+
+                if !chase_walking && !running {
+                    let track = self.footprint_tracks.entry(entity_id).or_default();
+                    track.counter = 0;
+                    track.last_position = Some(position);
+
+                    continue;
+                }
+
+                let moving = entity.is_moving();
+                let (interval, left_effect, right_effect) = footprint_kind(running);
+
+                let distance = {
+                    let track = self.footprint_tracks.entry(entity_id).or_default();
+                    track.counter += 1;
+
+                    if track.counter > interval * 2 {
+                        track.counter = 1;
+                    }
+
+                    let previous = track.last_position.replace(position);
+
+                    if !moving {
+                        // The official counter resets through the wrap when the
+                        // actor is not chasing-walking; do not emit a decal and
+                        // restart the step cycle.
+                        track.counter = 0;
+                        continue;
+                    }
+
+                    let spawn = track.counter == interval || track.counter == interval * 2;
+                    // The official run branch also requires
+                    // `runStartTick > interval` (`RagEffect.cpp:17077-17150`),
+                    // so the first steps of a fresh `EF_RUN` leave no decal.
+                    let run_ready = !running || entity.render_run_start_tick().is_some_and(|tick| i32::from(tick) > interval);
+
+                    if !spawn || !run_ready {
+                        continue;
+                    }
+
+                    previous.map(|previous| (previous, position.x - previous.x, position.z - previous.z))
+                };
+
+                let Some((previous, dx, dz)) = distance else {
+                    continue;
+                };
+
+                if dx == 0.0 && dz == 0.0 {
+                    continue;
+                }
+
+                // `direction` is the compass angle of the movement delta and
+                // the decal is rotated by 135 degrees, like the official
+                // `Math::GetDirection` loop.
+                let direction = dx.atan2(dz).to_degrees().rem_euclid(360.0);
+                let angle = (direction + 135.0).rem_euclid(360.0) as i16;
+                let left = self
+                    .footprint_tracks
+                    .get(&entity_id)
+                    .map(|track| track.counter == interval)
+                    .unwrap_or(true);
+
+                let effect = if left { left_effect } else { right_effect };
+
+                let seed = frame ^ (u64::from(entity_id.0) << 32) ^ (u64::from(angle as u16) << 16);
+                spawns.push((effect, previous, angle, seed));
+            }
+        }
+
+        self.footprint_tracks.retain(|entity_id, _| live.contains(entity_id));
+
+        for (effect, position, angle, seed) in spawns {
+            self.spawn_ported_effect_rotated(effect, position, None, None, seed, angle);
+        }
+    }
+}
+
+#[cfg(test)]
+mod footprint_tests {
+    use super::footprint_kind;
+    use ragnarok_packets::EffectId;
+
+    #[test]
+    fn footprint_kinds_match_the_official_interval_and_effects() {
+        assert_eq!(footprint_kind(false), (12, EffectId::Foot, EffectId::Foot2));
+        assert_eq!(footprint_kind(true), (7, EffectId::Foot3, EffectId::Foot4));
     }
 }

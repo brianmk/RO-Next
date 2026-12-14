@@ -19,7 +19,13 @@ const BLOCK_SIZE: usize = 8;
 
 /// Decrypts a file using the appropriate decryption method.
 pub fn decrypt_file(file_information: &FileTableRow, data: &mut [u8]) {
-    if let Some((is_limited_crypt, cycle)) = determine_encryption_scheme(file_information.flags, file_information.compressed_size) {
+    decrypt_file_data(file_information.flags, file_information.compressed_size, data);
+}
+
+/// Decrypts file data from its raw flags/size (GRF 0x300 entries are read
+/// into a local struct, so they cannot hand over a `FileTableRow`).
+pub fn decrypt_file_data(flags: u8, compressed_size: u32, data: &mut [u8]) {
+    if let Some((is_limited_crypt, cycle)) = determine_encryption_scheme(flags, compressed_size) {
         decrypt_data(data, is_limited_crypt, cycle);
     }
 }

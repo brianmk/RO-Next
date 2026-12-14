@@ -17,7 +17,7 @@
 
 use ragnarok_packets::{
     AccountId, CharacterId, GuildAllianceInfo, GuildInfoPacket, GuildMemberInfo, GuildMemberPositionChangedEntry,
-    GuildPositionChangedEntry, GuildPositionInfoEntry, GuildPositionNameEntry, JobId,
+    GuildPositionChangedEntry, GuildPositionInfoEntry, GuildPositionNameEntry, GuildSkillEntry, JobId,
 };
 use ro_next_interface::element::StateElement;
 use rust_state::RustState;
@@ -101,6 +101,18 @@ pub struct GuildAlliance {
     pub antagonist: bool,
 }
 
+/// Whether one raw alliance row can be a real guild reference.
+///
+/// Unused rows of the fixed alliance array arrive with zero/random bytes; a
+/// zero guild id, a relation other than ally/antagonist, an empty name or one
+/// containing control/UTF-8 replacement characters marks them as garbage.
+fn is_plausible_alliance(guild_id: u32, relation: u32, name: &str) -> bool {
+    guild_id != 0
+        && relation <= 1
+        && !name.trim().is_empty()
+        && !name.chars().any(|character| character.is_control() || character == '\u{FFFD}')
+}
+
 /// An open guild invitation waiting for the local player to accept or decline.
 #[derive(Debug, Clone, Default, RustState, StateElement)]
 pub struct GuildInviteRequest {
@@ -108,9 +120,47 @@ pub struct GuildInviteRequest {
     pub guild_name: String,
 }
 
+/// Section of the guild window selected in its sidebar.
+///
+/// The source client's guild window is organized as a sidebar of sections
+/// (overview, members, ranks, skills, notice) instead of one long column. The
+/// selection is UI state, so it lives with the rest of the guild state and is
+/// reset together with it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, RustState, StateElement)]
+pub enum GuildTab {
+    #[default]
+    Overview,
+    Members,
+    Ranks,
+    Skills,
+    Notice,
+}
+
+impl GuildTab {
+    pub const ALL: [GuildTab; 5] = [
+        GuildTab::Overview,
+        GuildTab::Members,
+        GuildTab::Ranks,
+        GuildTab::Skills,
+        GuildTab::Notice,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Overview => "Overview",
+            Self::Members => "Members",
+            Self::Ranks => "Ranks",
+            Self::Skills => "Skills",
+            Self::Notice => "Notice",
+        }
+    }
+}
+
 /// State of the guild the local player is in.
 #[derive(RustState, StateElement)]
 pub struct Guild {
+    /// Sidebar section currently shown in the guild window.
+    pub tab: GuildTab,
     /// Guild id from `ZC_GUILD_INFO`, `0` when unknown.
     pub guild_id: u32,
     pub name: String,
@@ -137,6 +187,10 @@ pub struct Guild {
     pub members: Vec<GuildMember>,
     pub positions: Vec<GuildPosition>,
     pub alliances: Vec<GuildAlliance>,
+    /// Guild skills from `ZC_GUILD_SKILLINFO` (menu type 3).
+    pub skills: Vec<GuildSkillEntry>,
+    /// Unspent guild skill points from `ZC_GUILD_SKILLINFO`.
+    pub skill_points: u16,
     /// Whether `ZC_GUILD_INFO` was received for this map session.
     pub has_info: bool,
     /// Local account id, set when the character is selected.
@@ -164,6 +218,7 @@ pub struct Guild {
 impl Default for Guild {
     fn default() -> Self {
         Self {
+            tab: GuildTab::default(),
             guild_id: 0,
             name: String::new(),
             level: 0,
@@ -186,6 +241,8 @@ impl Default for Guild {
             members: Vec::new(),
             positions: Vec::new(),
             alliances: Vec::new(),
+            skills: Vec::new(),
+            skill_points: 0,
             has_info: false,
             local_account_id: None,
             local_character_id: None,
@@ -202,6 +259,11 @@ impl Default for Guild {
 }
 
 impl Guild {
+    /// Selects a sidebar section of the guild window.
+    pub fn select_tab(&mut self, tab: GuildTab) {
+        self.tab = tab;
+    }
+
     /// Resets all guild data, including the local ids and text inputs.
     pub fn reset(&mut self) {
         *self = Self::default();
@@ -335,6 +397,31 @@ impl Guild {
         self.master_character_id = information.master_character_id;
         self.has_info = true;
         self.refresh_master_name();
+    }
+
+    /// Replaces the guild skill list from `ZC_GUILD_SKILLINFO`.
+    pub fn apply_skills(&mut self, skill_points: u16, skills: &[GuildSkillEntry]) {
+        self.skill_points = skill_points;
+        self.skills = skills.to_vec();
+    }
+
+    /// Text block for the guild window's skill section.
+    pub fn skill_list_text(&self) -> String {
+        if self.skills.is_empty() {
+            return format!("Guild skills: none loaded (skill points: {})", self.skill_points);
+        }
+
+        let mut text = format!("Guild skills (skill points: {})\n", self.skill_points);
+        for skill in &self.skills {
+            text.push_str(&format!(
+                "{}  Lv {}{}  SP {}\n",
+                skill.name.trim(),
+                skill.level,
+                if skill.upgradable != 0 { "..." } else { "" },
+                skill.spell_point_cost
+            ));
+        }
+        text
     }
 
     /// Replaces the member list from `ZC_MEMBERMGR_INFO`, keeping the names
@@ -493,8 +580,13 @@ impl Guild {
 
     /// Applies `ZC_MYGUILD_BASIC_INFO`.
     pub fn apply_alliances(&mut self, alliances: &[GuildAllianceInfo]) {
+        // rAthena's `ZC_MYGUILD_BASIC_INFO` starts its packet length at
+        // `sizeof(struct)`, which already covers the full fixed alliance array,
+        // so the client receives unused trailing slots filled with uninitialized
+        // bytes. Keep only rows that look like a real guild reference.
         self.alliances = alliances
             .iter()
+            .filter(|alliance| is_plausible_alliance(alliance.guild_id, alliance.relation, &alliance.name))
             .map(|alliance| GuildAlliance {
                 guild_id: alliance.guild_id,
                 name: alliance.name.trim().to_owned(),
@@ -702,6 +794,37 @@ mod tests {
     };
 
     use super::*;
+
+    #[test]
+    fn unused_alliance_slots_are_dropped() {
+        let mut guild = Guild::default();
+        guild.apply_alliances(&[
+            GuildAllianceInfo {
+                relation: 0,
+                guild_id: 12,
+                name: "Friendly".to_owned(),
+            },
+            GuildAllianceInfo {
+                relation: 0,
+                guild_id: 0,
+                name: String::new(),
+            },
+            GuildAllianceInfo {
+                relation: 1,
+                guild_id: 0,
+                name: "\u{FFFD}\u{FFFD}".to_owned(),
+            },
+            GuildAllianceInfo {
+                relation: 9,
+                guild_id: 34,
+                name: "Bad relation".to_owned(),
+            },
+        ]);
+
+        assert_eq!(guild.alliances.len(), 1);
+        assert_eq!(guild.alliances[0].name, "Friendly");
+        assert!(!guild.alliances[0].antagonist);
+    }
 
     fn info() -> GuildInfoPacket {
         GuildInfoPacket {
@@ -980,5 +1103,22 @@ mod tests {
             "invite, expel"
         );
         assert_eq!(permission_text(0x1FF), "invite, expel, storage");
+    }
+
+    #[test]
+    fn guild_tabs_have_labels_and_can_be_selected() {
+        assert_eq!(GuildTab::default(), GuildTab::Overview);
+        assert_eq!(GuildTab::ALL.len(), 5);
+
+        for tab in GuildTab::ALL {
+            assert!(!tab.label().is_empty());
+        }
+
+        let mut guild = Guild::default();
+        guild.select_tab(GuildTab::Ranks);
+        assert_eq!(guild.tab, GuildTab::Ranks);
+
+        guild.reset();
+        assert_eq!(guild.tab, GuildTab::Overview, "reset returns to the overview");
     }
 }

@@ -391,7 +391,11 @@ where
                                     }
                                     Err(_) => RequestServerTickPacket::new(ClientTick(100)),
                                 },
-                                Duration::from_secs(10),
+                                // Keep the client clock close to the server clock.
+                                // Under WoE load the map server's tick drifts and a
+                                // 10 s interval left cast bars/cooldowns visibly
+                                // desynced; the request is a tiny packet.
+                                Duration::from_secs(2),
                                 false,
                                 thread_time_synchronization.clone(),
                             ));
@@ -502,6 +506,12 @@ where
         Callback: PacketCallback,
     {
         let mut stream = TcpStream::connect(address).await.map_err(|_| NetworkTaskError::FailedToConnect)?;
+        // RO sends many tiny packets (walk confirmations, damage, skill acks).
+        // Nagle would batch them up to ~40 ms; latency matters far more than
+        // the few saved bytes during WoE.
+        if let Err(error) = stream.set_nodelay(true) {
+            eprintln!("[network] could not disable Nagle: {error}");
+        }
         let mut interval = tokio::time::interval(ping_frequency);
         // A tokio interval fires immediately on the first tick, which would race the
         // ping against the login packet. rAthena's map server requires the first read
@@ -1019,6 +1029,11 @@ where
         }
     }
 
+    /// Opt in to the RO-Next per-entity aura packets.
+    pub fn request_aura_styles(&mut self) -> Result<(), NotConnectedError> {
+        self.send_map_server_packet(AuraStyleRequestPacket::default())
+    }
+
     pub fn map_loaded(&mut self) -> Result<(), NotConnectedError> {
         match self.map_server_packet_version()? {
             SupportedPacketVersion::_20220406 => self.send_map_server_packet(MapLoadedPacket::default()),
@@ -1108,6 +1123,17 @@ where
         }
     }
 
+    /// Uploads a new guild emblem (`CZ_REGISTER_GUILD_EMBLEM_IMG`, `0x0153`).
+    ///
+    /// `emblem_data` is the emblem BMP, zlib compressed (see the client's guild
+    /// emblem encoder). Only the guild master may
+    /// change the emblem; the map server validates and rejects it otherwise.
+    pub fn change_guild_emblem(&mut self, emblem_data: Vec<u8>) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(GuildEmblemChangePacket::new(emblem_data)),
+        }
+    }
+
     /// Requests the guild window tab/master mask
     /// (`CZ_REQ_GUILD_MENUINTERFACE`, `0x014D`).
     pub fn request_guild_menu_interface(&mut self) -> Result<(), NotConnectedError> {
@@ -1120,6 +1146,13 @@ where
     ///
     /// `menu` is the rAthena `clif_parse_GuildRequestInfo` type: 0 = basic
     /// info, 1 = members, 2 = positions, 3 = skills, 4 = expulsion list.
+    /// Looks up a character name (`CZ_CHECKNAME1`, 0x0A13).
+    pub fn check_name(&mut self, name: String) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(CheckNameRequestPacket { name }),
+        }
+    }
+
     pub fn request_guild_info(&mut self, menu: u32) -> Result<(), NotConnectedError> {
         match self.map_server_packet_version()? {
             SupportedPacketVersion::_20220406 => self.send_map_server_packet(GuildMenuRequestPacket { menu }),
@@ -1202,6 +1235,20 @@ where
     pub fn player_attack(&mut self, entity_id: EntityId) -> Result<(), NotConnectedError> {
         match self.map_server_packet_version()? {
             SupportedPacketVersion::_20220406 => self.send_map_server_packet(RequestActionPacket::new(entity_id, Action::Attack)),
+        }
+    }
+
+    /// Sits the player down (`/sit`).
+    pub fn player_sit(&mut self, entity_id: EntityId) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(RequestActionPacket::new(entity_id, Action::SitDown)),
+        }
+    }
+
+    /// Stands the player up (`/stand`).
+    pub fn player_stand(&mut self, entity_id: EntityId) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(RequestActionPacket::new(entity_id, Action::StandUp)),
         }
     }
 
@@ -1642,6 +1689,56 @@ where
         }
     }
 
+    /// Makes the local homunculus attack `target_id`.
+    pub fn homunculus_attack(&mut self, homunculus_id: EntityId, target_id: EntityId) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(HomunculusAttackPacket {
+                homunculus_id,
+                target_id,
+                action_type: 1,
+            }),
+        }
+    }
+
+    /// Recalls the local homunculus to the player (`CZ_REQUEST_MOVETOOWNER`).
+    pub fn homunculus_move_to_master(&mut self, homunculus_id: EntityId) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(HomunculusMoveToMasterPacket { homunculus_id }),
+        }
+    }
+
+    /// Renames the local homunculus (`CZ_CHANGE_HOMUN_NAME`).
+    pub fn homunculus_rename(&mut self, name: String) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(HomunculusRenamePacket { name }),
+        }
+    }
+
+    /// Sends a homunculus menu command (`CZ_COMMAND_MER`).
+    ///
+    /// `command`: `0` information, `1` feed, `2` delete/vaporize.
+    pub fn homunculus_command(&mut self, command: u8) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(HomunculusCommandPacket {
+                command_type: 0,
+                command,
+            }),
+        }
+    }
+
+    /// Requests a configuration change (`CZ_CONFIG`, 0x02D8).
+    ///
+    /// `config_type` uses the rAthena `e_config_type`: `2` = pet auto-feed,
+    /// `3` = homunculus auto-feed.
+    pub fn set_configuration(&mut self, config_type: u32, value: bool) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(ClientConfigurationPacket {
+                config_type,
+                value: u32::from(value),
+            }),
+        }
+    }
+
     pub fn cast_skill(&mut self, skill_id: SkillId, skill_level: SkillLevel, entity_id: EntityId) -> Result<(), NotConnectedError> {
         match self.map_server_packet_version()? {
             SupportedPacketVersion::_20220406 => {
@@ -1929,6 +2026,16 @@ where
     pub fn set_hotkey_data(&mut self, tab: HotbarTab, index: HotbarSlot, hotkey_data: HotkeyData) -> Result<(), NotConnectedError> {
         match self.map_server_packet_version()? {
             SupportedPacketVersion::_20220406 => self.send_map_server_packet(SetHotkeyData2Packet::new(tab, index, hotkey_data)),
+        }
+    }
+
+    /// Persists which server row of a hotkey tab is shown first.
+    ///
+    /// Sent by `Ctrl+F12` (`CZ_SHORTCUTKEYBAR_ROTATE2`, 0x0B22) so the next
+    /// login restores the same rotated bar.
+    pub fn set_hotkey_row_shift(&mut self, tab: HotbarTab, rowshift: u8) -> Result<(), NotConnectedError> {
+        match self.map_server_packet_version()? {
+            SupportedPacketVersion::_20220406 => self.send_map_server_packet(RotateHotkeyBarPacket::new(tab, rowshift)),
         }
     }
 

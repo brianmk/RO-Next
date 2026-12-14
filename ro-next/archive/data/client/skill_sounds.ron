@@ -25,7 +25,7 @@
         "effect\\em_spell_enchanting.wav",
     ],
     // Hand-curated overrides of `tools/data/skill_sounds_custom.ron`.
-    // Hand-curated, archive-verified skill cast sound overrides: Hammer Fall, Warp Portal, Increase AGI, Angelus, Blessing, Concentration and Blitz Beat
+    // Hand-curated, archive-verified skill cast sound overrides: Hammer Fall, Warp Portal, Increase AGI, Angelus, Blessing, Concentration, Blitz Beat, Occult Impaction, Spiral Pierce and Advanced Adrenaline Rush
     curated: [
         (skill: 24, files: ["effect\\ef_sight.wav"]),
         (skill: 27, files: ["effect\\ef_readyportal.wav", "effect\\ef_portal.wav"]),
@@ -37,6 +37,8 @@
         (skill: 114, files: ["effect\\black_maximize_power_circle.wav", "effect\\black_maximize_power_sword.wav", "effect\\black_maximize_power_sword_bic.wav"]),
         (skill: 129, files: ["effect\\hunter_blitzbeat_1st.wav"]),
         (skill: 266, files: ["effect\\mon_탄지신통.wav"]),
+        (skill: 397, files: ["_hit_spear.wav", "permeter_attack.wav", "effect\\ef_magnumbreak.wav"]),
+        (skill: 459, files: ["effect\\black_adrenalinerush_b.wav", "effect\\black_adrenalinerush_a.wav"]),
     ],
     // Official per-skill sounds generated from the effect table.
     sounds: [
@@ -195,7 +197,6 @@
         (skill: 390, files: ["effect\\kyrie_guard.wav"]),
         (skill: 394, files: ["effect\\애로우 발칸.wav"]),
         (skill: 395, files: ["effect\\달빛.wav"]),
-        (skill: 397, files: ["permeter_attack.wav", "effect\\ef_magnumbreak.wav"]),
         (skill: 398, files: ["effect\\헤드 크러쉬.wav"]),
         (skill: 399, files: ["effect\\비트 조인트.wav"]),
         (skill: 401, files: ["effect\\ef_beginspell.wav"]),

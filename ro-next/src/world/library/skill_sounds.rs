@@ -265,7 +265,7 @@ mod tests {
             "sound mapping should stay broad, got {}",
             sounds.generated.len()
         );
-        assert_eq!(sounds.curated.len(), 10, "the hand-curated overrides");
+        assert_eq!(sounds.curated.len(), 12, "the hand-curated overrides");
         assert!(!sounds.generic.is_empty());
         assert!(
             sounds.generated.windows(2).all(|pair| pair[0].skill < pair[1].skill),
@@ -420,5 +420,27 @@ mod tests {
             super::skill_sound_files(SkillId(267)),
             Some(&["effect\\mon_탄지신통.wav", "effect\\ef_hit2.wav"][..])
         );
+    }
+
+    /// Two classic named-effect sounds the generated 2019 dump does not carry
+    /// are curated from RO Classic Plus: `LK_SPIRALPIERCE`'s
+    /// `hitEffectId: 'spear_hit_sound'` (`_hit_spear`) and the
+    /// `BS_ADRENALINE2 -> BS_ADRENALINE` alias (`98_beforecast` + effect 98,
+    /// i.e. `black_adrenalinerush_a`/`_b`).
+    #[test]
+    fn classic_plus_skill_effect_sounds_are_curated() {
+        assert_eq!(
+            super::curated_skill_sound_files(SkillId(397)).map(|files| files.to_vec()),
+            Some(vec!["_hit_spear.wav", "permeter_attack.wav", "effect\\ef_magnumbreak.wav",]),
+            "LK_SPIRALPIERCE (397) must play the spear hit wave first"
+        );
+        assert_eq!(
+            super::curated_skill_sound_files(SkillId(459)).map(|files| files.to_vec()),
+            Some(vec!["effect\\black_adrenalinerush_b.wav", "effect\\black_adrenalinerush_a.wav",]),
+            "BS_ADRENALINE2 (459) must play the Adrenaline Rush pair"
+        );
+        // Both are curated-only, so the generated table stays free of them.
+        assert!(super::skill_sound_files(SkillId(397)).is_none());
+        assert!(super::skill_sound_files(SkillId(459)).is_none());
     }
 }

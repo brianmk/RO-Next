@@ -1,12 +1,14 @@
+pub mod grass;
 mod minimap;
-mod vertices;
+pub mod terrain;
+pub mod vertices;
 mod water_plane;
 
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::sync::{Arc, Mutex};
 
 use bytemuck::Pod;
-use cgmath::Vector3;
+use cgmath::{EuclideanSpace, InnerSpace, Transform, Vector3};
 use hashbrown::HashMap;
 use ragnarok_bytes::{ByteReader, FromBytes};
 use ragnarok_formats::map::{GatData, GroundData, MapData, MapResources};
@@ -125,6 +127,12 @@ impl MapLoader {
         video_loader: Arc<VideoLoader>,
         library: &Library,
     ) -> Result<Arc<Map>, LoadError> {
+        // Some servers still send the legacy training-ground names
+        // (`new_1-1`..`new_1-4`), while the current data.grf ships the same
+        // maps as `new_zone01`..`new_zone04`. The mapnametable lists both;
+        // resolve the server name to the file name that actually exists.
+        let resource_file = resolve_map_alias(&resource_file).to_owned();
+
         #[cfg(feature = "debug")]
         let timer = Timer::new_dynamic(format!("load map from {}", &resource_file));
 
@@ -158,7 +166,23 @@ impl MapLoader {
         #[cfg(not(feature = "debug"))]
         let (_, _, tile_picker_vertices, tile_picker_indices) = generate_tile_vertices(&mut gat_data);
 
-        let (mut model_vertices, mut model_indices, ground_textures) = ground_vertices(&ground_data, &mut texture_set_builder);
+        // Optional ground displacement (terrain prototype). Off unless
+        // `RO_NEXT_TERRAIN` is set and the height maps are installed.
+        let terrain_data = terrain::TerrainData::load(&self.game_file_loader, &texture_loader, &ground_data);
+
+        // Chunked LOD needs bindless (one draw per chunk range); the
+        // non-bindless path rebuilds sub-meshes per texture instead.
+        let ground_chunked = matches!(
+            self.bindless_support,
+            BindlessSupport::Full | BindlessSupport::Limited
+        );
+
+        let (mut model_vertices, mut model_indices, ground_textures, ground_chunks) = ground_vertices(
+            &ground_data,
+            &mut texture_set_builder,
+            terrain_data.as_ref(),
+            ground_chunked,
+        );
 
         // TODO: NHA Support reading water planes from GND files (version >= 2.6).
         let water_plane = generate_water_plane(
@@ -338,6 +362,7 @@ impl MapLoader {
             water_plane,
             gat_data.tiles,
             sub_meshes,
+            ground_chunks,
             vertex_buffer,
             index_buffer,
             texture_set,
@@ -365,6 +390,8 @@ impl MapLoader {
         if let Some(minimap) = minimap {
             map.set_minimap(minimap);
         }
+
+        map.display_name = library.map_display_name(&resource_file).map(str::to_owned);
 
         let map = Arc::new(map);
 
@@ -456,6 +483,35 @@ fn create_index_buffer(device: &Device, queue: &Queue, resource: &str, label: &s
     )
 }
 
+/// Legacy server map names that map to the same client resource under a
+/// different name.
+///
+/// The pre-renewal training grounds are `new_<corridor>-<room>` (`new_1-1` up
+/// to `new_5-4`, 20 names in `mapnametable.txt`), while the current archives
+/// only contain the four `new_zone01`..`new_zone04` maps. The room number is
+/// the second component, so every corridor resolves to the same four files:
+/// `new_2-1` and `new_3-1` are the same room as `new_1-1`.
+///
+/// Names that do not follow the pattern (including `new_event` and already
+/// resolved `new_zoneXX` maps) are returned unchanged.
+fn resolve_map_alias(resource_file: &str) -> &str {
+    let lower = resource_file.to_ascii_lowercase();
+
+    if lower.starts_with("new_") && !lower.starts_with("new_zone") {
+        if let Some((_, room)) = lower.split_once('-') {
+            return match room {
+                "1" => "new_zone01",
+                "2" => "new_zone02",
+                "3" => "new_zone03",
+                "4" => "new_zone04",
+                _ => resource_file,
+            };
+        }
+    }
+
+    resource_file
+}
+
 #[cfg(test)]
 mod tests {
     use ragnarok_bytes::{ByteReader, FromBytes};
@@ -464,6 +520,23 @@ mod tests {
     use ro_next_loaders::FileLoader;
 
     use crate::loaders::GameFileLoader;
+
+    #[test]
+    fn legacy_training_ground_aliases_resolve_to_new_zone_maps() {
+        assert_eq!(super::resolve_map_alias("new_1-1"), "new_zone01");
+        assert_eq!(super::resolve_map_alias("new_1-2"), "new_zone02");
+        assert_eq!(super::resolve_map_alias("new_1-3"), "new_zone03");
+        assert_eq!(super::resolve_map_alias("new_1-4"), "new_zone04");
+        // Every corridor resolves by its room number: the server's training
+        // grounds can be on any of the 20 legacy names.
+        assert_eq!(super::resolve_map_alias("new_2-1"), "new_zone01");
+        assert_eq!(super::resolve_map_alias("new_3-1"), "new_zone01");
+        assert_eq!(super::resolve_map_alias("new_5-4"), "new_zone04");
+        assert_eq!(super::resolve_map_alias("NEW_1-2"), "new_zone02");
+        assert_eq!(super::resolve_map_alias("new_zone03"), "new_zone03");
+        assert_eq!(super::resolve_map_alias("new_event"), "new_event");
+        assert_eq!(super::resolve_map_alias("prontera"), "prontera");
+    }
 
     /// The CondaRO GND files are version 1.7 and carry the lightmap pixels.
     /// This is an archive-backed smoke test; it is ignored in the normal test
@@ -486,5 +559,84 @@ mod tests {
         let expected = ground_data.light_map_count as usize * 8 * 8 * 4;
         assert_eq!(data.len(), expected, "one 256-byte lightmap per entry");
         assert!(data.iter().any(|value| *value != 0), "the lightmaps are not all black");
+    }
+}
+
+/// Oriented ground footprint of a static model, derived from its local
+/// bounding box and world transform. This avoids the oversized axis-aligned box
+/// that made rotated buildings darken pavement they do not touch.
+struct ContactFootprint {
+    center_x: f32,
+    center_z: f32,
+    axis_x: [f32; 2],
+    axis_z: [f32; 2],
+    half_x: f32,
+    half_z: f32,
+}
+
+impl ContactFootprint {
+    fn from_object(object: &Object) -> Self {
+        let matrix = object.model.get_model_matrix(&object.transform);
+        let bounds = object.model.bounding_box;
+        let center = (bounds.min() + bounds.max().to_vec()) * 0.5;
+        let world_center = matrix.transform_point(center);
+
+        let axis_x = Vector3::new(matrix.x.x, 0.0, matrix.x.z);
+        let axis_z = Vector3::new(matrix.z.x, 0.0, matrix.z.z);
+        let length_x = axis_x.magnitude().max(0.0001);
+        let length_z = axis_z.magnitude().max(0.0001);
+        let size = bounds.size();
+
+        Self {
+            center_x: world_center.x,
+            center_z: world_center.z,
+            axis_x: [axis_x.x / length_x, axis_x.z / length_x],
+            axis_z: [axis_z.x / length_z, axis_z.z / length_z],
+            half_x: size.x * 0.5 * length_x,
+            half_z: size.z * 0.5 * length_z,
+        }
+    }
+}
+
+/// Bakes a soft object-base darkening into nearby GND ground vertices. This is
+/// the stable, object-space counterpart to screen-space contact shadows: a
+/// building/lamp footprint darkens the pavement it meets, with no camera-
+/// dependent marching.
+fn apply_contact_occlusion(vertices: &mut [ModelVertex], footprints: &[ContactFootprint]) {
+    const MAX_FOOTPRINT: f32 = 1200.0;
+
+    for vertex in vertices {
+        if vertex.terrain_mask < 0.5 {
+            continue;
+        }
+
+        let x = vertex.position[0];
+        let z = vertex.position[2];
+        let mut occlusion = 1.0f32;
+
+        for footprint in footprints {
+            if footprint.half_x * 2.0 > MAX_FOOTPRINT || footprint.half_z * 2.0 > MAX_FOOTPRINT {
+                continue;
+            }
+
+            let dx = x - footprint.center_x;
+            let dz = z - footprint.center_z;
+            let local_x = dx * footprint.axis_x[0] + dz * footprint.axis_x[1];
+            let local_z = dx * footprint.axis_z[0] + dz * footprint.axis_z[1];
+            let outside_x = (local_x.abs() - footprint.half_x).max(0.0);
+            let outside_z = (local_z.abs() - footprint.half_z).max(0.0);
+            let distance = (outside_x * outside_x + outside_z * outside_z).sqrt();
+            // Only darken the pavement just outside the footprint. Darkening
+            // the entire interior covers open arches/overhangs and looks like
+            // a baked shadow in the wrong direction.
+            let contact = if distance > 0.0 && distance < 1.5 {
+                0.45 + 0.55 * (distance / 1.5)
+            } else {
+                1.0
+            };
+            occlusion = occlusion.min(contact);
+        }
+
+        vertex.ambient_occlusion = occlusion;
     }
 }

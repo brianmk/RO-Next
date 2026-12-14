@@ -33,6 +33,16 @@ impl Client {
         }
     }
 
+    /// `InputEvent::BeginWindowDrag`: painted windows have no framework title
+    /// area, so their own title bar asks for the move mode explicitly.
+    pub(crate) fn handle_input_begin_window_drag(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
+        let InputEvent::BeginWindowDrag { class } = event else {
+            unreachable!("handle_input_begin_window_drag called with a different event variant");
+        };
+
+        self.interface.begin_window_drag(class);
+    }
+
     /// `InputEvent::ToggleStatsWindow`.
     pub(crate) fn handle_input_toggle_stats_window(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
         let InputEvent::ToggleStatsWindow = event else {
@@ -42,8 +52,27 @@ impl Client {
         if self.client_state.try_follow(this_entity()).is_some() {
             match self.interface.is_window_with_class_open(WindowClass::Stats) {
                 true => self.interface.close_window_with_class(WindowClass::Stats),
-                false => self.interface.open_window(StatsWindow::new(this_player().manually_asserted())),
+                false => self.interface.open_window(StatsWindow::new(this_player().manually_asserted(), true)),
             }
+        }
+    }
+
+    /// `InputEvent::SetStatsDetails`: the stats window size is fixed at
+    /// creation, so the Details toggle re-opens it at the same screen position
+    /// with the narrow or wide width.
+    pub(crate) fn handle_input_set_stats_details(&mut self, event: InputEvent, _input_report: &InputReport, _client_tick: ClientTick) {
+        let InputEvent::SetStatsDetails { visible } = event else {
+            unreachable!("handle_input_set_stats_details called with a different event variant");
+        };
+
+        if self.client_state.try_follow(this_entity()).is_some() {
+            let position = self
+                .interface
+                .window_position_by_debug_name("StatsWindow")
+                .unwrap_or(ScreenPosition { left: 0.0, top: 0.0 });
+
+            self.interface.close_window_with_class(WindowClass::Stats);
+            self.interface.open_window_at(StatsWindow::new(this_player().manually_asserted(), visible), position);
         }
     }
 
@@ -168,7 +197,7 @@ impl Client {
         if self.interface.is_window_with_class_open(WindowClass::Quest) {
             self.interface.close_window_with_class(WindowClass::Quest);
         } else {
-            self.interface.open_window(QuestWindow::new(client_state().quest_log()));
+            self.interface.open_window(QuestWindow);
         }
     }
 

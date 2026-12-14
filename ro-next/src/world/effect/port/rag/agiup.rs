@@ -10,7 +10,7 @@ use super::super::math::matrix_mult;
 use super::super::primitive::PrimitiveId;
 use super::super::runtime::{EffectRuntime, PortedEffect};
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct AgilityUp {
     /// `kind` from `IncAgilityCenter`; 0 for `EF_AGIUP`.
     kind: i32,
@@ -19,12 +19,6 @@ pub struct AgilityUp {
 impl AgilityUp {
     pub fn new(kind: i32) -> Self {
         Self { kind }
-    }
-}
-
-impl Default for AgilityUp {
-    fn default() -> Self {
-        Self { kind: 0 }
     }
 }
 

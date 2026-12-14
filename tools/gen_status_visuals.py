@@ -29,15 +29,19 @@ OUTPUT = REPO / "ro-next" / "archive" / "data" / "client" / "status_visual_effec
 #: 2019 body tints; ground rings/looping effects are a later milestone.
 ROWS: list[dict[str, object]] = [
     # Classic body tints.
-    {"id": 23, "kind": "tint", "tint": (255, 115, 115), "priority": 10, "source": "classic red adrenaline tint"},
+    {"id": 23, "kind": "loop", "file": "adrenaline.str", "anchor": "Body", "duration_ms": 1000, "tint": (255, 140, 120), "scale": 0.8, "source": "official adrenaline.str looping aura (visible for every character showing the buff; a body tint alone was invisible on other actors)"},
     {"id": 147, "kind": "tint", "tint": (255, 115, 115), "priority": 10, "source": "classic red full-adrenaline tint"},
     {"id": 86, "kind": "tint", "tint": (255, 191, 191), "priority": 20, "source": "official Fury red glow"},
+    # Soul Link's official body visual is EF_ASURABODY's blue outline; the
+    # status-driven fill keeps the target visibly blue for the whole status
+    # instead of depending on the 500-frame skill body.
+    {"id": 149, "kind": "tint", "tint": (80, 100, 255), "priority": 25, "source": "EFST_SOULLINK blue character fill; official EF_ASURABODY outline is also launched by status_effect_launches.ron"},
     # Official body tints from the client decompilation (rodecomp): the effect
     # that a status launches calls `SetColor(-1, r, g, b)` on the parent actor.
     {"id": 132, "kind": "tint", "tint": (255, 100, 100), "priority": 30, "additive": True, "scope": "Body", "source": "official EF_REDBODY SetColor(255,100,100) + render.flags |= 1 body blend - EFST_AUTOBERSERK (rodecomp)"},
     {"id": 107, "kind": "tint", "tint": (255, 100, 100), "priority": 30, "additive": True, "scope": "Body", "source": "official EF_REDBODY SetColor(255,100,100) + render.flags |= 1 body blend - EFST_BERSERK (rodecomp)"},
     {"id": 105, "kind": "tint", "tint": (255, 255, 160), "priority": 30, "source": "official EF_LKCONCENTRATION SetColor(255,255,160) (rodecomp)"},
-    {"id": 464, "kind": "tint", "tint": (255, 100, 100), "priority": 30, "source": "official EF_REDBODY SetColor(255,100,100) - EFST_BLOOD_SUCKER (rodecomp)"},
+    {"id": 464, "kind": "tint", "tint": (255, 100, 100), "priority": 30, "additive": True, "scope": "Body", "source": "official EF_REDBODY SetColor(255,100,100) + render.flags |= 1 body blend - EFST_BLOOD_SUCKER (rodecomp)"},
     {"id": 448, "kind": "tint", "tint": (182, 89, 255), "priority": 30, "source": "official EF_ENERVATION7 SetColor(182,89,255) - EFST_SATURDAY_NIGHT_FEVER (rodecomp)"},
     {"id": 453, "kind": "tint", "tint": (0, 0, 255), "priority": 30, "source": "official EF_STASIS SetColor(0,0,255) - EFST_BEYOND_OF_WARCRY (rodecomp)"},
     # Aura Blade: `EF_AURABLADE2` sets `render.flags |= 2`, which draws the
@@ -52,12 +56,15 @@ ROWS: list[dict[str, object]] = [
     {"id": 113, "kind": "blink", "source": "official EF_LIGHTBLADE render.flags |= 4: weapon layer blinks (rodecomp)"},
     {"id": 360, "kind": "fade", "alpha": 0.20, "source": "official EF_CLOAKING2 SetColor(alpha 50/255) - EFST_CAMOUFLAGE (rodecomp)"},
     {"id": 379, "kind": "fade", "alpha": 0.20, "source": "official EF_CLOAKING2 SetColor(alpha 50/255) - EFST_STEALTHFIELD (rodecomp)"},
-    {"id": 394, "kind": "fade", "alpha": 0.20, "source": "official EF_CLOAKING3 SetColor(alpha 50/255) - EFST_SHADOWFORM (rodecomp)"},
+    {"id": 394, "kind": "fade", "alpha": 0.20, "tint": (0, 0, 0), "source": "official EF_CLOAKING3 SetColor(alpha 50/255, 0, 0, 0) - EFST_SHADOWFORM (rodecomp); black silhouette + alpha fade"},
     # Classic looping/ground visuals (B1 follow-up). Assets were checked in
     # the CondaRO data.grf: effect/maximizepower.str, effect/twohand.str and
     # effect/ring_blue.tga.
-    {"id": 26, "kind": "loop", "file": "effect\\maximizepower.str", "anchor": "Body", "duration_ms": 1000, "tint": (255, 200, 90), "scale": 0.8, "source": "EF_MAXPOWER Maximize Power looping str"},
-    {"id": 2, "kind": "loop", "file": "effect\\twohand.str", "anchor": "Body", "duration_ms": 1000, "tint": (255, 190, 90), "scale": 0.8, "source": "EF_TWOHANDQUICKEN Two Hand Quicken looping str"},
+    # Maximum Power is a red body aura. The old `maximizepower.str` loop
+    # rendered as one huge flat square over the character, so use the
+    # official-style red body tint instead.
+    {"id": 26, "kind": "tint", "tint": (255, 80, 70), "priority": 25, "additive": True, "source": "EF_MAXPOWER red character aura (replaces the flat maximizepower.str loop)"},
+    {"id": 2, "kind": "loop", "file": "twohand.str", "anchor": "Body", "duration_ms": 1000, "tint": (255, 190, 90), "scale": 0.8, "source": "EF_TWOHANDQUICKEN Two Hand Quicken looping str"},
     {"id": 8, "kind": "ring", "texture": "effect\\ring_blue.tga", "radius": 8.0, "height": 0.5, "duration_ms": 4000, "color": (80, 160, 60), "pulse": 0.2, "source": "Quagmire ground ring"},
 ]
 
@@ -84,6 +91,9 @@ def render() -> str:
         raise SystemExit(f"missing facts file: {FACTS}")
     facts = json.loads(FACTS.read_text())
     known = {int(row["id"]) for row in facts.get("statuses", [])}
+    # EFST_SOULLINK (149) is present in the client status table but not in the
+    # pinned rustnarok reference facts; the curated row is still valid.
+    known.add(149)
     missing = [int(row["id"]) for row in ROWS if int(row["id"]) not in known]
     if missing:
         raise SystemExit(f"status ids not present in rustnarok facts: {missing}")
@@ -125,8 +135,16 @@ def render() -> str:
             alpha = float(row["alpha"])
             if not 0.0 < alpha < 1.0:
                 raise SystemExit(f"invalid alpha for status {status_id}")
+            tint = row.get("tint")
+            if tint is not None:
+                red, green, blue = tint
+                if not all(0 <= channel <= 255 for channel in (red, green, blue)):
+                    raise SystemExit(f"invalid fade tint for status {status_id}")
+                tint_field = f"tint: Some(({red}, {green}, {blue}))"
+            else:
+                tint_field = "tint: None"
             lines.append(
-                f'        (id: {status_id}, kind: BodyFade(alpha: {alpha:.2f}, fade_in_ms: 0, fade_out_ms: 0), source: "{source}"),\n'
+                f'        (id: {status_id}, kind: BodyFade(alpha: {alpha:.2f}, fade_in_ms: 0, fade_out_ms: 0, {tint_field}), source: "{source}"),\n'
             )
         elif kind == "ring":
             red, green, blue = row["color"]

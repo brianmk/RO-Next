@@ -214,6 +214,11 @@ impl MonsterDatabase {
         self.entries.len()
     }
 
+    /// Every entry, in name order.
+    pub fn iter(&self) -> impl Iterator<Item = &MonsterEntry> {
+        self.entries.iter()
+    }
+
     pub fn entry(&self, job_id: JobId) -> Option<&MonsterEntry> {
         self.by_id.get(&job_id).map(|index| &self.entries[*index])
     }

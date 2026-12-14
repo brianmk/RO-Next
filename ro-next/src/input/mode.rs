@@ -55,7 +55,13 @@ pub enum MouseInputMode {
         /// selected with and can be adjusted with the mouse wheel while
         /// selecting a target.
         level: SkillLevel,
+        /// Whether this is a homunculus skill (the server dispatches by skill
+        /// id; the client uses this for range/position checks).
+        homunculus: bool,
     },
+    /// The player chose "attack" in the homunculus window and is now selecting
+    /// an enemy for the homunculus.
+    HomunculusAttack,
 }
 
 impl From<MouseInputMode> for MouseMode<ClientState> {
@@ -78,7 +84,10 @@ pub trait MouseModeExt {
 
     fn grabbed(&self) -> Option<Grabbed>;
 
-    fn skill_target(&self) -> Option<(Option<HotbarSlot>, SkillId, SkillType, SkillLevel)>;
+    fn skill_target(&self) -> Option<(Option<HotbarSlot>, SkillId, SkillType, SkillLevel, bool)>;
+
+    /// Whether the next world click is a homunculus attack command.
+    fn is_homunculus_attack(&self) -> bool;
 
     /// Returns the item/source of a pending (not yet started) item drag.
     fn prepare_item_drag(&self) -> Option<(ItemSource, InventoryItem<ResourceMetadata>)>;
@@ -133,6 +142,15 @@ impl MouseModeExt for MouseMode<ClientState> {
         }
     }
 
+    fn is_homunculus_attack(&self) -> bool {
+        matches!(
+            self,
+            MouseMode::Custom {
+                mode: MouseInputMode::HomunculusAttack
+            }
+        )
+    }
+
     fn prepare_item_drag(&self) -> Option<(ItemSource, InventoryItem<ResourceMetadata>)> {
         match self {
             MouseMode::Custom {
@@ -151,7 +169,7 @@ impl MouseModeExt for MouseMode<ClientState> {
         }
     }
 
-    fn skill_target(&self) -> Option<(Option<HotbarSlot>, SkillId, SkillType, SkillLevel)> {
+    fn skill_target(&self) -> Option<(Option<HotbarSlot>, SkillId, SkillType, SkillLevel, bool)> {
         match self {
             MouseMode::Custom {
                 mode:
@@ -160,8 +178,9 @@ impl MouseModeExt for MouseMode<ClientState> {
                         skill_id,
                         skill_type,
                         level,
+                        homunculus,
                     },
-            } => Some((*slot, *skill_id, *skill_type, *level)),
+            } => Some((*slot, *skill_id, *skill_type, *level, *homunculus)),
             _ => None,
         }
     }

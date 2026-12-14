@@ -37,6 +37,22 @@ pub struct ChangeMapPacket {
     pub position: TilePosition,
 }
 
+/// ZC_NPCACK_SERVERMOVE (PACKETVER >= 20170315 layout). The client must
+/// reconnect to `server_ip:server_port` and send CZ_ENTER again.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
+#[header(0x0AC7)]
+#[packet_size(156)]
+pub struct ServerMovePacket {
+    #[length(16)]
+    pub map_name: String,
+    pub position: TilePosition,
+    pub server_ip: ServerAddress,
+    pub server_port: u16,
+    #[new_value([0; 128])]
+    pub domain: [u8; 128],
+}
+
 #[derive(Debug, Clone, ByteConvertable)]
 #[cfg_attr(feature = "interface", derive(rust_state::RustState, ro_next_interface::element::StateElement))]
 #[numeric_type(u32)]

@@ -17,6 +17,7 @@ impl PortedEffect for FireBall {
         100
     }
 
+    #[allow(clippy::approx_constant)] // official `Face` uses the 3.141592f literal
     fn on_process(&mut self, runtime: &mut EffectRuntime) -> bool {
         let frame = runtime.frame;
 
@@ -52,7 +53,7 @@ impl PortedEffect for FireBall {
             render_angle += 360.0;
         }
 
-        let distance = ((delta_x * delta_x + delta_z * delta_z) as f32).sqrt();
+        let distance = (delta_x * delta_x + delta_z * delta_z).sqrt();
 
         let particle = runtime.launch(PrimitiveId::Particle3d, [0.0, 0.0, 0.0]);
         let state = runtime.primitive_mut(particle);

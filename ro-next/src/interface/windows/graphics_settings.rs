@@ -65,6 +65,69 @@ where
                     }
                 )
             },
+            split! {
+                children: (
+                    text! {
+                        text: client_state().localization().ui().graphics_character_light_label(),
+                        overflow_behavior: OverflowBehavior::Shrink,
+                    },
+                    slider! {
+                        value: self.settings_path.character_light_strength(),
+                    }
+                )
+            },
+            split! {
+                children: (
+                    text! {
+                        text: client_state().localization().ui().graphics_brightness_label(),
+                        overflow_behavior: OverflowBehavior::Shrink,
+                    },
+                    slider! {
+                        value: self.settings_path.brightness(),
+                    }
+                )
+            },
+            split! {
+                children: (
+                    text! {
+                        text: client_state().localization().ui().graphics_terrain_detail_label(),
+                        overflow_behavior: OverflowBehavior::Shrink,
+                    },
+                    drop_down! {
+                        selected: self.settings_path.terrain_detail(),
+                        options: self.capabilities_path.terrain_detail_options(),
+                    }
+                )
+            },
+            split! {
+                children: (
+                    text! {
+                        text: client_state().localization().ui().graphics_grass_detail_label(),
+                        overflow_behavior: OverflowBehavior::Shrink,
+                    },
+                    drop_down! {
+                        selected: self.settings_path.grass_detail(),
+                        options: self.capabilities_path.grass_detail_options(),
+                    }
+                )
+            },
+            state_button! {
+                text: client_state().localization().ui().graphics_weather_label(),
+                state: self.settings_path.weather(),
+                event: Toggle(self.settings_path.weather()),
+            },
+            split! {
+                children: (
+                    text! {
+                        text: client_state().localization().ui().graphics_ambient_occlusion_label(),
+                        overflow_behavior: OverflowBehavior::Shrink,
+                    },
+                    drop_down! {
+                        selected: self.settings_path.ambient_occlusion(),
+                        options: self.capabilities_path.ambient_occlusion_options(),
+                    }
+                )
+            },
             state_button! {
                 text: client_state().localization().ui().graphics_triple_buffering_label(),
                 state: self.settings_path.triple_buffering(),

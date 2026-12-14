@@ -159,7 +159,9 @@ impl Client {
                 InputEvent::ToggleInventoryWindow => self.handle_input_toggle_inventory_window(event, input_report, client_tick),
                 InputEvent::ToggleEquipmentWindow => self.handle_input_toggle_equipment_window(event, input_report, client_tick),
                 InputEvent::ToggleSkillTreeWindow => self.handle_input_toggle_skill_tree_window(event, input_report, client_tick),
+                InputEvent::BeginWindowDrag { .. } => self.handle_input_begin_window_drag(event, input_report, client_tick),
                 InputEvent::ToggleStatsWindow => self.handle_input_toggle_stats_window(event, input_report, client_tick),
+                InputEvent::SetStatsDetails { .. } => self.handle_input_set_stats_details(event, input_report, client_tick),
                 InputEvent::ToggleGameSettingsWindow => self.handle_input_toggle_game_settings_window(event, input_report, client_tick),
                 InputEvent::ToggleInterfaceSettingsWindow => {
                     self.handle_input_toggle_interface_settings_window(event, input_report, client_tick)
@@ -178,6 +180,7 @@ impl Client {
                 InputEvent::ClaimMailItems { .. } => self.handle_input_claim_mail_items(event, input_report, client_tick),
                 InputEvent::DeleteMail { .. } => self.handle_input_delete_mail(event, input_report, client_tick),
                 InputEvent::TogglePartyWindow => self.handle_input_toggle_party_window(event, input_report, client_tick),
+                InputEvent::TogglePartySettingsWindow => self.handle_input_toggle_party_settings_window(event, input_report, client_tick),
                 InputEvent::CreateParty { .. } => self.handle_input_create_party(event, input_report, client_tick),
                 InputEvent::InviteToParty { .. } => self.handle_input_invite_to_party(event, input_report, client_tick),
                 InputEvent::AcceptPartyInvite { .. } => self.handle_input_accept_party_invite(event, input_report, client_tick),
@@ -194,12 +197,16 @@ impl Client {
                 InputEvent::ChangePartyOption { .. } => self.handle_input_change_party_option(event, input_report, client_tick),
                 InputEvent::ChangePartyLeader { .. } => self.handle_input_change_party_leader(event, input_report, client_tick),
                 InputEvent::OpenCompanionInfo { .. } => self.handle_input_open_companion_info(event, input_report, client_tick),
+                InputEvent::OpenHomunculusWindow => self.handle_input_open_homunculus_window(event, input_report, client_tick),
                 InputEvent::ToggleGuildWindow => self.handle_input_toggle_guild_window(event, input_report, client_tick),
+                InputEvent::TogglePersonalInfoWindow => self.handle_input_toggle_personal_info_window(event, input_report, client_tick),
+                InputEvent::RequestGuildSkills => self.handle_input_request_guild_skills(event, input_report, client_tick),
                 InputEvent::InviteToGuild { .. } => self.handle_input_invite_to_guild(event, input_report, client_tick),
                 InputEvent::ExpelGuildMember { .. } => self.handle_input_expel_guild_member(event, input_report, client_tick),
                 InputEvent::LeaveGuild => self.handle_input_leave_guild(event, input_report, client_tick),
                 InputEvent::SaveGuildNotice { .. } => self.handle_input_save_guild_notice(event, input_report, client_tick),
                 InputEvent::CreateGuild { .. } => self.handle_input_create_guild(event, input_report, client_tick),
+                InputEvent::ChangeGuildEmblem { .. } => self.handle_input_change_guild_emblem(event, input_report, client_tick),
                 InputEvent::ReplyGuildInvite { .. } => self.handle_input_reply_guild_invite(event, input_report, client_tick),
                 InputEvent::ToggleBigMapWindow => self.handle_input_toggle_big_map_window(event, input_report, client_tick),
                 InputEvent::ToggleChatWindow => self.handle_input_toggle_chat_window(event, input_report, client_tick),
@@ -216,6 +223,9 @@ impl Client {
                 InputEvent::OpenCartWindow => self.handle_input_open_cart_window(event, input_report, client_tick),
                 InputEvent::BrowseVendingShop { .. } => self.handle_input_browse_vending_shop(event, input_report, client_tick),
                 InputEvent::BuyVendingItem { .. } => self.handle_input_buy_vending_item(event, input_report, client_tick),
+                InputEvent::OpenVendingShopItemInfo { .. } => {
+                    self.handle_input_open_vending_shop_item_info(event, input_report, client_tick)
+                }
                 InputEvent::VendingOpen => self.handle_input_vending_open(event, input_report, client_tick),
                 InputEvent::VendingCancel => self.handle_input_vending_cancel(event, input_report, client_tick),
                 InputEvent::ToggleQuestWindow => self.handle_input_toggle_quest_window(event, input_report, client_tick),
@@ -224,6 +234,14 @@ impl Client {
                 InputEvent::ToggleMonsterDatabaseWindow => {
                     self.handle_input_toggle_monster_database_window(event, input_report, client_tick)
                 }
+                InputEvent::ToggleHuntGuideWindow => {
+                    self.handle_input_toggle_hunt_guide_window(event, input_report, client_tick)
+                }
+                InputEvent::ToggleWardrobeWindow => self.handle_input_toggle_wardrobe_window(event, input_report, client_tick),
+                InputEvent::SelectWardrobeView { .. } => self.handle_input_select_wardrobe_view(event, input_report, client_tick),
+                InputEvent::SetGuildTab { .. } => self.handle_input_set_guild_tab(event, input_report, client_tick),
+                InputEvent::ToggleAuraWindow => self.handle_input_toggle_aura_window(event, input_report, client_tick),
+                InputEvent::SetAuraStyle { .. } => self.handle_input_set_aura_style(event, input_report, client_tick),
                 InputEvent::ClaimAchievementReward { .. } => self.handle_input_claim_achievement_reward(event, input_report, client_tick),
                 InputEvent::NavigateToDestination { .. } => self.handle_input_navigate_to_destination(event, input_report, client_tick),
                 InputEvent::ClearNavigationDestination => self.handle_input_clear_navigation_destination(event, input_report, client_tick),
@@ -297,6 +315,7 @@ impl Client {
                 InputEvent::MoveItem { .. } => self.handle_input_move_item(event, input_report, client_tick),
                 InputEvent::SendEmotion { .. } => self.handle_input_send_emotion(event, input_report, client_tick),
                 InputEvent::MoveSkill { .. } => self.handle_input_move_skill(event, input_report, client_tick),
+                InputEvent::AssignItemToHotbar { .. } => self.handle_input_assign_item_to_hotbar(event, input_report, client_tick),
                 InputEvent::OpenSkillDescription { .. } => self.handle_input_open_skill_description(event, input_report, client_tick),
                 InputEvent::CycleHotbarTab { .. } => self.handle_input_cycle_hotbar_tab(event, input_report, client_tick),
                 InputEvent::ToggleHotbarWindow => self.handle_input_toggle_hotbar_window(event, input_report, client_tick),
@@ -306,7 +325,26 @@ impl Client {
                 InputEvent::CancelRebind => self.handle_input_cancel_rebind(event, input_report, client_tick),
                 InputEvent::RebindKey { .. } => self.handle_input_rebind_key(event, input_report, client_tick),
                 InputEvent::ResetKeybinds => self.handle_input_reset_keybinds(event, input_report, client_tick),
+                InputEvent::ResetWindowLayout => self.handle_input_reset_window_layout(event, input_report, client_tick),
                 InputEvent::ToggleBattleMode { .. } => self.handle_input_toggle_battle_mode(event, input_report, client_tick),
+                InputEvent::UseHomunculusSkill { .. } => self.handle_input_use_homunculus_skill(event, input_report, client_tick),
+                InputEvent::OpenHomunculusSkillWindow => self.handle_input_open_homunculus_skill_window(event, input_report, client_tick),
+                InputEvent::OpenHomunculusFeedConfirm => {
+                    self.handle_input_open_homunculus_feed_confirm(event, input_report, client_tick)
+                }
+                InputEvent::OpenHomunculusDeleteConfirm => {
+                    self.handle_input_open_homunculus_delete_confirm(event, input_report, client_tick)
+                }
+                InputEvent::ConfirmHomunculusFeed => self.handle_input_confirm_homunculus_feed(event, input_report, client_tick),
+                InputEvent::ConfirmHomunculusDelete => self.handle_input_confirm_homunculus_delete(event, input_report, client_tick),
+                InputEvent::CancelHomunculusConfirm => self.handle_input_cancel_homunculus_confirm(event, input_report, client_tick),
+                InputEvent::ToggleHomunculusAutoFeed => self.handle_input_toggle_homunculus_auto_feed(event, input_report, client_tick),
+                InputEvent::HomunculusMoveToMaster => self.handle_input_homunculus_move_to_master(event, input_report, client_tick),
+                InputEvent::HomunculusFeed => self.handle_input_homunculus_feed(event, input_report, client_tick),
+                InputEvent::HomunculusVaporize => self.handle_input_homunculus_vaporize(event, input_report, client_tick),
+                InputEvent::HomunculusRename { .. } => self.handle_input_homunculus_rename(event, input_report, client_tick),
+                InputEvent::BeginHomunculusAttack => self.handle_input_begin_homunculus_attack(event, input_report, client_tick),
+                InputEvent::HomunculusAttack { .. } => self.handle_input_homunculus_attack(event, input_report, client_tick),
                 InputEvent::UseSkillInSlot { .. } => self.handle_input_use_skill_in_slot(event, input_report, client_tick),
                 InputEvent::UseSkill { .. } => self.handle_input_use_skill(event, input_report, client_tick),
                 InputEvent::CastSkill { .. } => self.handle_input_cast_skill(event, input_report, client_tick),
@@ -324,6 +362,7 @@ impl Client {
                     self.handle_input_distribute_points_for_skill(event, input_report, client_tick)
                 }
                 InputEvent::LevelUpSkills { .. } => self.handle_input_level_up_skills(event, input_report, client_tick),
+                InputEvent::ResetSkillPoints => self.handle_input_reset_skill_points(event, input_report, client_tick),
                 #[cfg(feature = "debug")]
                 InputEvent::ReloadLanguage => {
                     let language = *self.client_state.follow(client_state().interface_settings().language());

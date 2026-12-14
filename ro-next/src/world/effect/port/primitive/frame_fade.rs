@@ -41,10 +41,6 @@ pub fn on_process(state: &mut EffectPrimitiveState, master: &MasterState) {
             }
         }
 
-        if slot.alpha_b > 255 {
-            slot.alpha_b = 255;
-        } else if slot.alpha_b < 0 {
-            slot.alpha_b = 0;
-        }
+        slot.alpha_b = slot.alpha_b.clamp(0, 255);
     }
 }

@@ -493,11 +493,12 @@ mod tests {
     fn assumptio_uses_the_official_status_icon() {
         // EFST_ASSUMPTIO (110) and EFST_ASSUMPTIO2 (473) are not in the 2019
         // `stateiconimginfo.lub`, but the official hard-coded status icon table
-        // maps both to `icon05.tga`, which exists in `data.grf`.
+        // maps both to `icon05.tga` (the Lua table spells it `ICON05.tga`;
+        // the texture loader resolves GRF names case-insensitively).
         for status_index in [110_u16, 473] {
             let definition = status_effect_definition(status_index);
             assert_eq!(definition.name, "Assumptio");
-            assert_eq!(definition.icon_path().as_deref(), Some("effect\\icon05.tga"));
+            assert_eq!(definition.icon_path().as_deref(), Some("effect\\ICON05.tga"));
         }
     }
 
@@ -514,6 +515,43 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn recovered_login_statuses_survive_the_map_entry() {
+        // rAthena restores the saved `sc_data` rows as ordinary status packets
+        // before the player acknowledges the map load. The map-entry handler
+        // must keep exactly those statuses for the local account and drop the
+        // ones that belong to old entities of the previous map session.
+        let mut effects = StatusEffects::default();
+        for status_index in [3_u16, 10, 12] {
+            let definition = status_effect_definition(status_index);
+            effects.apply(
+                20000019,
+                status_index,
+                true,
+                180_000,
+                180_000,
+                [1, 0, 0],
+                0,
+                definition.name.to_owned(),
+                None,
+            );
+        }
+        let other = status_effect_definition(110);
+        effects.apply(95041004, 110, true, 60_000, 60_000, [0; 3], 0, other.name.to_owned(), None);
+
+        effects.retain_for_entity(20000019);
+
+        let recovered: Vec<u16> = effects.effects().iter().map(|effect| effect.status_index()).collect();
+        assert_eq!(recovered, vec![3, 10, 12]);
+        assert!(effects.effects().iter().all(|effect| effect.entity_id() == 20000019));
+        assert!(
+            effects
+                .effects()
+                .iter()
+                .all(|effect| effect.remaining_in_seconds(30_000) == Some(150))
+        );
     }
 
     #[test]

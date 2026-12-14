@@ -12,6 +12,13 @@ impl Client {
             unreachable!("handle_input_view_character_info called with a different event variant");
         };
 
+        // Ask the server for the authoritative name/class/level as well; the
+        // local entity data is opened immediately as a fallback, and the
+        // `ZC_CHECKNAME` answer refreshes the window when it arrives.
+        if let Err(error) = self.networking_system.check_name(name.clone()) {
+            crate::logging::log_debug!("character info: name check request failed: {error:?}");
+        }
+
         self.interface.open_window(CharacterInfoWindow::new(name, level, guild_name));
     }
 

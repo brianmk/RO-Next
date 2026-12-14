@@ -1,6 +1,6 @@
 [package]
 name = "ro-next"
-version = "0.2.59"
+version = "0.2.157"
 edition.workspace = true
 license.workspace = true
 
@@ -19,7 +19,7 @@ encoding_rs = { workspace = true }
 fast-srgb8 = { workspace = true }
 flate2 = { workspace = true, features = ["zlib-rs"] }
 hashbrown = { workspace = true, features = ["serde"] }
-image = { workspace = true, features = ["bmp", "jpeg", "png", "tga", "rayon"] }
+image = { workspace = true, features = ["bmp", "gif", "jpeg", "png", "tga", "rayon"] }
 ro-next-audio = { workspace = true }
 ro-next-components = { path = "components" }
 ro-next-collision = { workspace = true, features = ["interface"] }

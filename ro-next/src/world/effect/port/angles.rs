@@ -22,6 +22,7 @@ impl Angles {
         let mut rad_table = [0.0f32; 722];
 
         for index in 0..=360usize {
+            #[allow(clippy::approx_constant)] // the official table uses the truncated 3.141592f literal
             let angle = index as f32 / 180.0f32 * 3.141592f32;
             rad_table[index] = angle;
             sin_table[index] = client_sin(angle);

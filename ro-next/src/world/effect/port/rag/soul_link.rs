@@ -118,7 +118,10 @@ fn soul_link(runtime: &mut EffectRuntime) {
         slot.process = slot_index as i32 * 20 + process_base;
         slot.distance = 5.0;
         slot.alpha_b = 0;
-        slot.height[0] = base - slot_index as f32 * 6.0;
+        // 12-unit spacing keeps the single-row letters separated at the
+        // larger glyph scale (the official 6 overlapped once the quads were
+        // scaled for readability).
+        slot.height[0] = base - slot_index as f32 * 18.0;
         slot.flag1[0] = slot_index as i8;
         slot.flag1[4] = 2;
 
@@ -191,6 +194,41 @@ mod tests {
     }
 
     #[test]
+    fn soul_link_letters_render_one_layer_instead_of_the_asura_column() {
+        use crate::world::effect::port::render_slots::triangles;
+
+        let mut body = SoulLink::new(500);
+        let mut runtime = EffectRuntime::new(500, [0.0, 0.0], 1);
+        runtime.frame = 1;
+
+        for _ in 0..80 {
+            step(&mut body, &mut runtime);
+        }
+
+        let glyph = runtime
+            .primitives
+            .iter()
+            .find(|primitive| primitive.state.count == PrimitiveId::AsuraCasting)
+            .expect("Soul Link must launch the glyph primitive");
+
+        let letters: Vec<_> = triangles(&glyph.state)
+            .into_iter()
+            .filter(|triangle| triangle.texture.is_some_and(|path| path.contains("soul_")))
+            .collect();
+
+        // The frame-1 set's four letters are live by frame ~80, each drawn as
+        // one quad (two triangles). The Asura ramp would produce ten layers per
+        // letter (80 triangles for this set alone).
+        assert_eq!(letters.len(), 8, "one layer per letter, got {}", letters.len());
+
+        // The letters must stand upright (varying world y), not lie flat on
+        // the ground like the generic halo quads did.
+        let ys: Vec<f32> = letters.iter().flat_map(|triangle| triangle.corners.iter().map(|p| p[1])).collect();
+        let span = ys.iter().copied().fold(f32::NEG_INFINITY, f32::max) - ys.iter().copied().fold(f32::INFINITY, f32::min);
+        assert!(span > 10.0, "glyph quads must be upright, y span was {span}");
+    }
+
+    #[test]
     fn soul_link_spawns_the_first_letter_set_on_frame_one() {
         let mut body = SoulLink::new(500);
         let mut runtime = EffectRuntime::new(500, [0.0, 0.0], 1);
@@ -212,7 +250,7 @@ mod tests {
         assert_eq!(state.slots[0].process, -60);
         assert_eq!(state.slots[3].process, 0);
         assert_eq!(state.slots[0].height[0], -4.0);
-        assert_eq!(state.slots[3].height[0], -22.0);
+        assert_eq!(state.slots[3].height[0], -58.0);
         assert_eq!(state.slots[2].flag1[0], 2);
         assert_eq!(state.slots[0].flag1[4], 2);
         assert!(state.slots.iter().all(|slot| slot.life == 1));
@@ -231,7 +269,7 @@ mod tests {
         assert_eq!(state.texture_frames[3], "effect\\soul_l.tga");
         assert_eq!(state.slots[0].process, -120);
         assert_eq!(state.slots[0].height[0], 22.0);
-        assert_eq!(state.slots[3].height[0], 4.0);
+        assert_eq!(state.slots[3].height[0], -32.0);
     }
 
     #[test]

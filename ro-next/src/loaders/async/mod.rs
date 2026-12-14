@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use cgmath::Point3;
 use hashbrown::{HashMap, HashSet};
 use ragnarok_packets::{ClientTick, EntityId, ItemId, JobId, SkillId, TilePosition};
 use rayon::{ThreadPool, ThreadPoolBuilder};
@@ -9,13 +10,14 @@ use rayon::{ThreadPool, ThreadPoolBuilder};
 use ro_next_debug::profiling::Profiler;
 use ro_next_loaders::FileLoader;
 use ro_next_networking::{InventoryItem, InventoryItemDetails, NoMetadata, ShopItem};
+use wgpu::{Device, Queue};
 
 use crate::graphics::Texture;
 use crate::init_tls_rand;
 use crate::loaders::error::LoadError;
 use crate::loaders::{
     ActionLoader, AnimationLoader, EntityPartFile, GameFileLoader, ImageType, Imf, MapLoader, ModelLoader, Sprite, SpriteLoader,
-    TextureLoader, VideoLoader,
+    TextureLoader, TextureSetBuilder, VideoLoader,
 };
 use crate::perf::{self, LoadKind};
 use crate::state::skills::{LearnableSkill, SkillTabLayout, SkillTreeLayout};
@@ -178,6 +180,56 @@ impl AsyncLoader {
     /// preview of a character that is already known as an entity (for example
     /// after returning to the selection screen) is served from the cache.
     #[must_use]
+    /// Loads a trap/skill-unit `RSM` model into GPU buffers.
+    ///
+    /// The official client renders every trap as a `C3dActorV1/V2` (see
+    /// [`crate::world::effect::unit_model`]); the model, its texture set and
+    /// its two buffers are built once when the unit is placed and then drawn
+    /// through the normal model pass every frame.
+    pub(crate) fn load_unit_model(
+        &self,
+        device: &Device,
+        queue: &Queue,
+        name: &str,
+        model_file: &str,
+        position: Point3<f32>,
+    ) -> Result<crate::world::UnitModelEffect, LoadError> {
+        let mut texture_set_builder = TextureSetBuilder::new(self.texture_loader.clone(), self.video_loader.clone(), name.to_owned());
+        let mut model_vertices = Vec::new();
+        let mut model_indices = Vec::new();
+        let model = self.model_loader.load(
+            &mut texture_set_builder,
+            &mut model_vertices,
+            &mut model_indices,
+            model_file,
+            false,
+        )?;
+        let (texture_set, _videos) = texture_set_builder.build();
+
+        let vertex_buffer = Arc::new(crate::world::create_vertex_buffer(
+            device,
+            queue,
+            name,
+            "unit model vertices",
+            &model_vertices,
+        ));
+        let index_buffer = Arc::new(crate::world::create_index_buffer(
+            device,
+            queue,
+            name,
+            "unit model indices",
+            &model_indices,
+        ));
+
+        Ok(crate::world::UnitModelEffect::new(
+            model,
+            Arc::new(texture_set),
+            vertex_buffer,
+            index_buffer,
+            position,
+        ))
+    }
+
     pub fn request_character_preview_load(&self, slot: usize, entity_part_files: Vec<EntityPartFile>) -> Option<Arc<AnimationData>> {
         self.request_animation_load(LoaderId::CharacterPreview(slot), EntityType::Player, entity_part_files)
     }
@@ -726,7 +778,10 @@ impl AsyncLoader {
 
     pub fn request_learnable_skill_load(&self, job_id: JobId, skill_id: SkillId, client_tick: ClientTick) -> LearnableSkill {
         let skill_information = self.library.get::<SkillListInformation>(skill_id);
-        let skill_requirements = self.library.get::<SkillListRequirements>(SkillListKey::with_job(job_id, skill_id));
+        // A job added after the shipped Lua skill tree has no requirements
+        // entry for its skills; fall back to "no requirements" so the skill
+        // window still opens with the learned skill instead of panicking.
+        let skill_requirements = self.library.try_get::<SkillListRequirements>(SkillListKey::with_job(job_id, skill_id));
 
         // The icon set of the data set is trimmed; the library resolves a verified
         // exact/alias/generic icon instead of letting the sprite loader fall back to
@@ -742,8 +797,8 @@ impl AsyncLoader {
             skill_name: skill_information.name.clone(),
             can_select_level: skill_information.can_select_level,
             acquisition: skill_information.acquisition,
-            required_skills: skill_requirements.required_skills.clone(),
-            required_for_skills: skill_requirements.required_for_skills.clone(),
+            required_skills: skill_requirements.map(|r| r.required_skills.clone()).unwrap_or_default(),
+            required_for_skills: skill_requirements.map(|r| r.required_for_skills.clone()).unwrap_or_default(),
             sprite,
             actions,
             animation_state: SpriteAnimationState::new(client_tick),

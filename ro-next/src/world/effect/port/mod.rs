@@ -23,7 +23,6 @@
 //!
 //! Not wired into the live render path yet (see `PLAN.md` W2/W6), so the
 //! module currently allows dead code.
-#![allow(dead_code)]
 
 pub mod angles;
 pub mod clock;

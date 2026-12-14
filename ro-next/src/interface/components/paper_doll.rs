@@ -16,7 +16,6 @@ use ro_next_interface::element::Element;
 use ro_next_interface::element::store::{ElementStore, ElementStoreMut};
 use ro_next_interface::event::{ClickHandler, DropHandler, Event, EventQueue};
 use ro_next_interface::layout::area::Area;
-use ro_next_interface::layout::tooltip::TooltipExt;
 use ro_next_interface::layout::{MouseButton, Resolvers, WindowLayout, with_single_resolver};
 use ro_next_networking::{InventoryItem, InventoryItemDetails};
 use rust_state::{Path, PathExt, Selector, State};
@@ -272,7 +271,12 @@ where
         if let Some(animation_data) = state.follow(self.player_path).get_common().animation_data.as_ref() {
             let scale = character_scale(animation_data.animations.first().and_then(|animation| animation.frames.first()));
 
-            layout.add_character(layout_info.canvas, animation_data, Color::WHITE, scale);
+            layout.add_character(
+                character_canvas(layout_info.canvas, paper_doll_slots::table()),
+                animation_data,
+                Color::WHITE,
+                scale,
+            );
         }
 
         let is_dragging = matches!(layout.get_mouse_mode(), MouseMode::Custom {
@@ -381,11 +385,29 @@ where
                     None => paper_doll_texts.slot_name(slot.equip_position()),
                 };
 
-                struct PaperDollSlotTooltip;
-
-                layout.add_tooltip(tooltip, PaperDollSlotTooltip.tooltip_id());
+                layout.add_immediate_tooltip(tooltip);
             }
         }
+    }
+}
+
+/// Area the character sprite is centered in.
+///
+/// The paper-doll canvas also contains the costume and shadow columns to the
+/// right of the classic paper doll, so centering on the full canvas put the
+/// character well right of its headgear slots. The classic character column is
+/// centered on the `HeadTop` slot; use that as the horizontal anchor.
+fn character_canvas(canvas: Area, table: &paper_doll_slots::PaperDollSlots) -> Area {
+    let head_top_center = table
+        .slots
+        .iter()
+        .find(|slot| slot.kind == paper_doll_slots::SlotKind::HeadTop)
+        .map(|slot| slot.left + table.slot_size / 2.0)
+        .unwrap_or(table.canvas_width / 2.0);
+
+    Area {
+        left: canvas.left + head_top_center - canvas.width / 2.0,
+        ..canvas
     }
 }
 
@@ -417,6 +439,26 @@ mod tests {
         let available_height = table.canvas_height * CHARACTER_FEET_ANCHOR - table.character_top_margin;
 
         (available_height / frame_height).min(table.character_max_scale)
+    }
+
+    #[test]
+    fn character_is_centered_under_the_head_top_slot() {
+        let table = paper_doll_slots::table();
+        let canvas = ro_next_interface::layout::area::Area {
+            left: 100.0,
+            top: 50.0,
+            width: table.canvas_width,
+            height: table.canvas_height,
+        };
+        let area = super::character_canvas(canvas, table);
+        let head_top = table
+            .slots
+            .iter()
+            .find(|slot| slot.kind == paper_doll_slots::SlotKind::HeadTop)
+            .unwrap();
+        let expected_center = canvas.left + head_top.left + table.slot_size / 2.0;
+
+        assert!((area.left + area.width / 2.0 - expected_center).abs() < 0.001);
     }
 
     #[test]

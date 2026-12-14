@@ -51,6 +51,72 @@ pub enum SkinImage {
     CheckboxChecked,
     /// Nine slice text input box.
     TextBox,
+    /// Plain 2019-style window panel: white fill with a one pixel border
+    /// (generated at runtime, the official client draws it with CSS).
+    Panel,
+    /// Inventory content background (`basic_interface/itemwin_mid.bmp`).
+    InventoryPanel,
+    /// Equipment window background (`basic_interface/equipwin_bg.bmp`).
+    EquipmentPanel,
+    /// Status / character info background (`basic_interface/statwin_bg.bmp`).
+    StatusPanel,
+    /// Chat window background (`basic_interface/chatwin0_bg.bmp`).
+    ChatPanel,
+    /// Horizontal interface bar (`basic_interface/btnbar_mid2.bmp`) used by the
+    /// inventory tab strip and footer.
+    TabBar,
+    /// Inventory footer drop-lock icon, unlocked.
+    InventoryDropLockOff,
+    /// Inventory footer drop-lock icon, locked.
+    InventoryDropLockOn,
+    /// Inventory footer item-compare icon, disabled.
+    InventoryCompareOff,
+    /// Inventory footer item-compare icon, enabled.
+    InventoryCompareOn,
+    /// Inventory footer item-sort icon.
+    InventorySort,
+    /// Vending shop editor "OK" button (normal).
+    VendingOk,
+    /// Vending shop editor "OK" button (hovered).
+    VendingOkHovered,
+    /// Vending shop editor "Cancel" button (normal).
+    VendingCancel,
+    /// Vending shop editor "Cancel" button (hovered).
+    VendingCancelHovered,
+    /// Bottom-right resize grip of the vending cart window (`btn_resize.bmp`).
+    VendingResize,
+    /// Close button of the vending shop window (normal).
+    VendingClose,
+    /// Close button of the vending shop window (hovered).
+    VendingCloseHovered,
+    /// Homunculus info window background (`basic_interface/homuninfo_bg.bmp`),
+    /// cropped below the 17 pixel title bar that the bitmap draws itself (the
+    /// RO-Next window frame draws its own title bar above the content).
+    HomunculusPanel,
+    /// Homunculus delete/vaporize button (`btn_del.bmp`).
+    HomunculusDelete,
+    /// Homunculus delete/vaporize button, hovered (`btn_del_a.bmp`).
+    HomunculusDeleteHovered,
+    /// Homunculus skill list button (`btn_skill.bmp`).
+    HomunculusSkill,
+    /// Homunculus skill list button, hovered (`btn_skill_a.bmp`).
+    HomunculusSkillHovered,
+    /// Homunculus feed button (`btn_feed.bmp`).
+    HomunculusFeed,
+    /// Homunculus feed button, hovered (`btn_feed_a.bmp`).
+    HomunculusFeedHovered,
+    /// Homunculus rename button (`btn_rewrite.bmp`).
+    HomunculusRename,
+    /// Homunculus rename button, hovered (`btn_rewrite_a.bmp`).
+    HomunculusRenameHovered,
+    /// Homunculus HP/SP gauge fill, red (low HP).
+    HomunculusGaugeRedLeft,
+    HomunculusGaugeRedMid,
+    HomunculusGaugeRedRight,
+    /// Homunculus HP/SP gauge fill, blue (normal).
+    HomunculusGaugeBlueLeft,
+    HomunculusGaugeBlueMid,
+    HomunculusGaugeBlueRight,
 }
 
 impl SkinImage {
@@ -63,6 +129,41 @@ impl SkinImage {
             Self::ButtonNormal | Self::ButtonHovered | Self::ButtonPressed => Some((18, 20)),
             Self::CheckboxUnchecked | Self::CheckboxChecked => None,
             Self::TextBox => Some((8, 8)),
+            // Generated in [`build_panel`], no archive texture.
+            Self::Panel => None,
+            // Per-window panels are single archive textures, not atlases.
+            Self::InventoryPanel
+            | Self::EquipmentPanel
+            | Self::StatusPanel
+            | Self::ChatPanel
+            | Self::TabBar
+            | Self::InventoryDropLockOff
+            | Self::InventoryDropLockOn
+            | Self::InventoryCompareOff
+            | Self::InventoryCompareOn
+            | Self::InventorySort
+            | Self::VendingOk
+            | Self::VendingOkHovered
+            | Self::VendingCancel
+            | Self::VendingCancelHovered
+            | Self::VendingResize
+            | Self::VendingClose
+            | Self::VendingCloseHovered
+            | Self::HomunculusPanel
+            | Self::HomunculusDelete
+            | Self::HomunculusDeleteHovered
+            | Self::HomunculusSkill
+            | Self::HomunculusSkillHovered
+            | Self::HomunculusFeed
+            | Self::HomunculusFeedHovered
+            | Self::HomunculusRename
+            | Self::HomunculusRenameHovered
+            | Self::HomunculusGaugeRedLeft
+            | Self::HomunculusGaugeRedMid
+            | Self::HomunculusGaugeRedRight
+            | Self::HomunculusGaugeBlueLeft
+            | Self::HomunculusGaugeBlueMid
+            | Self::HomunculusGaugeBlueRight => None,
         }
     }
 }
@@ -88,6 +189,39 @@ struct SkinTexturesInner {
     checkbox_unchecked: Option<Arc<Texture>>,
     checkbox_checked: Option<Arc<Texture>>,
     text_box: Option<Arc<Texture>>,
+    panel: Option<Arc<Texture>>,
+    inventory_panel: Option<Arc<Texture>>,
+    inventory_drop_lock_off: Option<Arc<Texture>>,
+    inventory_drop_lock_on: Option<Arc<Texture>>,
+    inventory_compare_off: Option<Arc<Texture>>,
+    inventory_compare_on: Option<Arc<Texture>>,
+    inventory_sort: Option<Arc<Texture>>,
+    vending_ok: Option<Arc<Texture>>,
+    vending_ok_hovered: Option<Arc<Texture>>,
+    vending_cancel: Option<Arc<Texture>>,
+    vending_cancel_hovered: Option<Arc<Texture>>,
+    vending_resize: Option<Arc<Texture>>,
+    vending_close: Option<Arc<Texture>>,
+    vending_close_hovered: Option<Arc<Texture>>,
+    equipment_panel: Option<Arc<Texture>>,
+    status_panel: Option<Arc<Texture>>,
+    chat_panel: Option<Arc<Texture>>,
+    tab_bar: Option<Arc<Texture>>,
+    homunculus_panel: Option<Arc<Texture>>,
+    homunculus_delete: Option<Arc<Texture>>,
+    homunculus_delete_hovered: Option<Arc<Texture>>,
+    homunculus_skill: Option<Arc<Texture>>,
+    homunculus_skill_hovered: Option<Arc<Texture>>,
+    homunculus_feed: Option<Arc<Texture>>,
+    homunculus_feed_hovered: Option<Arc<Texture>>,
+    homunculus_rename: Option<Arc<Texture>>,
+    homunculus_rename_hovered: Option<Arc<Texture>>,
+    homunculus_gauge_red_left: Option<Arc<Texture>>,
+    homunculus_gauge_red_mid: Option<Arc<Texture>>,
+    homunculus_gauge_red_right: Option<Arc<Texture>>,
+    homunculus_gauge_blue_left: Option<Arc<Texture>>,
+    homunculus_gauge_blue_mid: Option<Arc<Texture>>,
+    homunculus_gauge_blue_right: Option<Arc<Texture>>,
 }
 
 impl SkinTextures {
@@ -132,8 +266,8 @@ impl SkinTexturesInner {
                 "basic_interface\\titlebar_mid.bmp",
                 "basic_interface\\titlebar_right.bmp",
             ]),
-            window_close_button: load(texture_loader, "btn_close.bmp"),
-            window_close_button_hovered: load(texture_loader, "btn_close_b.bmp"),
+            window_close_button: load(texture_loader, "basic_interface\\sys_close_off.bmp"),
+            window_close_button_hovered: load(texture_loader, "basic_interface\\sys_close_on.bmp"),
             button_normal: build_atlas(texture_loader, SkinImage::ButtonNormal, &[
                 "basic_interface\\btn_out_left.bmp",
                 "basic_interface\\btn_out_mid.bmp",
@@ -152,6 +286,39 @@ impl SkinTexturesInner {
             checkbox_unchecked: load(texture_loader, "checkbox_0.bmp"),
             checkbox_checked: load(texture_loader, "checkbox_1.bmp"),
             text_box: build_text_box(texture_loader),
+            panel: build_panel(texture_loader),
+            inventory_panel: load(texture_loader, "basic_interface\\itemwin_mid.bmp"),
+            inventory_drop_lock_off: load(texture_loader, "inventory\\item_drop_lock_off.bmp"),
+            inventory_drop_lock_on: load(texture_loader, "inventory\\item_drop_lock_on.bmp"),
+            inventory_compare_off: load(texture_loader, "inventory\\item_compare_off.bmp"),
+            inventory_compare_on: load(texture_loader, "inventory\\item_compare_on.bmp"),
+            inventory_sort: load(texture_loader, "inventory\\bt_sort.bmp"),
+            vending_ok: load(texture_loader, "btn_ok.bmp"),
+            vending_ok_hovered: load(texture_loader, "btn_ok_a.bmp"),
+            vending_cancel: load(texture_loader, "btn_cancel.bmp"),
+            vending_cancel_hovered: load(texture_loader, "btn_cancel_a.bmp"),
+            vending_resize: load(texture_loader, "btn_resize.bmp"),
+            vending_close: load(texture_loader, "btn_close.bmp"),
+            vending_close_hovered: load(texture_loader, "btn_close_a.bmp"),
+            equipment_panel: load(texture_loader, "basic_interface\\equipwin_bg.bmp"),
+            status_panel: load(texture_loader, "basic_interface\\statwin_bg.bmp"),
+            chat_panel: load(texture_loader, "basic_interface\\chatwin0_bg.bmp"),
+            tab_bar: load(texture_loader, "basic_interface\\btnbar_mid2.bmp"),
+            homunculus_panel: build_homunculus_panel(texture_loader),
+            homunculus_delete: load(texture_loader, "btn_del.bmp"),
+            homunculus_delete_hovered: load(texture_loader, "btn_del_a.bmp"),
+            homunculus_skill: load(texture_loader, "btn_skill.bmp"),
+            homunculus_skill_hovered: load(texture_loader, "btn_skill_a.bmp"),
+            homunculus_feed: load(texture_loader, "btn_feed.bmp"),
+            homunculus_feed_hovered: load(texture_loader, "btn_feed_a.bmp"),
+            homunculus_rename: load(texture_loader, "btn_rewrite.bmp"),
+            homunculus_rename_hovered: load(texture_loader, "btn_rewrite_a.bmp"),
+            homunculus_gauge_red_left: load(texture_loader, "basic_interface\\gzered_left.bmp"),
+            homunculus_gauge_red_mid: load(texture_loader, "basic_interface\\gzered_mid.bmp"),
+            homunculus_gauge_red_right: load(texture_loader, "basic_interface\\gzered_right.bmp"),
+            homunculus_gauge_blue_left: load(texture_loader, "basic_interface\\gzeblue_left.bmp"),
+            homunculus_gauge_blue_mid: load(texture_loader, "basic_interface\\gzeblue_mid.bmp"),
+            homunculus_gauge_blue_right: load(texture_loader, "basic_interface\\gzeblue_right.bmp"),
         };
 
         crate::logging::log_trace!("skin: classic skin textures built");
@@ -171,6 +338,39 @@ impl SkinTexturesInner {
             SkinImage::CheckboxUnchecked => self.checkbox_unchecked.clone(),
             SkinImage::CheckboxChecked => self.checkbox_checked.clone(),
             SkinImage::TextBox => self.text_box.clone(),
+            SkinImage::Panel => self.panel.clone(),
+            SkinImage::InventoryPanel => self.inventory_panel.clone(),
+            SkinImage::InventoryDropLockOff => self.inventory_drop_lock_off.clone(),
+            SkinImage::InventoryDropLockOn => self.inventory_drop_lock_on.clone(),
+            SkinImage::InventoryCompareOff => self.inventory_compare_off.clone(),
+            SkinImage::InventoryCompareOn => self.inventory_compare_on.clone(),
+            SkinImage::InventorySort => self.inventory_sort.clone(),
+            SkinImage::VendingOk => self.vending_ok.clone(),
+            SkinImage::VendingOkHovered => self.vending_ok_hovered.clone(),
+            SkinImage::VendingCancel => self.vending_cancel.clone(),
+            SkinImage::VendingCancelHovered => self.vending_cancel_hovered.clone(),
+            SkinImage::VendingResize => self.vending_resize.clone(),
+            SkinImage::VendingClose => self.vending_close.clone(),
+            SkinImage::VendingCloseHovered => self.vending_close_hovered.clone(),
+            SkinImage::EquipmentPanel => self.equipment_panel.clone(),
+            SkinImage::StatusPanel => self.status_panel.clone(),
+            SkinImage::ChatPanel => self.chat_panel.clone(),
+            SkinImage::TabBar => self.tab_bar.clone(),
+            SkinImage::HomunculusPanel => self.homunculus_panel.clone(),
+            SkinImage::HomunculusDelete => self.homunculus_delete.clone(),
+            SkinImage::HomunculusDeleteHovered => self.homunculus_delete_hovered.clone(),
+            SkinImage::HomunculusSkill => self.homunculus_skill.clone(),
+            SkinImage::HomunculusSkillHovered => self.homunculus_skill_hovered.clone(),
+            SkinImage::HomunculusFeed => self.homunculus_feed.clone(),
+            SkinImage::HomunculusFeedHovered => self.homunculus_feed_hovered.clone(),
+            SkinImage::HomunculusRename => self.homunculus_rename.clone(),
+            SkinImage::HomunculusRenameHovered => self.homunculus_rename_hovered.clone(),
+            SkinImage::HomunculusGaugeRedLeft => self.homunculus_gauge_red_left.clone(),
+            SkinImage::HomunculusGaugeRedMid => self.homunculus_gauge_red_mid.clone(),
+            SkinImage::HomunculusGaugeRedRight => self.homunculus_gauge_red_right.clone(),
+            SkinImage::HomunculusGaugeBlueLeft => self.homunculus_gauge_blue_left.clone(),
+            SkinImage::HomunculusGaugeBlueMid => self.homunculus_gauge_blue_mid.clone(),
+            SkinImage::HomunculusGaugeBlueRight => self.homunculus_gauge_blue_right.clone(),
         }
     }
 }
@@ -182,12 +382,42 @@ fn load(texture_loader: &TextureLoader, name: &str) -> Option<Arc<Texture>> {
     crate::logging::log_trace!("skin: loading skin texture {}", path);
 
     match texture_loader.get_or_load(&path, ImageType::Color) {
-        Ok(texture) => Some(texture),
+        Ok(texture) => {
+            let size = texture.get_size();
+            crate::logging::log_debug!("skin: loaded {} ({}x{})", path, size.width, size.height);
+            Some(texture)
+        }
         Err(error) => {
             crate::logging::log_warn!("skin: failed to load skin texture {}: {:?}", path, error);
             None
         }
     }
+}
+
+/// Load the official homunculus info window background and crop the title bar
+/// that the bitmap draws itself.
+///
+/// `homuninfo_bg.bmp` is 280x180 and starts with a 16 pixel blue title strip
+/// followed by a one pixel separator. The RO-Next window frame draws its own
+/// title bar above the content, so only rows 17..180 are kept.
+fn build_homunculus_panel(texture_loader: &TextureLoader) -> Option<Arc<Texture>> {
+    const TITLE_ROWS: u32 = 17;
+    let path = format!("{CLASSIC_INTERFACE}\\basic_interface\\homuninfo_bg.bmp");
+
+    let Ok((image, _)) = texture_loader.load_texture_data(&path) else {
+        crate::logging::log_warn!("skin: failed to load skill texture {}", path);
+        return None;
+    };
+
+    if image.height() <= TITLE_ROWS {
+        return None;
+    }
+
+    let cropped = image::imageops::crop_imm(&image, 0, TITLE_ROWS, image.width(), image.height() - TITLE_ROWS).to_image();
+
+    crate::logging::log_debug!("skin: loaded {} ({}x{})", path, image.width(), cropped.height());
+
+    Some(texture_loader.create_color("classic skin homunculus panel", cropped, true))
 }
 
 /// Load a texture and stitch several equally sized pieces into one atlas.
@@ -274,6 +504,34 @@ fn build_text_box(texture_loader: &TextureLoader) -> Option<Arc<Texture>> {
     }
 
     Some(texture_loader.create_color("classic skin text box", image, true))
+}
+
+/// Generate the modern Ragnarok Online window panel.
+///
+/// The 2019 windows are not drawn with the old `sysbox` frame anymore: the
+/// client draws a white panel with a one pixel border (CSS `border: 1px solid
+/// #ccc` and `border-radius: 3px`) under a `titlebar_mid` strip. The corners
+/// are cut so the nine slice keeps the rounded look.
+fn build_panel(texture_loader: &TextureLoader) -> Option<Arc<Texture>> {
+    const SIZE: u32 = 8;
+    const BORDER: Rgba<u8> = Rgba([204, 204, 204, 255]);
+    const FILL: Rgba<u8> = Rgba([255, 255, 255, 255]);
+    const CORNER: Rgba<u8> = Rgba([0, 0, 0, 0]);
+
+    let mut image = RgbaImage::from_pixel(SIZE, SIZE, FILL);
+
+    for i in 0..SIZE {
+        image.put_pixel(0, i, BORDER);
+        image.put_pixel(i, 0, BORDER);
+        image.put_pixel(SIZE - 1, i, BORDER);
+        image.put_pixel(i, SIZE - 1, BORDER);
+    }
+
+    for (x, y) in [(0, 0), (SIZE - 1, 0), (0, SIZE - 1), (SIZE - 1, SIZE - 1)] {
+        image.put_pixel(x, y, CORNER);
+    }
+
+    Some(texture_loader.create_color("classic skin panel", image, true))
 }
 
 /// Resize an image to the given size, returning `None` if the image is empty.

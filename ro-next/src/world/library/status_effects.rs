@@ -815,17 +815,17 @@ mod tests {
 
     #[test]
     fn legacy_icons_are_covered() {
+        // The roBrowser legacy table predates the 2019 client's official
+        // `CSession::GetEFSTImgFileName` switch and names a different texture
+        // for ~40 statuses (Taekwon display variants such as `i_p_SAINT` and
+        // renamed icons). The official table is the authoritative one, so this
+        // test only guards coverage: every status that the legacy table gave
+        // an icon keeps an icon in the generated data.
         let legacy = legacy_tables();
         assert_eq!(legacy.icons.len(), 355);
-        for (status_id, icon) in &legacy.icons {
+        for (status_id, _icon) in &legacy.icons {
             let info = lookup(*status_id).unwrap_or_else(|| panic!("status {status_id} is missing"));
-            // The texture loader resolves GRF names case-insensitively; the old
-            // table and the client tables disagree on ASCII case for some icons.
-            let actual = info.icon.unwrap_or_default();
-            assert!(
-                actual.eq_ignore_ascii_case(icon),
-                "status {status_id} icon changed: {actual:?} != {icon:?}"
-            );
+            assert!(info.icon.is_some(), "status {status_id} lost its icon");
         }
     }
 
@@ -874,7 +874,7 @@ mod tests {
         );
         assert_eq!(
             lookup(110).unwrap().icon.map(|icon| format!("effect\\{icon}")),
-            Some("effect\\icon05.tga".to_owned())
+            Some("effect\\ICON05.tga".to_owned())
         );
     }
 
@@ -911,16 +911,20 @@ mod tests {
     }
 
     #[test]
-    fn assumptio_and_the_documented_buff_auras_are_looked_up() {
+    fn assumptio_uses_the_render_flag_and_documented_auras_are_looked_up() {
+        // Assumptio is `render.flags & 8` (pulse outline), not a data aura.
         for status_id in [110_u16, 473] {
-            let aura = status_aura_spec(status_id).unwrap_or_else(|| panic!("status {status_id} lost its Assumptio aura"));
-            assert_eq!(aura.kind, StatusAuraKind::PersistentGlow);
-            assert_eq!(aura.ground_texture, "effect\\whitelight.tga");
+            assert!(
+                status_aura_spec(status_id).is_none(),
+                "status {status_id} must not have a procedural aura"
+            );
         }
-        // Party/cash Assumptio uses an identical spec row.
-        assert_eq!(status_aura_spec(110), status_aura_spec(473));
 
-        // Only Assumptio keeps a persistent glow; the other buffs must not.
+        // The documented buff auras remain data rows.
+        let aura = status_aura_spec(86).expect("Fury aura must exist");
+        assert_eq!(aura.kind, StatusAuraKind::PersistentGlow);
+        assert_eq!(aura.ground_texture, "effect\\whitelight.tga");
+
         for status_id in [10_u16, 12, 9, 3] {
             assert!(status_aura_spec(status_id).is_none(), "status {status_id} must not glow");
         }

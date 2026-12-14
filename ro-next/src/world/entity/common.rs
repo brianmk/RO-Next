@@ -1,7 +1,10 @@
 //! The shared per-entity state (`Common`): appearance, stats, movement
 //! bookkeeping and the part-file lookups.
 
+use cgmath::{Matrix4, Rad, Vector2, Vector3, Vector4};
+
 use super::*;
+use crate::graphics::Texture;
 use crate::world::PickScreenBounds;
 
 #[derive(Clone, RustState, StateElement)]
@@ -67,6 +70,14 @@ pub struct Common {
     /// see `crate::world::weapon`.
     #[hidden_element]
     pub weapon: u32,
+    /// Exact equipped weapon look (item view / item id), `0` when unknown.
+    ///
+    /// The server's entity spawn only carries the weapon type (`W_*`), which is
+    /// enough to pick the weapon family but not the exact sprite. The local
+    /// player's equipment list carries `w_item_sprite_number` / the item id, so
+    /// that value overrides the type for rendering.
+    #[hidden_element]
+    pub weapon_view: u32,
     /// Shield value (`shield` in the entity-appear packets), `0` if none.
     ///
     /// The server sends the shield item id; [`crate::world::shield`] resolves
@@ -101,6 +112,11 @@ pub struct Common {
     /// Per-job `.imf` head/body draw order, loaded lazily for players.
     #[hidden_element]
     pub(crate) imf: Option<Arc<Imf>>,
+    /// Server-provided per-character aura style (`ZC_RO_NEXT_AURA`).
+    /// `None` means the packet was not supported/received; the client then
+    /// falls back to its local interface setting.
+    #[hidden_element]
+    pub aura_style: Option<crate::settings::AuraStyle>,
     /// The server's `EFST_PUSH_CART` status is active. Some 2019 servers do
     /// not put the cart option into the entity `effect_state`, so the status
     /// is an independent visibility source for the cart.
@@ -111,11 +127,19 @@ pub struct Common {
     /// Persistent sprite tint of a status effect (Adrenaline Rush and Fury are
     /// the classic red tints). `None` means no status tint.
     pub(crate) status_tint: Option<Color>,
+    /// Per-entity additional character fill (Soul Link's blue light).
+    pub(crate) extra_light: Option<Color>,
     pub(crate) status_weapon_blink: bool,
     #[hidden_element]
     pub(crate) body_wave: Option<BodyWave>,
     #[hidden_element]
     pub(crate) body_outline: Option<BodyOutline>,
+    /// Frozen copies of the actor's body (`CBlurPC` afterimages from
+    /// `EF_BUNSINJYUTSU`, `RagEffect.cpp:13779-13793`). Each ghost keeps the
+    /// animation state it was captured with, so it does not follow the actor's
+    /// later frames.
+    #[hidden_element]
+    pub(crate) body_ghosts: Vec<BodyGhost>,
     #[hidden_element]
     pub(crate) body_squash: Option<BodySquash>,
     /// Draw the body layers with an additive blend (official
@@ -126,6 +150,11 @@ pub struct Common {
     pub(crate) status_weapon_additive: bool,
     /// Body alpha multiplier from a status visual (`BodyFade`), `None` = 1.0.
     pub(crate) status_alpha: Option<f32>,
+    /// Assumptio's official `render.flags & 8` pulse outline: every body layer
+    /// is redrawn slightly expanded with the additive `0x78FFFFFF` tint
+    /// (`Player.cpp:1085-1124`). Driven by the active Assumptio status, not by
+    /// a procedural glow.
+    pub(crate) status_pulse_outline: bool,
     /// `render.effectPhase` (`RenderObjectState.h:127`, `short`) written by a
     /// ported effect body (`port/visual.rs` replays it every frame; `None` =
     /// never written).
@@ -145,6 +174,17 @@ pub struct Common {
     /// **record-only** rather than guessing a transform from the phase value.
     #[hidden_element]
     pub(crate) render_effect_phase: Option<i16>,
+    /// Per-frame `render.flags` word requested by a ported effect body
+    /// (recorded by `EffectRuntime::parent_flags`; the official client clears
+    /// it after every frame and bodies re-set the bits they need).
+    ///
+    /// Consumers implemented here: `0x40` body swing
+    /// (`ActorGeometry.cpp:205-218`, `RenderObject.cpp:806-819`) and `0x800`
+    /// pulse outline (`Player.cpp:1085`, driven through
+    /// [`Self::set_status_pulse_outline`] instead). The rest of the official
+    /// bits are recorded only.
+    #[hidden_element]
+    pub(crate) render_flags: u32,
     /// `render.tintPhase` (`RenderObjectState.h:128`, `unsigned char`) written
     /// by a ported effect body.
     ///
@@ -171,6 +211,15 @@ pub struct Common {
     /// a recorded phase implies the official flag.
     #[hidden_element]
     pub(crate) render_shrink_phase: Option<u8>,
+    /// `render.growPhase` (`RenderObjectState.h:122`, high byte of the
+    /// `pulsePhaseState` union) written by a ported effect body.
+    ///
+    /// Consumed by [`Self::render`] through [`grow_scale`], the flag-`0x400`
+    /// grow branch of `CRenderObject::ScaleByPulse` (`RenderObject.cpp:760-767`).
+    /// `EF_GIANTBODY`/`EF_GIANTBODY2` are the only writers
+    /// (`rag_batch_j.rs`), so a recorded phase implies the flag.
+    #[hidden_element]
+    pub(crate) render_grow_phase: Option<u8>,
     /// `render.outlineAlpha` (`RenderObjectState.h:125`, `unsigned char`)
     /// written by a ported effect body.
     ///
@@ -228,6 +277,12 @@ pub struct Common {
     /// [`Entity::set_details`]).
     #[hidden_element]
     pub(crate) guild_id: u32,
+    /// Texture of the guild emblem shown on castle flags.
+    ///
+    /// Set from `ZC_CHANGE_GUILD` / `ZC_GUILD_EMBLEM_IMG` for the flag NPC that
+    /// owns the castle. The renderer draws it on the banner.
+    #[hidden_element]
+    pub(crate) guild_emblem: Option<Arc<Texture>>,
     /// The name of the guild the entity is in.
     ///
     /// `None` for entities that are not in a guild. The entity-appear packets
@@ -333,7 +388,11 @@ pub(super) fn get_entity_part_files(
 
             entity_part_files
         }
-        EntityType::Npc => vec![EntityPartFile::new(format!("npc\\{}", library.get::<JobIdentity>(job_id)))],
+        // NPC sprite resolution lives in the library: it keeps the vanilla
+        // `npc\<identity>` path when it exists and falls back to the official
+        // 2D guild-standard sprite for the guild flag (whose original actor is
+        // a GR2 model), see `world/library/npc_sprite.rs`.
+        EntityType::Npc => vec![EntityPartFile::new(library.npc_sprite_path(job_id))],
         // Monster sprite resolution is handled by the library: it falls back from the
         // exact `몬스터\<identity>` path to a verified alias / npc-folder / generic
         // sprite instead of the black `missing.spr` placeholder (the data set is
@@ -494,6 +553,7 @@ impl Common {
             body_state,
             health_state,
             weapon,
+            weapon_view: 0,
             shield,
             robe,
             falcon_animation: None,
@@ -504,19 +564,25 @@ impl Common {
             falcon_returning: false,
             cart_animation: None,
             imf: None,
+            aura_style: None,
             cart_status_active: false,
             cart_kind: 0,
             status_tint: None,
+            extra_light: None,
             status_weapon_blink: false,
             body_wave: None,
             body_outline: None,
+            body_ghosts: Vec::new(),
             body_squash: None,
             status_body_additive: false,
             status_weapon_additive: false,
             status_alpha: None,
+            status_pulse_outline: false,
             render_effect_phase: None,
+            render_flags: 0,
             render_tint_phase: None,
             render_shrink_phase: None,
+            render_grow_phase: None,
             render_outline_alpha: None,
             render_run_start_tick: None,
             weapon_animation: None,
@@ -531,6 +597,7 @@ impl Common {
             pending_death: None,
             details,
             guild_id,
+            guild_emblem: None,
             guild_name,
             guild_label,
             vending_shop_name: None,
@@ -538,15 +605,26 @@ impl Common {
             stopped_moving: false,
             sound_state: SoundState::default(),
             // Entities that are hidden/cloaked/invisible through their option
-            // bits must not be drawn at all, even while fading in.
+            // bits must not be drawn, but must stay in the entity list until
+            // the server sends the unhide state change.
             fade_state: match option_hides_entity(effect_state) {
-                true => FadeState::from_alpha(0.0, FadeDirection::Out, client_tick, 0),
+                true => FadeState::Invisible,
                 false => FadeState::new(FADE_IN_DURATION_MS, client_tick),
             },
             body_flash: None,
             scale,
             base_scale: scale,
         }
+    }
+
+    /// Server-provided aura style, if the map server supports the custom
+    /// per-character aura packet.
+    pub fn aura_style(&self) -> Option<crate::settings::AuraStyle> {
+        self.aura_style
+    }
+
+    pub fn set_aura_style(&mut self, style: Option<crate::settings::AuraStyle>) {
+        self.aura_style = style;
     }
 
     /// Whether the entity currently has the hunter falcon option set.
@@ -592,7 +670,7 @@ impl Common {
 
         if hidden != was_hidden {
             self.fade_state = match hidden {
-                true => FadeState::from_alpha(0.0, FadeDirection::Out, client_tick, 0),
+                true => FadeState::Invisible,
                 false => FadeState::Opaque,
             };
         }
@@ -622,9 +700,29 @@ impl Common {
     /// only ported writer, so no per-frame `render.flags` word is needed to
     /// decide whether the pulse is active: a recorded phase means it is.
     ///
+    /// Official Kaite aura trail parameters (`CRenderObject::RenderAura`,
+    /// `RenderObject.cpp:1911-1962`).
+    ///
+    /// `trailPhase` advances once per rendered frame and wraps at 200. Each of
+    /// the four trail copies (steps 5, 10, 15, 20) has
+    /// `phase = trailPhase * 0.1 + step` (wrapped at 20) and
+    /// `alpha = 100 - phase * 5` (out of 255); the caller turns `phase` into
+    /// the screen-space spread (`400 / desiredDistance * phase`).
+    fn kaite_aura_trail(client_tick: u32, step: f32) -> (f32, f32) {
+        let phase_tick = ((client_tick / 16) % 200) as f32;
+        let mut phase = phase_tick * 0.1 + step;
+        if phase >= 20.0 {
+            phase -= 20.0;
+        }
+        let alpha = ((100.0 - phase * 5.0).clamp(0.0, 100.0)) / 255.0;
+        (phase, alpha)
+    }
+
     /// `1.0` when the register was never written.
     fn render_pulse_scale(&self) -> f32 {
-        self.render_shrink_phase.map(pulse_scale).unwrap_or(1.0)
+        let shrink = self.render_shrink_phase.map(pulse_scale).unwrap_or(1.0);
+        let grow = self.render_grow_phase.map(grow_scale).unwrap_or(1.0);
+        shrink * grow
     }
 
     /// Start a body squash (official landing flag 0x40).
@@ -639,7 +737,11 @@ impl Common {
     /// Whether the body sprites currently render with the additive blend
     /// (status blend or an additive body flash/overlay).
     fn body_additive(&self, client_tick: ClientTick) -> bool {
+        // `render.flags & 1` is the official per-frame body blend-5 request
+        // (`ApplyLayerEffects`, `Player.cpp:1059-1061`); skill-cast bodies such
+        // as `EF_REDBODY`/`EF_MEMORIZE` set it directly.
         self.status_body_additive
+            || self.render_flags & 1 != 0
             || self
                 .body_flash
                 .is_some_and(|flash| flash.additive && flash.weight(client_tick) > 0.0)
@@ -772,6 +874,11 @@ impl Common {
         self.status_tint = tint;
     }
 
+    /// Sets the per-entity character fill used by Soul Link.
+    pub fn set_extra_light(&mut self, color: Option<Color>) {
+        self.extra_light = color;
+    }
+
     /// Blink the equipped weapon layer (official `EF_LIGHTBLADE`).
     pub fn set_weapon_blink(&mut self, blink: bool) {
         self.status_weapon_blink = blink;
@@ -807,12 +914,23 @@ impl Common {
         self.status_alpha = alpha;
     }
 
+    /// Enables the official Assumptio pulse outline (`Player.cpp:1085`).
+    pub fn set_status_pulse_outline(&mut self, active: bool) {
+        self.status_pulse_outline = active;
+    }
+
     /// Records `render.effectPhase` from a ported effect body
     /// (`port/visual.rs`). The value is the official `short` write, so it is
     /// stored unwidened. The flag-gated consumers cannot be selected from this
     /// register alone; see [`Self::render_effect_phase`].
     pub fn set_render_effect_phase(&mut self, phase: Option<i16>) {
         self.render_effect_phase = phase;
+    }
+
+    /// Sets the per-frame `render.flags` word requested by the ported effect
+    /// bodies (`EffectRuntime::parent_flags`).
+    pub fn set_render_flags(&mut self, flags: u32) {
+        self.render_flags = flags;
     }
 
     /// Records `render.tintPhase` from a ported effect body. Drives the
@@ -827,6 +945,11 @@ impl Common {
     /// [`Self::render_shrink_phase`].
     pub fn set_render_shrink_phase(&mut self, phase: Option<u8>) {
         self.render_shrink_phase = phase;
+    }
+
+    /// Replaces the `render.growPhase` register (see [`Self::render_grow_phase`]).
+    pub fn set_render_grow_phase(&mut self, phase: Option<u8>) {
+        self.render_grow_phase = phase;
     }
 
     /// Records `render.outlineAlpha` from a ported effect body. Drives the
@@ -876,7 +999,7 @@ impl Common {
             // Wedding/holiday outfits show no weapon layer.
             return Vec::new();
         }
-        crate::world::weapon::part_candidates(appearance_job, self.sex, self.weapon)
+        crate::world::weapon::part_candidates(appearance_job, self.sex, self.get_weapon())
     }
 
     /// Candidate sprite part files of the equipped shield.
@@ -911,9 +1034,22 @@ impl Common {
         crate::world::robe::part_candidates(appearance_job, self.sex, self.robe, None)
     }
 
-    /// Equipped weapon value: a server `W_*` weapon type or an item view id.
+    /// Equipped weapon value: an exact item view when known, otherwise the
+    /// server `W_*` weapon type.
     pub fn get_weapon(&self) -> u32 {
-        self.weapon
+        match self.weapon_view {
+            0 => self.weapon,
+            view => view,
+        }
+    }
+
+    /// Sets the exact equipped weapon look (item view / item id); `0` clears
+    /// it and falls back to the server weapon type.
+    pub fn set_weapon_view(&mut self, value: u32) {
+        if self.weapon_view != value {
+            self.weapon_view = value;
+            self.weapon_animation = None;
+        }
     }
 
     pub fn set_weapon_animation(&mut self, animation_data: Arc<AnimationData>) {
@@ -952,6 +1088,9 @@ impl Common {
             EquipmentLook::Weapon => {
                 if self.weapon != value {
                     self.weapon = value;
+                    // The inventory/equipment refresh supplies the exact item
+                    // view after a weapon change; do not keep the old one.
+                    self.weapon_view = 0;
                     self.weapon_animation = None;
                 }
             }
@@ -1039,6 +1178,16 @@ impl Common {
         self.guild_id
     }
 
+    /// Updates the guild id, e.g. from `ZC_CHANGE_GUILD` for a castle flag.
+    pub fn set_guild_id(&mut self, guild_id: u32) {
+        self.guild_id = guild_id;
+    }
+
+    /// Sets the guild emblem texture drawn on a castle flag.
+    pub fn set_guild_emblem(&mut self, guild_emblem: Option<Arc<Texture>>) {
+        self.guild_emblem = guild_emblem;
+    }
+
     pub fn get_guild_name(&self) -> Option<&str> {
         self.guild_name.as_deref()
     }
@@ -1118,6 +1267,10 @@ impl Common {
     pub fn update(&mut self, audio_engine: &AudioEngine<GameFileLoader>, map: &Map, camera: &dyn Camera, client_tick: ClientTick) {
         self.update_movement(map, client_tick);
         self.animation_state.update(client_tick);
+
+        let now = client_tick.0;
+        self.body_ghosts
+            .retain(|ghost| now.wrapping_sub(ghost.start_tick.0) < ghost.duration_ms);
 
         if self.fade_state.is_fading() && self.fade_state.is_done_fading_in(client_tick) {
             self.fade_state = FadeState::Opaque;
@@ -1213,19 +1366,29 @@ impl Common {
         self.stopped_moving = false;
 
         if let Some(active_movement) = self.active_movement.take() {
-            let last_step = active_movement.steps.last().unwrap();
+            // A skill/status can cancel movement after the path was built but
+            // before its first step was recorded. Never panic on an empty path.
+            let Some(last_step) = active_movement.steps.last().copied() else {
+                return;
+            };
 
             if client_tick.0 > last_step.arrival_timestamp {
                 self.set_position(map, last_step.arrival_position, client_tick);
                 self.stopped_moving = true;
             } else {
                 let mut last_step_index = 0;
-                while active_movement.steps[last_step_index + 1].arrival_timestamp < client_tick.0 {
+                while last_step_index + 1 < active_movement.steps.len()
+                    && active_movement.steps[last_step_index + 1].arrival_timestamp < client_tick.0
+                {
                     last_step_index += 1;
                 }
 
                 let last_step = active_movement.steps[last_step_index];
-                let next_step = active_movement.steps[last_step_index + 1];
+                let Some(next_step) = active_movement.steps.get(last_step_index + 1).copied() else {
+                    self.set_position(map, last_step.arrival_position, client_tick);
+                    self.stopped_moving = true;
+                    return;
+                };
 
                 self.tile_position = next_step.arrival_position;
 
@@ -1431,7 +1594,18 @@ impl Common {
                 ],
                 2,
             ),
-            _other => panic!("incorrent pathing"),
+            // Unexpected diagonal: fall back to the straight sprite quad
+            // instead of aborting the client. This path is data-driven and a
+            // malformed/zero direction must not kill the render loop.
+            _other => (
+                [
+                    Vector2::new(0.0, 1.0),
+                    Vector2::new(1.0, 1.0),
+                    Vector2::new(0.0, 0.0),
+                    Vector2::new(1.0, 0.0),
+                ],
+                2,
+            ),
         }
     }
 
@@ -1616,7 +1790,26 @@ impl Common {
         crate::world::projected_pick_bounds(camera, screen_size, world_matrix, frame.size)
     }
 
+    /// Snapshots the body into a fading afterimage copy (`CBlurPC`,
+    /// `CRagEffect::SpawnPaleBlur`, `RagEffect.cpp:13790-13792`).
+    pub(crate) fn add_body_ghost(&mut self, color: Color, alpha: f32, client_tick: ClientTick) {
+        self.body_ghosts.push(BodyGhost {
+            color,
+            alpha: alpha.clamp(0.0, 1.0),
+            direction: self.direction,
+            state: self.animation_state.clone(),
+            position: self.world_position,
+            start_tick: client_tick,
+            duration_ms: 350,
+        });
+
+        if self.body_ghosts.len() > 32 {
+            self.body_ghosts.remove(0);
+        }
+    }
+
     pub fn render(&self, instructions: &mut Vec<EntityInstruction>, camera: &dyn Camera, add_to_picker: bool, client_tick: ClientTick) {
+        let first_instruction = instructions.len();
         let alpha = self.fade_state.calculate_alpha(client_tick) * self.status_alpha.unwrap_or(1.0);
         let tint = self.sprite_tint(client_tick);
         // Official `CRenderObject::ScaleByPulse` behind `render.flags` bit 0x10
@@ -1639,6 +1832,162 @@ impl Common {
                 start_tick: client_tick,
                 duration_ms: u32::MAX,
             }));
+
+
+        // -----------------------------------------------------------------
+        // Official `render.flags` body animations
+        // -----------------------------------------------------------------
+        //
+        // `Player.cpp::ApplyLayerEffects` / `CRenderObject::Render` shift,
+        // squash and re-tint every sprite layer of the actor for the flags
+        // below. The client has one shared transform per actor, so it is
+        // accumulated here and applied to this entity's instructions as a
+        // post-pass (like the `0x40` body swing).
+        let flags = self.render_flags;
+        let effect_phase = self.render_effect_phase.unwrap_or(0).max(0) as f32;
+        let tint_phase = self.render_tint_phase.unwrap_or(0) as f32;
+        // Screen height of the current body frame in output pixels, assuming
+        // the 720p reference viewport (the official offsets are in 480p pixels;
+        // ×1.5 keeps the same relative size).
+        let frame_height_px = self
+            .animation_data
+            .as_ref()
+            .map(|animation_data| {
+                let frame = animation_data.get_frame(&self.animation_state, camera, self.direction);
+                let world_matrix = animation_data.calculate_world_matrix(camera, frame, body_position, render_scale, 1.0);
+                let view_projection = camera.view_projection_matrix();
+                let bottom = view_projection * (world_matrix * Vector4::new(0.0, 0.0, 0.0, 1.0));
+                let top = view_projection * (world_matrix * Vector4::new(0.0, 2.0, 0.0, 1.0));
+                let ndc_y = |v: Vector4<f32>| v.y / v.w;
+                (ndc_y(top) - ndc_y(bottom)).abs() * 360.0
+            })
+            .unwrap_or(0.0);
+
+        // Screen-space translation of the whole actor (x right, y down) and
+        // vertical squash applied to every layer.
+        let mut screen_offset = Vector2::new(0.0f32, 0.0f32);
+        let mut layer_y_scale = 1.0f32;
+        let mut layer_alpha_mul = 1.0f32;
+        let mut layer_tint_mul = Color::WHITE;
+        let mut hit_body_overlay: Option<f32> = None;
+
+        // `0x20` pressed body: `top += (bottom - top) * (1 - factor)`
+        // (`ActorGeometry.cpp:129-145`). The official `0.34..0.40` random
+        // squash is replaced by its midpoint so the sprite does not flicker.
+        if flags & 0x20 != 0 {
+            layer_y_scale *= pressed_body_scale(effect_phase);
+        }
+
+        // `0x80` kicked body: the whole quad is lifted by
+        // `factor * height` (`ActorGeometry.cpp:114-127`), i.e. shifted down.
+        if flags & 0x80 != 0 {
+            screen_offset.y += kicked_body_shift(effect_phase) * frame_height_px;
+        }
+
+        // `0x1000` four-way body: `RenderBlur` draws four offset copies moving
+        // outwards and fading (`Player.cpp:1189`, `RenderObject.cpp:1832-1883`).
+        // Player sprites use `scale = 4.0`, so `spread = 400/300 * phase * 4`.
+        let four_way = if flags & 0x1000 != 0 {
+            // The official 480p spread is converted to the ~720p reference
+            // output (x1.5).
+            four_way_blur(effect_phase).map(|(spread, alpha)| (spread * 1.5, alpha))
+        } else {
+            None
+        };
+
+        // `0x2000` quake body: `ApplySpriteJitter` offsets the quad corners by
+        // `400/300 * (rand % 11 - 5)` (`Player.cpp:1193`,
+        // `RenderObject.cpp:1884-1907`). One deterministic jitter per frame is
+        // enough at sprite scale.
+        if flags & 0x2000 != 0 {
+            let (jx, jy) = quake_jitter(client_tick.0 / 16);
+            screen_offset.x += jx * 1.5;
+            screen_offset.y += jy * 1.5;
+        }
+
+        // `0x10000` jump body: lift + alpha fade (`Player.cpp:1195-1203`).
+        if flags & 0x10000 != 0 {
+            let (lift, alpha_mul) = jump_body_pose(effect_phase);
+            screen_offset.y -= lift * frame_height_px;
+            layer_alpha_mul *= alpha_mul;
+        }
+
+        // `0x20000` land body: rise + alpha ramp (`Player.cpp:1205-1218`).
+        if flags & 0x20000 != 0 {
+            let (rise, alpha_mul) = land_body_pose(tint_phase);
+            screen_offset.y -= rise * frame_height_px;
+            layer_alpha_mul *= alpha_mul;
+        }
+
+        // `0x100000` manhole: sink by `24000 / desiredDistance` (≈ one body
+        // height at the default camera) and draw the body dark and faded
+        // (`Player.cpp:1223-1236`, `RenderObject.cpp:2107-2113`).
+        if flags & 0x100000 != 0 {
+            screen_offset.y += frame_height_px;
+            layer_alpha_mul *= manhole_alpha();
+            layer_tint_mul = Color::rgb_u8(0x37, 0x37, 0x37);
+        }
+
+        // `0x100` hit body: white overlay with the `phase * 50` alpha ramp
+        // (`GameObject.cpp:403-417`), drawn over the body below.
+        if flags & 0x100 != 0 {
+            let alpha = hit_body_overlay_alpha(effect_phase);
+
+            if alpha > 0.0 {
+                hit_body_overlay = Some(alpha);
+            }
+        }
+
+        // Four-way body copies, drawn behind the actor.
+        if let (Some((spread, overlay_alpha)), Some(animation_data)) = (four_way, self.animation_data.as_ref()) {
+            for (dx, dy) in [(spread, 0.0f32), (-spread, 0.0), (0.0, spread), (0.0, -spread)] {
+                animation_data.render_with_screen_transform(
+                    instructions,
+                    camera,
+                    false,
+                    self.entity_id,
+                    body_position,
+                    &self.animation_state,
+                    self.direction,
+                    alpha * overlay_alpha,
+                    Color::WHITE,
+                    render_scale,
+                    self.imf.as_deref(),
+                    true,
+                    false,
+                    -0.01,
+                    1.0,
+                    0.0,
+                    Vector2::new(dx, dy),
+                    1.0,
+                    None,
+                );
+            }
+        }
+        // Merchant cart: the classic client draws the cart sprite behind the character
+        // (a separate entity at the same cell; the ACT offsets place it). Draw it
+        // before the body layers so the character always stays in front of the
+        // cart.
+        if let Some(cart_animation) = self.cart_animation.as_ref() {
+            cart_animation.render(
+                instructions,
+                camera,
+                add_to_picker,
+                self.entity_id,
+                body_position,
+                &self.animation_state,
+                self.direction,
+                alpha,
+                tint,
+                render_scale,
+                self.imf.as_deref(),
+                false,
+                false,
+                -0.05,
+                1.0,
+                None,
+            );
+        }
 
         // Robe layer. The classic client draws the robe with the body palette
         // and the animated `RobeOpacity` alpha; robes whose per-motion
@@ -1681,6 +2030,7 @@ impl Common {
                 false,
                 -0.03,
                 1.0,
+                None,
             );
         }
 
@@ -1703,6 +2053,7 @@ impl Common {
                     true,
                     -0.02 - step as f32 * 0.005,
                     1.0,
+                    None,
                 );
             }
         }
@@ -1735,10 +2086,105 @@ impl Common {
                         true,
                         -0.02 - step as f32 * 0.005,
                         1.0,
+                        None,
                     );
                 }
             }
         }
+
+        // Assumptio: official `render.flags & 8` pulse outline
+        // (`Player.cpp:1085-1124`). `ApplyLayerEffects` redraws every body
+        // layer expanded by `400 / desiredDistance * (sin(wavePhase) + 3)` with
+        // the additive `0x64FFFFFF` colour, then again with `2 * sin + 5` and
+        // `0x78FFFFFF`, for layers 0..=4 only.
+        //
+        // The official spread is in screen pixels at a 640x480-ish projection.
+        // The port expresses it as a small sprite-scale expansion instead (the
+        // same trick the level-99/`EF_ASURABODY` outlines use), because a fixed
+        // pixel spread at 1080p/1440p shrinks to a 3-pixel rim that is invisible
+        // in practice. The copies are drawn behind the body (`flat`, negative
+        // depth boost) so only the rim and the gaps between body parts glow.
+        if self.status_pulse_outline
+            && let Some(animation_data) = self.animation_data.as_ref()
+        {
+            let phase = ((client_tick.0 / 16).wrapping_mul(4) % 181) as f32;
+            let wave = phase.to_radians().sin();
+
+            // `(sin + 3)` and `(2 * sin + 5)` pixels, expressed as a scale of
+            // each frame part about its own centre (2-4 % and 3-7 %). Scaling
+            // the whole actor about the feet left the bottom edge of every
+            // part open; the per-part scale is symmetric like the official
+            // `box.top/bottom/left/right +/- spread`.
+            for (spread, color_alpha) in [(wave + 3.0, 0x64u8), (2.0 * wave + 5.0, 0x78u8)] {
+                animation_data.render_with_screen_expansion(
+                    instructions,
+                    camera,
+                    add_to_picker,
+                    self.entity_id,
+                    body_position,
+                    &self.animation_state,
+                    self.direction,
+                    alpha * (color_alpha as f32 / 255.0),
+                    Color::rgb_u8(255, 255, 255),
+                    render_scale,
+                    self.imf.as_deref(),
+                    true,
+                    true,
+                    -0.02 - spread * 0.001,
+                    1.0,
+                    0.0,
+                    1.0 + spread * 0.010,
+                    None,
+                );
+            }
+        }
+
+        // Official `CRenderObject::RenderAura` (`RenderObject.cpp:1911-1962`):
+        // `EF_REFLECTBODY` (Kaite) sets `render.flags |= 0x200`. While it is
+        // set, four copies of the body sprite trail outward behind it
+        // (`spread = 400 / desiredDistance * phase` screen pixels, alpha
+        // `100 - phase * 5` out of 255) and the body itself is drawn at alpha
+        // `0x96` (`quad->color = 0x96FFFFFF`) with the base tint cleared.
+        let kaite_aura = self.render_flags & 0x200 != 0;
+        if kaite_aura && let Some(animation_data) = self.animation_data.as_ref() {
+            // The official spread is `400 / camera.desiredDistance * phase`
+            // pixels, with the official camera at 300 px. The RO-Next camera
+            // distance is in world units, so the equivalent screen-pixel rate
+            // is used instead (400 / 300 at the 480p reference viewport,
+            // scaled to the ~720p output = ~2 px per phase unit).
+            for step in [5.0f32, 10.0, 15.0, 20.0] {
+                let (phase, trail_alpha) = Self::kaite_aura_trail(client_tick.0, step);
+                let trail_alpha = trail_alpha * alpha;
+
+                if trail_alpha <= 0.0 {
+                    continue;
+                }
+
+                animation_data.render_with_screen_expansion(
+                    instructions,
+                    camera,
+                    false,
+                    self.entity_id,
+                    body_position,
+                    &self.animation_state,
+                    self.direction,
+                    trail_alpha,
+                    Color::WHITE,
+                    render_scale,
+                    self.imf.as_deref(),
+                    false,
+                    false,
+                    -0.01 - step * 0.0005,
+                    1.0,
+                    2.0 * phase,
+                    1.0,
+                    None,
+                );
+            }
+        }
+
+        let body_alpha = if kaite_aura { alpha * (0x96 as f32 / 255.0) } else { alpha };
+        let body_tint = if kaite_aura { Color::WHITE } else { tint };
 
         if let Some(animation_data) = self.animation_data.as_ref() {
             animation_data.render(
@@ -1749,15 +2195,46 @@ impl Common {
                 body_position,
                 &self.animation_state,
                 self.direction,
-                alpha,
-                tint,
+                body_alpha,
+                body_tint,
                 render_scale,
                 self.imf.as_deref(),
                 self.body_additive(client_tick),
                 false,
                 0.0,
                 self.body_squash_y(client_tick),
+                if self.job_id == JobId(722) {
+                    self.guild_emblem.as_ref()
+                } else {
+                    None
+                },
             );
+
+            if let (Some(overlay_alpha), Some(animation_data)) = (hit_body_overlay, self.animation_data.as_ref())
+                && overlay_alpha * alpha > 0.0
+            {
+                animation_data.render_with_screen_transform(
+                    instructions,
+                    camera,
+                    add_to_picker,
+                    self.entity_id,
+                    body_position,
+                    &self.animation_state,
+                    self.direction,
+                    alpha * overlay_alpha,
+                    Color::WHITE,
+                    render_scale,
+                    self.imf.as_deref(),
+                    true,
+                    false,
+                    0.01,
+                    self.body_squash_y(client_tick),
+                    0.0,
+                    Vector2::new(0.0, 0.0),
+                    1.0,
+                    None,
+                );
+            }
 
             // Official `CRenderObject::DrawStatusOverlays` -> `DrawTintedQuad`
             // (`RenderObject.cpp:720-745`, `:826-846`): the body quad is
@@ -1773,7 +2250,11 @@ impl Common {
             // colour is exact. Other tints keep their own RGB. Only the alpha
             // ramp is driven by `render.tintPhase`.
             if let Some(tint_phase) = self.render_tint_phase {
-                let tint_rgb = official_tint_rgb(tint).unwrap_or([tint.red_as_u8(), tint.green_as_u8(), tint.blue_as_u8()]);
+                // The two official `DrawTintedQuad` call sites are selected by
+                // the per-frame flag word: `0x4000` blue, `0x40000` red
+                // (`GameObject.cpp:420-428`, `RenderObject.cpp:739-745`).
+                let tint_rgb =
+                    tint_overlay_rgb(flags).unwrap_or_else(|| official_tint_rgb(tint).unwrap_or([tint.red_as_u8(), tint.green_as_u8(), tint.blue_as_u8()]));
 
                 if let Some(quad) = draw_tinted_quad(tint_phase, tint_rgb[0], tint_rgb[1], tint_rgb[2])
                     && quad.alpha > 0
@@ -1795,6 +2276,7 @@ impl Common {
                             false,
                             0.0,
                             self.body_squash_y(client_tick),
+                            None,
                         );
                     }
                 }
@@ -1808,6 +2290,21 @@ impl Common {
         // character stands in the neutral idle pose with neither weapon nor
         // shield visible.
         let shows_equipment = self.animation_state.shows_weapon_layer();
+
+        // Body frame parts are ordered with `0.005 * index`; put every
+        // equipment layer just above the highest body part so a many-part
+        // sprite (head, headgear, garment, ...) can never cover the shield.
+        let equipment_depth = self
+            .animation_data
+            .as_ref()
+            .map(|animation_data| {
+                0.005
+                    * animation_data
+                        .get_frame(&self.animation_state, camera, self.direction)
+                        .frame_parts
+                        .len() as f32
+            })
+            .unwrap_or(0.01);
 
         // Equipped shield: drawn in front of the body and behind the weapon,
         // using the same body animation state/action/frame.
@@ -1826,8 +2323,9 @@ impl Common {
                 None,
                 false,
                 false,
-                0.01,
+                equipment_depth + 0.01,
                 1.0,
+                None,
             );
         }
 
@@ -1835,7 +2333,7 @@ impl Common {
         // animation state/action/frame so the weapon follows the ready-fight
         // and attack actions. `EF_LIGHTBLADE` (Magical Power) blinks it on
         // alternate frames.
-        let weapon_blink_off = self.status_weapon_blink && client_tick.0 % 2 == 1;
+        let weapon_blink_off = (self.status_weapon_blink || self.render_flags & 4 != 0) && client_tick.0 % 2 == 1;
         if shows_equipment && let Some(weapon_animation) = self.weapon_animation.as_ref().filter(|_| !weapon_blink_off) {
             weapon_animation.render(
                 instructions,
@@ -1849,10 +2347,11 @@ impl Common {
                 tint,
                 render_scale,
                 None,
-                self.status_weapon_additive,
+                self.status_weapon_additive || self.render_flags & 2 != 0,
                 false,
-                0.0,
+                equipment_depth + 0.02,
                 1.0,
+                None,
             );
         }
 
@@ -1873,8 +2372,9 @@ impl Common {
                 self.imf.as_deref(),
                 false,
                 false,
-                0.02,
+                equipment_depth + 0.03,
                 1.0,
+                None,
             );
         }
 
@@ -1884,7 +2384,8 @@ impl Common {
         // The cart is the layer *behind* the character - the merchant pushes
         // it, so the body must never be occluded by it. The negative depth
         // boost sorts it behind every body part and equipment layer (body
-        // parts use `0.005 * index`, head-behind-body `-0.01 - 0.005 * index`).
+        // parts use `0.005 * index`, equipment layers are placed just above the
+        // highest body part).
         if self.has_cart()
             && let Some(cart_animation) = self.cart_animation.as_ref()
         {
@@ -1904,6 +2405,7 @@ impl Common {
                 false,
                 -0.02,
                 1.0,
+                None,
             );
         }
 
@@ -1937,7 +2439,86 @@ impl Common {
                 false,
                 0.0,
                 1.0,
+                None,
             );
+        }
+
+        // Official `render.flags & 0x40` body swing (`ActorGeometry.cpp:205-218`,
+        // `RenderObject.cpp:806-819`): every sprite quad of the actor is rotated
+        // around its own centre by `180 - sin(90 + phase * 5) * 180` degrees.
+        if self.render_flags & 0x40 != 0
+            && let Some(phase) = self.render_effect_phase
+            && phase <= 36
+        {
+            apply_body_swing(&mut instructions[first_instruction..], phase);
+        }
+
+        // Apply the official body-animation transform to every layer of this
+        // actor: screen-space offset (kicked/quake/4-way/jump/land/manhole),
+        // vertical squash (pressed body) and the jump/land/manhole alpha and
+        // tint multipliers. Done before the afterimage ghosts, which are
+        // separate render objects and must not follow the flag transform.
+        if screen_offset != Vector2::new(0.0, 0.0) {
+            for instruction in &mut instructions[first_instruction..] {
+                instruction.screen_offset += screen_offset;
+            }
+        }
+
+        if layer_y_scale != 1.0 {
+            for instruction in &mut instructions[first_instruction..] {
+                instruction.world[1] *= layer_y_scale;
+            }
+        }
+
+        if layer_alpha_mul != 1.0 || layer_tint_mul != Color::WHITE {
+            for instruction in &mut instructions[first_instruction..] {
+                instruction.color = Color::rgba(
+                    instruction.color.red * layer_tint_mul.red,
+                    instruction.color.green * layer_tint_mul.green,
+                    instruction.color.blue * layer_tint_mul.blue,
+                    instruction.color.alpha * layer_alpha_mul,
+                );
+            }
+        }
+
+        // `CBlurPC` afterimages: each ghost redraws the frozen body snapshot at
+        // the position it was captured at, fading out over its lifetime.
+        if let Some(animation_data) = self.animation_data.as_ref() {
+            let now = client_tick.0;
+
+            for ghost in &self.body_ghosts {
+                let elapsed = now.wrapping_sub(ghost.start_tick.0);
+
+                if elapsed >= ghost.duration_ms {
+                    continue;
+                }
+
+                let fade = 1.0 - elapsed as f32 / ghost.duration_ms as f32;
+                let ghost_alpha = ghost.alpha * alpha * fade;
+
+                if ghost_alpha <= 0.0 {
+                    continue;
+                }
+
+                animation_data.render(
+                    instructions,
+                    camera,
+                    false,
+                    self.entity_id,
+                    ghost.position,
+                    &ghost.state,
+                    ghost.direction,
+                    ghost_alpha,
+                    ghost.color,
+                    render_scale,
+                    self.imf.as_deref(),
+                    false,
+                    false,
+                    0.0,
+                    1.0,
+                    None,
+                );
+            }
         }
     }
 
@@ -2053,5 +2634,71 @@ mod tests {
         state.attack(EntityType::Monster, 100, AnimationActionType::Attack1, ClientTick(0));
         apply_stand_after(&mut state, EntityType::Monster, true, 0, ClientTick(120));
         assert_eq!(state.action_index(), 0, "CGameActor::SetState keeps WeaponActionBase(ST_STAND)");
+    }
+}
+
+/// Rotates every entity quad around its own centre by the official flag-`0x40`
+/// swing angle (`180 - sin(90 + phase * 5) * 180` degrees;
+/// `ActorGeometry.cpp:205-218`).
+fn apply_body_swing(instructions: &mut [EntityInstruction], phase: i16) {
+    let rotation = Matrix4::from_angle_z(Rad(body_swing_angle(phase)));
+
+    for instruction in instructions {
+        // The sprite quad spans local x -1..=1 and y 0..=2, so its centre is
+        // (0, 1) in the frame-part space, not the origin.
+        let centre = instruction.frame_part_transform * cgmath::Vector4::new(0.0, 1.0, 0.0, 1.0);
+        let translate = Matrix4::from_translation(Vector3::new(centre[0], centre[1], centre[2]));
+        let untranslate = Matrix4::from_translation(Vector3::new(-centre[0], -centre[1], -centre[2]));
+
+        instruction.frame_part_transform = translate * rotation * untranslate * instruction.frame_part_transform;
+    }
+}
+
+/// Swing angle in radians: `180 - sin(90 + phase * 5) * 180` degrees
+/// (`ActorGeometry.cpp:207`).
+fn body_swing_angle(phase: i16) -> f32 {
+    let sine = ((90.0 + f32::from(phase) * 5.0) * std::f32::consts::PI / 180.0).sin();
+    (180.0 - sine * 180.0) * std::f32::consts::PI / 180.0
+}
+
+#[cfg(test)]
+mod body_swing_tests {
+    use super::body_swing_angle;
+
+    #[test]
+    fn swing_follows_the_official_phase_ramp() {
+        // phase 0: sin(90) = 1 -> 0 degrees.
+        assert!(body_swing_angle(0).abs() < 1.0e-4);
+        // phase 18: sin(180) = 0 -> 180 degrees.
+        assert!((body_swing_angle(18) - std::f32::consts::PI).abs() < 1.0e-4);
+        // phase 36: sin(270) = -1 -> 360 degrees (a full turn).
+        assert!((body_swing_angle(36) - std::f32::consts::TAU).abs() < 1.0e-4);
+    }
+}
+
+#[cfg(test)]
+mod kaite_aura_tests {
+    use super::Common;
+
+    #[test]
+    fn trail_phase_and_alpha_follow_the_official_ramp() {
+        // `RenderObject.cpp:1911-1962`: phase = trailPhase * 0.1 + step,
+        // alpha = 100 - phase * 5, both wrapping at 20.
+        let (phase, alpha) = Common::kaite_aura_trail(0, 5.0);
+        assert!((phase - 5.0).abs() < 1.0e-6);
+        assert!((alpha - 75.0 / 255.0).abs() < 1.0e-6);
+
+        // Step 20 wraps to 0 (alpha 100).
+        let (phase, alpha) = Common::kaite_aura_trail(0, 20.0);
+        assert!(phase.abs() < 1.0e-6);
+        assert!((alpha - 100.0 / 255.0).abs() < 1.0e-6);
+
+        // 100 frames in: trailPhase * 0.1 = 10.
+        let (phase, _) = Common::kaite_aura_trail(16 * 100, 5.0);
+        assert!((phase - 15.0).abs() < 1.0e-6);
+
+        // `trailPhase` wraps at 200.
+        let (phase, _) = Common::kaite_aura_trail(16 * 200, 5.0);
+        assert!((phase - 5.0).abs() < 1.0e-6);
     }
 }

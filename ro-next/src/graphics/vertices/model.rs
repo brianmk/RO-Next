@@ -16,6 +16,24 @@ pub struct ModelVertex {
     pub color: [f32; 3],
     pub texture_index: i32,
     pub wind_affinity: f32,
+    /// Per-vertex ambient occlusion for terrain, `1.0` = fully open.
+    ///
+    /// Kept separate from [`Self::baked_light`] so the AO can be toggled at
+    /// runtime without reloading the map or destroying the authored lightmap.
+    pub ambient_occlusion: f32,
+    /// Baked lightmap factor of the GND surface this vertex belongs to.
+    ///
+    /// `[1.0; 3]` means "no baked data" (every model, and ground without
+    /// lightmaps). The factor is kept separate from [`Self::color`] so the
+    /// renderer can decide at runtime how much of the baked shadowing to apply,
+    /// and so it can be faded out while the sun goes down instead of being
+    /// burned into the albedo. See `baked_light_strength` in the shaders.
+    pub baked_light: [f32; 3],
+    /// `1.0` for GND ground vertices, `0.0` for props and characters.
+    pub terrain_mask: f32,
+    /// Material indices of the west/east/south/north GND neighbours (`-1` =
+    /// none). The fragment shader blends them near the matching tile edge.
+    pub blend_texture_indices: [i32; 4],
 }
 
 impl PartialEq for ModelVertex {
@@ -33,6 +51,12 @@ impl PartialEq for ModelVertex {
             && (self.color[2] - other.color[2]).abs() < Self::EPSILON
             && self.texture_index == other.texture_index
             && (self.wind_affinity - other.wind_affinity).abs() < Self::EPSILON
+            && (self.baked_light[0] - other.baked_light[0]).abs() < Self::EPSILON
+            && (self.baked_light[1] - other.baked_light[1]).abs() < Self::EPSILON
+            && (self.baked_light[2] - other.baked_light[2]).abs() < Self::EPSILON
+            && (self.ambient_occlusion - other.ambient_occlusion).abs() < Self::EPSILON
+            && (self.terrain_mask - other.terrain_mask).abs() < Self::EPSILON
+            && self.blend_texture_indices == other.blend_texture_indices
     }
 }
 
@@ -69,6 +93,14 @@ impl Hash for ModelVertex {
         let wind_affinity = (self.wind_affinity / Self::EPSILON).round() as i32;
         wind_affinity.hash(state);
 
+        for channel in self.baked_light {
+            ((channel / Self::EPSILON).round() as i32).hash(state);
+        }
+
+        ((self.ambient_occlusion / Self::EPSILON).round() as i32).hash(state);
+        ((self.terrain_mask / Self::EPSILON).round() as i32).hash(state);
+        self.blend_texture_indices.hash(state);
+
         self.texture_index.hash(state);
     }
 }
@@ -91,7 +123,31 @@ impl ModelVertex {
             color: [color.red, color.green, color.blue],
             texture_index,
             wind_affinity,
+            ambient_occlusion: 1.0,
+            baked_light: [1.0; 3],
+            terrain_mask: 0.0,
+            blend_texture_indices: [-1; 4],
         }
+    }
+
+    /// Sets the baked lightmap factor, see [`Self::baked_light`].
+    pub fn with_baked_light(mut self, baked_light: [f32; 3]) -> Self {
+        self.baked_light = baked_light;
+        self
+    }
+
+    /// Sets the terrain ambient-occlusion factor, see [`Self::ambient_occlusion`].
+    pub fn with_ambient_occlusion(mut self, ambient_occlusion: f32) -> Self {
+        self.ambient_occlusion = ambient_occlusion;
+        self
+    }
+
+    /// Marks this vertex as GND ground and sets the neighbour material indices
+    /// (west, east, south, north); `-1` means no neighbour.
+    pub fn with_terrain_blend(mut self, terrain_mask: f32, blend_texture_indices: [i32; 4]) -> Self {
+        self.terrain_mask = terrain_mask;
+        self.blend_texture_indices = blend_texture_indices;
+        self
     }
 
     pub fn buffer_layout() -> VertexBufferLayout<'static> {
@@ -102,6 +158,13 @@ impl ModelVertex {
                 3 => Float32x3,
                 4 => Sint32,
                 5 => Float32,
+                6 => Float32x3,
+                7 => Float32,
+                8 => Float32,
+                9 => Sint32,
+                10 => Sint32,
+                11 => Sint32,
+                12 => Sint32,
         );
 
         VertexBufferLayout {

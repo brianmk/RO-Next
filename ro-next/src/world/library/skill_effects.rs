@@ -128,6 +128,9 @@ pub(crate) enum LayerKind {
     Str,
     /// `.spr`/`.act` animated sprite.
     Spr,
+    /// `.spr`/`.act` sprite travelling from the caster to the target
+    /// (`file` is the sprite stem; `duration_ms` is the travel time).
+    Projectile,
     /// Texture billboard / screen effect.
     Texture,
     /// Texture cylinder / ground aura.
@@ -679,6 +682,14 @@ fn validate_layer(skill: u16, phase: SkillPhase, layer: &LayerFile) -> Result<()
             }
             if layer.files.iter().any(|file| file.is_empty()) {
                 return Err(format!("{}: sprite layer has an empty candidate file", context()));
+            }
+        }
+        LayerKind::Projectile => {
+            if layer.file.as_deref().is_none_or(str::is_empty) {
+                return Err(format!("{}: projectile layer has no sprite stem", context()));
+            }
+            if layer.duration_ms > 10_000 {
+                return Err(format!("{}: projectile travel time is out of range", context()));
             }
         }
         LayerKind::Texture | LayerKind::Cylinder => {
@@ -1579,6 +1590,7 @@ mod tests {
                 match layer.kind {
                     LayerKind::Str => assert!(layer.file.is_some_and(|file| file.ends_with(".str"))),
                     LayerKind::Spr => assert!(!layer.files.is_empty()),
+                    LayerKind::Projectile => assert!(layer.file.is_some()),
                     LayerKind::Texture => assert!(
                         layer.file.is_some() || !layer.frames.is_empty(),
                         "a texture layer has a file or an animation frame sequence"
@@ -1665,10 +1677,12 @@ mod tests {
 
     #[test]
     fn status_aura_subsystem_stays_available() {
-        // The Assumptio persistent glow is status-driven and not tied to skill
-        // packets; the pipeline keeps it separable but reachable.
-        assert!(crate::world::status_aura_spec(110).is_some());
-        assert!(crate::world::status_aura_spec(473).is_some());
+        // Assumptio is the official render.flags & 8 pulse outline, not a data
+        // aura. The data-driven aura pipeline remains available for the other
+        // documented status glows (Fury here).
+        assert!(crate::world::status_aura_spec(110).is_none());
+        assert!(crate::world::status_aura_spec(473).is_none());
+        assert!(crate::world::status_aura_spec(86).is_some());
         assert!(crate::world::status_aura_spec(65_500).is_none());
     }
 

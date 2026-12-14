@@ -1,15 +1,16 @@
-//! Hotbar state for the 2019 (4 tabs × 38 entries) hotkey protocol.
+//! Hotbar state for the 2019 (2 tabs × 38 entries) hotkey protocol.
 //!
 //! The 2019 server stores `ZC_SHORTCUT_KEY_LIST` (0x0B20) as `rotate`, a tab
-//! index and 38 entries of `{type, id, level/quantity}`. The old client state
-//! only kept the first 10 entries of tab 0 and treated every entry as a skill
-//! id, so item hotkeys were cast as skills and every other tab/page was lost.
+//! index and 38 entries of `{type, id, level/quantity}`. It keeps two tabs
+//! (`MAX_HOTKEYS_DB = 38 * 2` in `common/mmo.hpp`) and sends tabs 0 and 1 on
+//! login. The old client state only kept the first 10 entries of tab 0 and
+//! treated every entry as a skill id, so item hotkeys were cast as skills and
+//! the second tab was lost.
 //!
-//! This state keeps all four tabs with all 38 entries. The hotbar window draws
-//! two rows of nine visible skill slots of the active tab (the two server
-//! "bars" are tabs 0 and 1). The visible rows are rotated within the 38-entry
-//! tab with `Ctrl+F12`, so all 36 regular rows of a bar can be reached. The
-//! first row is bound to F1-F9.
+//! This state keeps both tabs with all 38 entries. The hotbar window draws two
+//! rows of nine visible skill slots of the active tab. The visible rows are
+//! rotated within the 38-entry tab with `Ctrl+F12`, so all four regular rows of
+//! a bar can be reached. The first row is bound to F1-F9.
 
 use ragnarok_packets::handler::PacketCallback;
 use ragnarok_packets::{HotbarSlot, HotbarTab, HotkeyData, HotkeyType, ItemId};
@@ -20,7 +21,7 @@ use rust_state::RustState;
 use crate::state::skills::LearnableSkill;
 
 /// Number of hotkey tabs of the 2019 client.
-pub const HOTBAR_TAB_COUNT: usize = 4;
+pub const HOTBAR_TAB_COUNT: usize = 2;
 /// Number of hotkey entries per tab in the 2019 client.
 pub const HOTBAR_ENTRIES_PER_TAB: usize = 38;
 /// Number of visible slots per bar row (F1-F9).
@@ -52,7 +53,7 @@ pub struct Hotbar {
     /// Visible entries of the active tab (rendered by the hotbar window and
     /// used by the F1-F9 keys for the first row).
     skills: [Option<LearnableSkill>; VISIBLE_HOTBAR_SLOTS],
-    /// All four tabs with all 38 entries each.
+    /// Both server tabs with all 38 entries each.
     pages: Vec<Vec<HotbarEntry>>,
     /// Index of the active tab (the visible server bar).
     active_tab: usize,
@@ -122,6 +123,23 @@ impl Hotbar {
     #[allow(dead_code)]
     pub fn visible_row(&self, visible_slot: usize) -> usize {
         visible_slot / HOTBAR_SLOTS_PER_ROW
+    }
+
+    /// Applies the server's per-tab `rotate` value (`ZC_SHORTCUT_KEY_LIST`).
+    ///
+    /// The server is authoritative for which row is visible first; this is the
+    /// value the player last sent with `Ctrl+F12` (`CZ_SHORTCUTKEYBAR_ROTATE2`)
+    /// and is restored on every login.
+    pub fn set_rotation(&mut self, tab: usize, rotation: u8) {
+        if tab >= HOTBAR_TAB_COUNT {
+            return;
+        }
+
+        self.rotation[tab] = (rotation as usize) % HOTBAR_SERVER_ROWS;
+
+        if tab == self.active_tab {
+            self.refresh_visible_slots();
+        }
     }
 
     /// Rotates the visible rows of the active bar (`Ctrl+F12`) and returns the
@@ -221,6 +239,32 @@ impl Hotbar {
         let _ = networking_system.set_hotkey_data(HotbarTab(self.active_tab as u16), HotbarSlot(server_slot as u16), hotkey_data);
 
         self.apply_skill(self.active_tab, server_slot, Some(skill));
+    }
+
+    /// Bind an inventory item to a visible slot and notify the map server.
+    pub fn update_item_slot<Callback>(
+        &mut self,
+        networking_system: &mut NetworkingSystem<Callback>,
+        slot: HotbarSlot,
+        item_id: ItemId,
+        quantity: u16,
+    ) where
+        Callback: PacketCallback + Send,
+    {
+        if slot.0 as usize >= VISIBLE_HOTBAR_SLOTS {
+            return;
+        }
+
+        let hotkey_data = HotkeyData {
+            hotkey_type: HotkeyType::Item,
+            item_or_skill_id: item_id.0,
+            quantity_or_skill_level: quantity,
+        };
+
+        let server_slot = self.key_index(slot.0 as usize);
+        let _ = networking_system.set_hotkey_data(HotbarTab(self.active_tab as u16), HotbarSlot(server_slot as u16), hotkey_data);
+
+        self.apply_item(self.active_tab, server_slot, item_id, quantity);
     }
 
     /// Swap two slots in the hotbar and notify the map server.
@@ -358,19 +402,19 @@ mod tests {
     fn packet_entries_of_all_tabs_are_stored() {
         let mut hotbar = Hotbar::default();
 
-        hotbar.apply_skill(2, 5, Some(learnable_skill(7)));
-        hotbar.apply_item(2, 0, ItemId(501), 10);
+        hotbar.apply_skill(1, 5, Some(learnable_skill(7)));
+        hotbar.apply_item(1, 0, ItemId(501), 10);
 
         // Tab 0 is active, so the visible slots stay empty ...
         assert!(hotbar.get_skill_in_slot(HotbarSlot(5)).is_none());
 
-        // ... and switching to tab 2 shows the skill of entry 5.
-        assert_eq!(hotbar.cycle_tab(2), 2);
+        // ... and switching to tab 1 shows the skill of entry 5.
+        assert_eq!(hotbar.cycle_tab(1), 1);
         assert_eq!(
             hotbar.get_skill_in_slot(HotbarSlot(5)).as_ref().map(|skill| skill.skill_id),
             Some(SkillId(7))
         );
-        assert_eq!(hotbar.active_tab(), 2);
+        assert_eq!(hotbar.active_tab(), 1);
     }
 
     #[test]

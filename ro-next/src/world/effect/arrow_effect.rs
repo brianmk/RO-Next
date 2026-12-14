@@ -194,7 +194,15 @@ mod tests {
     /// -sin(phase))`.
     #[test]
     fn the_arrow_axis_follows_the_flight_direction() {
-        for (x, y) in [(1.0_f32, 0.0_f32), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0), (0.6, 0.8), (-0.6, 0.8), (0.0, 0.0)] {
+        for (x, y) in [
+            (1.0_f32, 0.0_f32),
+            (0.0, 1.0),
+            (-1.0, 0.0),
+            (0.0, -1.0),
+            (0.6, 0.8),
+            (-0.6, 0.8),
+            (0.0, 0.0),
+        ] {
             let screen_direction = Vector2::new(x, y);
             let length = (x * x + y * y).sqrt();
 

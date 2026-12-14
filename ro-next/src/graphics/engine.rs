@@ -85,6 +85,7 @@ struct EngineContext {
     forward_effect_pass_context: ForwardEffectRenderPassContext,
     sdsm_pass_context: SdsmPassContext,
     post_processing_pass_context: PostProcessingRenderPassContext,
+    ambient_occlusion_pass_context: AmbientOcclusionRenderPassContext,
     screen_blit_pass_context: ScreenBlitRenderPassContext,
 
     interface_rectangle_drawer: InterfaceRectangleDrawer,
@@ -109,6 +110,8 @@ struct EngineContext {
     reduce_bounds_dispatcher: ReduceBoundsDispatcher,
     compute_custom_partitions_dispatcher: ComputeCustomPartitionsDispatcher,
     post_processing_fxaa_drawer: PostProcessingFxaaDrawer,
+    post_processing_weather_drawer: PostProcessingWeatherDrawer,
+    ambient_occlusion_drawer: AmbientOcclusionDrawer,
     post_processing_smaa_edge_drawer: PostProcessingSmaaEdgeDrawer,
     post_processing_smaa_blend_weights_drawer: PostProcessingSmaaBlendWeightsDrawer,
     post_processing_smaa_blend_drawer: PostProcessingSmaaBlendDrawer,
@@ -183,6 +186,10 @@ impl GraphicsEngine {
         screen_space_anti_aliasing: ScreenSpaceAntiAliasing,
         high_quality_interface: bool,
     ) {
+        // Defensive clamp: the settings are clamped at startup, but a surface
+        // can be recreated after a settings change or an adapter reset.
+        let msaa = self.capabilities.clamp_msaa(msaa);
+
         if self.surface.is_none() {
             time_phase!("create surface", {
                 let screen_size: ScreenSize = window.inner_size().max(PhysicalSize::new(1, 1)).into();
@@ -245,6 +252,8 @@ impl GraphicsEngine {
                         let sdsm_pass_context = SdsmPassContext::new(&self.device, &self.queue, &global_context);
                         let post_processing_pass_context =
                             PostProcessingRenderPassContext::new(&self.device, &self.queue, &self.texture_loader, &global_context);
+                        let ambient_occlusion_pass_context =
+                            AmbientOcclusionRenderPassContext::new(&self.device, &self.queue, &self.texture_loader, &global_context);
                         let screen_blit_pass_context =
                             ScreenBlitRenderPassContext::new(&self.device, &self.queue, &self.texture_loader, &global_context);
                     });
@@ -402,6 +411,7 @@ impl GraphicsEngine {
                         );
                         let PostProcessingResources {
                             post_processing_fxaa_drawer,
+                            post_processing_weather_drawer,
                             post_processing_smaa_edge_drawer,
                             post_processing_smaa_blend_weights_drawer,
                             post_processing_smaa_blend_drawer,
@@ -443,6 +453,15 @@ impl GraphicsEngine {
                         );
                     });
 
+                    let ambient_occlusion_drawer = AmbientOcclusionDrawer::new(
+                        &self.capabilities,
+                        &self.device,
+                        &self.queue,
+                        &self.shader_compiler,
+                        &global_context,
+                        &ambient_occlusion_pass_context,
+                    );
+
                     self.engine_context = Some(EngineContext {
                         global_context,
                         interface_render_pass_context,
@@ -454,6 +473,8 @@ impl GraphicsEngine {
                         forward_effect_pass_context,
                         sdsm_pass_context: SdsmPassContext {},
                         post_processing_pass_context,
+                        ambient_occlusion_pass_context,
+                        ambient_occlusion_drawer,
                         screen_blit_pass_context,
                         interface_rectangle_drawer,
                         picker_entity_drawer,
@@ -477,6 +498,7 @@ impl GraphicsEngine {
                         reduce_bounds_dispatcher,
                         compute_custom_partitions_dispatcher,
                         post_processing_fxaa_drawer,
+                        post_processing_weather_drawer,
                         post_processing_smaa_edge_drawer,
                         post_processing_smaa_blend_weights_drawer,
                         post_processing_smaa_blend_drawer,
@@ -609,6 +631,7 @@ impl GraphicsEngine {
     }
 
     pub fn set_msaa(&mut self, msaa: Msaa) {
+        let msaa = self.capabilities.clamp_msaa(msaa);
         if let Some(engine_context) = self.engine_context.as_mut() {
             engine_context.global_context.update_msaa(&self.device, msaa);
 
@@ -629,6 +652,7 @@ impl GraphicsEngine {
 
             let PostProcessingResources {
                 post_processing_fxaa_drawer,
+                post_processing_weather_drawer,
                 post_processing_smaa_edge_drawer,
                 post_processing_smaa_blend_weights_drawer,
                 post_processing_smaa_blend_drawer,
@@ -657,6 +681,7 @@ impl GraphicsEngine {
             engine_context.forward_model_drawer = forward_model_drawer;
             engine_context.forward_effect_drawer = forward_effect_drawer;
             engine_context.post_processing_fxaa_drawer = post_processing_fxaa_drawer;
+            engine_context.post_processing_weather_drawer = post_processing_weather_drawer;
             engine_context.post_processing_smaa_edge_drawer = post_processing_smaa_edge_drawer;
             engine_context.post_processing_smaa_blend_weights_drawer = post_processing_smaa_blend_weights_drawer;
             engine_context.post_processing_smaa_blend_drawer = post_processing_smaa_blend_drawer;
@@ -743,7 +768,9 @@ impl GraphicsEngine {
 
     pub fn set_ssaa(&mut self, ssaa: Ssaa) {
         if let Some(engine_context) = self.engine_context.as_mut() {
-            engine_context.global_context.update_ssaa(&self.device, ssaa);
+            engine_context
+                .global_context
+                .update_ssaa(&self.device, &self.queue, ssaa);
         }
     }
 
@@ -815,7 +842,7 @@ impl GraphicsEngine {
                 && !self.check_ssaa_requirements(ssaa, screen_size).supersampling_activated()
                 && let Some(engine_context) = self.engine_context.as_mut()
             {
-                engine_context.global_context.update_ssaa(&self.device, Ssaa::Off);
+                engine_context.global_context.update_ssaa(&self.device, &self.queue, Ssaa::Off);
             }
 
             if let Some(engine_context) = self.engine_context.as_mut() {
@@ -1322,6 +1349,20 @@ impl GraphicsEngine {
 
                 drop(render_pass);
 
+                // Screen-space AO for the next frame. The model shader samples
+                // this texture; entity/effect shaders never bind it, so the AO
+                // cannot darken characters or other billboards.
+                {
+                    let mut render_pass = engine_context.ambient_occlusion_pass_context.create_pass(
+                        &mut forward_encoder,
+                        &engine_context.global_context,
+                        &engine_context.global_context.ambient_occlusion_alternate_texture,
+                    );
+
+                    engine_context.ambient_occlusion_drawer.draw(&mut render_pass, ());
+                }
+
+
                 // SDSM Pass
                 if instruction.uniforms.sdsm_enabled {
                     let mut compute_pass =
@@ -1374,6 +1415,18 @@ impl GraphicsEngine {
                     engine_context
                         .post_processing_wboit_resolve_drawer
                         .draw(&mut render_pass, blitter_data);
+                }
+
+                // Procedural weather belongs to the scene: draw it before
+                // anti-aliasing and before the interface so UI stays on top.
+                {
+                    let mut render_pass = engine_context.post_processing_pass_context.create_pass(
+                        &mut post_processing_encoder,
+                        &engine_context.global_context,
+                        engine_context.global_context.get_forward_texture(),
+                    );
+
+                    engine_context.post_processing_weather_drawer.draw(&mut render_pass, ());
                 }
 
                 let render_pass = match engine_context.global_context.supersampled_color_texture.as_ref() {
@@ -1574,6 +1627,13 @@ impl GraphicsEngine {
             });
         });
 
+        // Swap the AO ping-pong textures after all parallel scopes have
+        // finished borrowing `global_context`.
+        std::mem::swap(
+            &mut engine_context.global_context.ambient_occlusion_texture,
+            &mut engine_context.global_context.ambient_occlusion_alternate_texture,
+        );
+
         (
             picker_encoder.finish(),
             interface_encoder.finish(),
@@ -1660,6 +1720,7 @@ impl ForwardResources {
 
 struct PostProcessingResources {
     post_processing_fxaa_drawer: PostProcessingFxaaDrawer,
+    post_processing_weather_drawer: PostProcessingWeatherDrawer,
     post_processing_smaa_edge_drawer: PostProcessingSmaaEdgeDrawer,
     post_processing_smaa_blend_weights_drawer: PostProcessingSmaaBlendWeightsDrawer,
     post_processing_smaa_blend_drawer: PostProcessingSmaaBlendDrawer,
@@ -1686,6 +1747,14 @@ impl PostProcessingResources {
         post_processing_pass_context: &PostProcessingRenderPassContext,
     ) -> Self {
         let post_processing_fxaa_drawer = PostProcessingFxaaDrawer::new(
+            capabilities,
+            device,
+            queue,
+            shader_compiler,
+            global_context,
+            post_processing_pass_context,
+        );
+        let post_processing_weather_drawer = PostProcessingWeatherDrawer::new(
             capabilities,
             device,
             queue,
@@ -1780,6 +1849,7 @@ impl PostProcessingResources {
 
         Self {
             post_processing_fxaa_drawer,
+            post_processing_weather_drawer,
             post_processing_smaa_edge_drawer,
             post_processing_smaa_blend_weights_drawer,
             post_processing_smaa_blend_drawer,

@@ -19,19 +19,23 @@ pub mod bubble_swirl;
 pub mod casting2;
 pub mod casting3d;
 pub mod casting4;
+pub mod casting5;
+pub mod casting_low_poly;
 pub mod chemical;
 pub mod chemical3;
 pub mod chimto_sprite;
 pub mod circle;
 pub mod circle3d;
 pub mod cylinder;
+pub mod electric;
 pub mod expand_pulse;
 pub mod first_aid;
+pub mod flower_cast;
 pub mod flash;
 pub mod flash_fade;
-pub mod frame_fade;
 pub mod floating_bubbles;
 pub mod forest_light;
+pub mod frame_fade;
 pub mod gi3;
 pub mod grand_cross2;
 pub mod grow_follow;
@@ -39,6 +43,8 @@ pub mod guard;
 pub mod half_sphere;
 pub mod halo;
 pub mod height_ramp;
+pub mod hermode;
+pub mod hitline;
 pub mod hitline3;
 pub mod intimidate;
 pub mod kouenka;
@@ -51,6 +57,7 @@ pub mod particle_spline;
 pub mod particle_spread;
 pub mod particle_up;
 pub mod penta_ring;
+pub mod peong;
 pub mod peong_up;
 pub mod pulse_kind;
 pub mod pulsing_columns;
@@ -60,6 +67,7 @@ pub mod ripple_rings;
 pub mod rising_fan;
 pub mod shield_boomerang;
 pub mod shield_boomerang3;
+pub mod sized_square;
 pub mod slash1;
 pub mod slash_cross;
 pub mod slash_fan;
@@ -77,10 +85,12 @@ pub mod stin4;
 pub mod tei_hit2;
 pub mod texture2d;
 pub mod texture3d;
+pub mod texture_cross;
 pub mod texture_spin;
 pub mod textured_cross;
 pub mod textured_glow;
 pub mod throw_item;
+pub mod twilight;
 pub mod wandering_flames;
 pub mod wave_heights;
 pub mod wave_spin;
@@ -183,6 +193,26 @@ impl Default for MasterState {
 pub enum PrimitiveId {
     /// `PP_2DTEXTURE` (0)
     Texture2d,
+    /// `PP_2DQUAD` (2) - `Render2DDiamond`, the ice shards of `ColdHit`.
+    Quad2d,
+    /// `PP_HITLINE` (70) - the white spark trail of `EF_HITLINE2`.
+    HitLine,
+    /// `PP_TEXTURECROSS` (113) - `TexturedCrossFade`'s four-slot cross.
+    TextureCross,
+    /// `PP_HERMODE` (114) - `TexturedSpin`'s six-band ring.
+    Hermode,
+    /// `PP_3DCASTING_5` (107) - `TexturedRisingRing`'s rising rings.
+    Casting5,
+    /// `PP_ELECTRIC` (101) - `ElectricRingLate`'s lightning arcs.
+    Electric,
+    /// `PP_ELECTRIC2` (102) - `ElectricArc`'s lightning tube.
+    Electric2,
+    /// `PP_PEONG` (94) - `TexturedScatterArc`'s rising peong quads.
+    Peong,
+    /// `PP_TWILIGHT` (123) - `ScatterItemIcons`' rising item icons.
+    Twilight,
+    /// `PP_3DCASTING_LOWPOLY` (36) - `TexturedFlare`'s slot geometry.
+    CastingLowPoly,
     /// `PP_2DFLASH` (3)
     Flash2d,
     /// `PP_2DCIRCLE` (4)
@@ -243,10 +273,37 @@ pub enum PrimitiveId {
     RisingFan2,
     /// prim 39 (TexturedHalo)
     Halo,
+    /// prim 26 - `CRagEffect::Map_MagicZone`'s rotating magic-zone decal
+    /// (`EF_MAP_MAGICZONE`, `EF_GLOW4`, `EF_GLOW_BLACK`). No `EffectPrimId.h`
+    /// symbol (the enum jumps from 25 to 27); named after its only spawner.
+    /// Motion is the inline `case 26`
+    /// (`EffectPrimitiveMotion.cpp:8755-8779`); drawn by the shared
+    /// `RenderSizedSquare` (`case 26` at `EffectPrimitiveRendering.cpp:416-419`).
+    MagicZone,
+    /// prim 28 - `CRagEffect::TexturedDoubleRing`'s two co-rotating ground
+    /// rings (`EF_LEVEL99_6`, `EF_GREEN99_6`, `EF_LEVEL99_150`). Motion is the
+    /// inline `case 28` (`EffectPrimitiveMotion.cpp:8729-8753`); drawn by
+    /// `RenderSizedSquare`.
+    DoubleRing,
+    /// prim 67 - `CRagEffect::TexturedRise`'s fading ground decal, the effect
+    /// body of the four footprints (`EF_FOOT`/`EF_FOOT2`/`EF_FOOT3`/
+    /// `EF_FOOT4`). Motion is the inline `case 67`
+    /// (`EffectPrimitiveMotion.cpp:9718-9738`); drawn by `RenderSizedSquare`.
+    TexturedRise,
+    /// prim 161 - `CRagEffect::TexturedTwinSpin`'s twin ground rings
+    /// (`EF_BEGINSPELL_N2`). Motion `PrimTwinSpin`
+    /// (`EffectPrimitiveMotion.cpp:5056-5100`, dispatch `:8752-8753`); drawn
+    /// by `RenderSizedSquare`.
+    TwinSpin,
     /// prim 143 (`PrimTextureSpin`)
     TextureSpin,
     /// prim 7 (`PP_3DPARTICLEORBIT`)
     Orbit,
+    /// `PP_FLOWERCAST` (108) - `CRagEffect::TexturedSlashAir`'s four flower
+    /// rings (`EF_FLOWERCAST`). Motion `PrimFlowerCast`
+    /// (`EffectPrimitiveMotion.cpp:3459-3522`); drawn by the shared
+    /// `Render3DCasting` (`EffectPrimitiveRendering.cpp:510`).
+    FlowerCast,
     /// prim 66 (`ForestLight`) - spawned only, the original has no motion case.
     ForestLight,
     /// prim 64 (`TexturedPulseKind`) - spawned only, no motion case either.
@@ -501,6 +558,16 @@ impl PrimitiveId {
     pub const fn id(self) -> u16 {
         match self {
             Self::Texture2d => 0,
+            Self::Quad2d => 2,
+            Self::CastingLowPoly => 36,
+            Self::HitLine => 70,
+            Self::TextureCross => 113,
+            Self::Hermode => 114,
+            Self::Casting5 => 107,
+            Self::Electric => 101,
+            Self::Electric2 => 102,
+            Self::Peong => 94,
+            Self::Twilight => 123,
             Self::Flash2d => 3,
             Self::Circle2d => 4,
             Self::Circle3d => 12,
@@ -527,6 +594,11 @@ impl PrimitiveId {
             Self::RisingFan => 130,
             Self::RisingFan2 => 131,
             Self::Halo => 39,
+            Self::FlowerCast => 108,
+            Self::MagicZone => 26,
+            Self::DoubleRing => 28,
+            Self::TexturedRise => 67,
+            Self::TwinSpin => 161,
             Self::TextureSpin => 143,
             Self::Orbit => 7,
             Self::ForestLight => 66,
@@ -823,6 +895,11 @@ pub struct EffectPrimitiveState {
 
     /// `/* 013C */ render.position`
     pub position: [f32; 3],
+    /// Port-only: this primitive follows the caster's live position. The
+    /// official `SuperSlashFan`/`SuperSlashSpread` effect primitives are
+    /// parented to the actor, so their orbit icons move with it; ground
+    /// shockwaves (`Gumgang2`) deliberately stay at the cast position.
+    pub follow_parent: bool,
     /// `/* 01C0 */ argb`
     pub argb: u32,
     /// `/* 023C */ red`, `/* 0240 */ green`, `/* 0244 */ blue`
@@ -976,6 +1053,7 @@ impl Default for EffectPrimitiveState {
             records: Vec::new(),
             slots: [EffectPrimitiveSlot::default(); 4],
             position: [0.0; 3],
+            follow_parent: false,
             argb: u32::MAX,
             red: 255,
             green: 255,
@@ -1043,7 +1121,25 @@ impl EffectPrimitiveState {
                 self.on_process_sphere(master);
                 true
             }
-            PrimitiveId::Texture2d => texture2d::on_process(self, angles, master, rng),
+            PrimitiveId::Texture2d | PrimitiveId::Quad2d => texture2d::on_process(self, angles, master, rng),
+            PrimitiveId::CastingLowPoly => {
+                casting_low_poly::on_process(self, master);
+                true
+            }
+            PrimitiveId::HitLine => hitline::on_process(self, master),
+            PrimitiveId::TextureCross => {
+                texture_cross::on_process(self, master);
+                true
+            }
+            PrimitiveId::Hermode => {
+                hermode::on_process(self);
+                true
+            }
+            PrimitiveId::Casting5 => casting5::on_process(self, master),
+            PrimitiveId::Electric => electric::on_process(self, master),
+            PrimitiveId::Electric2 => electric::on_process2(self, master),
+            PrimitiveId::Peong => peong::on_process(self, angles, master),
+            PrimitiveId::Twilight => twilight::on_process(self, angles, master, rng),
             PrimitiveId::QuadHorn3d => {
                 quadhorn::on_process(self, angles, master);
                 true
@@ -1119,6 +1215,26 @@ impl EffectPrimitiveState {
             }
             PrimitiveId::Halo => {
                 halo::on_process(self, master);
+                true
+            }
+            PrimitiveId::MagicZone => {
+                sized_square::magic_zone_on_process(self, master);
+                true
+            }
+            PrimitiveId::DoubleRing => {
+                sized_square::double_ring_on_process(self, master);
+                true
+            }
+            PrimitiveId::TexturedRise => {
+                sized_square::rise_on_process(self, master);
+                true
+            }
+            PrimitiveId::TwinSpin => {
+                sized_square::twin_spin_on_process(self, master);
+                true
+            }
+            PrimitiveId::FlowerCast => {
+                flower_cast::on_process(self, angles, master);
                 true
             }
             PrimitiveId::TextureSpin => {
@@ -1349,9 +1465,9 @@ impl EffectPrimitiveState {
             master.position[2] + self.delta_pos2[2],
         ];
         self.position = self.org_pos;
-        self.radius_speed = self.radius_accel + self.radius_speed;
-        self.radius = self.radius_speed + self.radius;
-        self.longitude = self.long_speed + self.longitude;
+        self.radius_speed += self.radius_accel;
+        self.radius += self.radius_speed;
+        self.longitude += self.long_speed;
         self.process_alpha(master);
     }
 

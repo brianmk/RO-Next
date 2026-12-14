@@ -17,7 +17,10 @@
 //! with the mercenary block id), so the companion info windows are matched to
 //! an entity by job id (pet), name (homunculus) or block id (mercenary).
 
-use ragnarok_packets::{EntityId, HomunculusPropertyPacket2019, JobId, MercenaryInfoPacket2019, PetPropertyPacket2019};
+use ragnarok_packets::{
+    AttackRange, EntityId, HomunculusPropertyPacket2019, HomunculusSkillListEntry, JobId, MercenaryInfoPacket2019, PetPropertyPacket2019,
+    SkillId, SkillLevel, SkillType,
+};
 use ro_next_interface::element::StateElement;
 use rust_state::RustState;
 
@@ -88,6 +91,29 @@ pub struct HomunculusInfo {
     pub maximum_experience: u32,
     pub skill_points: u16,
     pub attack_range: u16,
+}
+
+/// One learned homunculus skill from `ZC_HOSKILLINFO_LIST` / `0x0239`.
+#[derive(Debug, Clone, RustState, StateElement)]
+pub struct HomunculusSkill {
+    pub skill_id: SkillId,
+    pub skill_type: SkillType,
+    pub level: SkillLevel,
+    pub spell_point_cost: u16,
+    pub attack_range: AttackRange,
+    pub name: String,
+    pub upgradable: bool,
+}
+
+fn skill_type_from_inf(inf: u16) -> SkillType {
+    match inf {
+        1 => SkillType::Attack,
+        2 => SkillType::Ground,
+        4 => SkillType::SelfCast,
+        16 => SkillType::Support,
+        32 => SkillType::Trap,
+        _ => SkillType::Passive,
+    }
 }
 
 impl HomunculusInfo {
@@ -164,6 +190,17 @@ pub struct Companion {
     pub pet: Option<PetInfo>,
     pub homunculus: Option<HomunculusInfo>,
     pub mercenary: Option<MercenaryInfo>,
+    /// Homunculus skill list (`ZC_HOSKILLINFO_LIST`, 0x0235).
+    pub homunculus_skills: Vec<HomunculusSkill>,
+    /// Text currently being edited for the homunculus rename prompt.
+    pub homunculus_rename_text: String,
+    /// Actor id of the local player's homunculus, learned from
+    /// `ZC_CHANGESTATE_MER` (0x0230, state `0`). `None` until the server
+    /// spawns the homunculus; unlike the name this cannot match another
+    /// player's homunculus.
+    pub homunculus_entity_id: Option<EntityId>,
+    /// Homunculus auto-feed flag, kept in sync with `ZC_CONFIG` (0x02D9).
+    pub homunculus_auto_feed: bool,
 }
 
 impl Companion {
@@ -227,6 +264,33 @@ impl Companion {
         });
     }
 
+    /// Applies `ZC_CHANGESTATE_MER` (0x0230): homunculus block id / intimacy /
+    /// hunger.
+    pub fn apply_homunculus_state_change(&mut self, state: u8, entity_id: EntityId, value: i32) {
+        match state {
+            // SP_ACK (pre-init): the server announces the homunculus actor id.
+            0 => self.homunculus_entity_id = Some(entity_id),
+            // SP_INTIMATE: intimacy in 1/100 steps (0..=1000).
+            1 => {
+                if let Some(homunculus) = &mut self.homunculus {
+                    homunculus.intimacy = value.clamp(0, u16::MAX as i32) as u16;
+                }
+            }
+            // SP_HUNGRY: hunger (0..=100).
+            2 => {
+                if let Some(homunculus) = &mut self.homunculus {
+                    homunculus.hunger = value.clamp(0, u16::MAX as i32) as u16;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Applies `ZC_CONFIG` (0x02D9) for the homunculus auto-feed flag.
+    pub fn set_homunculus_auto_feed(&mut self, enabled: bool) {
+        self.homunculus_auto_feed = enabled;
+    }
+
     /// Applies `ZC_HO_PAR_CHANGE` (0x07DB).
     pub fn apply_homunculus_parameter_change(&mut self, parameter: u16, value: i32) {
         let Some(homunculus) = &mut self.homunculus else {
@@ -288,11 +352,54 @@ impl Companion {
         }
     }
 
+    /// Applies `ZC_HOSKILLINFO_LIST` (0x0235).
+    pub fn apply_homunculus_skill_list(&mut self, skills: Vec<HomunculusSkillListEntry>) {
+        self.homunculus_skills = skills
+            .into_iter()
+            .map(|skill| HomunculusSkill {
+                skill_id: SkillId(skill.skill_id),
+                skill_type: skill_type_from_inf(skill.skill_type),
+                level: SkillLevel(skill.level),
+                spell_point_cost: skill.spell_point_cost,
+                attack_range: AttackRange(skill.attack_range),
+                name: skill.name.trim_end_matches('\0').to_owned(),
+                upgradable: skill.upgradable != 0,
+            })
+            .collect();
+    }
+
+    /// Applies `ZC_HOSKILLINFO_UPDATE` (0x0239).
+    pub fn apply_homunculus_skill_update(
+        &mut self,
+        skill_id: u16,
+        level: i16,
+        spell_point_cost: i16,
+        attack_range: i16,
+        upgradable: bool,
+    ) {
+        let Some(skill) = self.homunculus_skills.iter_mut().find(|skill| skill.skill_id.0 == skill_id) else {
+            return;
+        };
+
+        skill.level = SkillLevel(level.max(0) as u16);
+        skill.spell_point_cost = spell_point_cost.max(0) as u16;
+        skill.attack_range = AttackRange(attack_range.max(0) as u16);
+        skill.upgradable = upgradable;
+    }
+
+    pub fn homunculus_skill(&self, skill_id: SkillId) -> Option<&HomunculusSkill> {
+        self.homunculus_skills.iter().find(|skill| skill.skill_id == skill_id)
+    }
+
     /// Clears all companion information (map change/logout).
     pub fn clear(&mut self) {
         self.pet = None;
         self.homunculus = None;
         self.mercenary = None;
+        self.homunculus_skills.clear();
+        self.homunculus_rename_text.clear();
+        self.homunculus_entity_id = None;
+        self.homunculus_auto_feed = false;
     }
 }
 
@@ -392,6 +499,52 @@ mod tests {
         let homunculus = companion.homunculus.as_ref().unwrap();
         assert_eq!(homunculus.health_points, 1500);
         assert_eq!(homunculus.spell_points, 150);
+    }
+
+    #[test]
+    fn homunculus_skill_list_and_update_are_applied() {
+        let mut companion = Companion::default();
+        companion.apply_homunculus_skill_list(vec![HomunculusSkillListEntry {
+            skill_id: 8001,
+            skill_type: 16,
+            unknown: 0,
+            level: 3,
+            spell_point_cost: 24,
+            attack_range: 9,
+            name: "Heal".to_owned(),
+            upgradable: 1,
+        }]);
+
+        let skill = companion.homunculus_skill(SkillId(8001)).unwrap();
+        assert_eq!(skill.name, "Heal");
+        assert_eq!(skill.skill_type, SkillType::Support);
+        assert_eq!(skill.level.0, 3);
+        assert_eq!(skill.spell_point_cost, 24);
+
+        companion.apply_homunculus_skill_update(8001, 4, 30, 10, false);
+        let skill = companion.homunculus_skill(SkillId(8001)).unwrap();
+        assert_eq!(skill.level.0, 4);
+        assert_eq!(skill.spell_point_cost, 30);
+        assert_eq!(skill.attack_range.0, 10);
+        assert!(!skill.upgradable);
+    }
+
+    #[test]
+    fn homunculus_state_change_and_auto_feed_are_applied() {
+        let mut companion = Companion::default();
+        companion.apply_homunculus_property(homunculus());
+
+        companion.apply_homunculus_state_change(0, EntityId(150_000), 0);
+        assert_eq!(companion.homunculus_entity_id, Some(EntityId(150_000)));
+
+        companion.apply_homunculus_state_change(1, EntityId(150_000), 750);
+        assert_eq!(companion.homunculus.as_ref().unwrap().intimacy, 750);
+
+        companion.apply_homunculus_state_change(2, EntityId(150_000), 42);
+        assert_eq!(companion.homunculus.as_ref().unwrap().hunger, 42);
+
+        companion.set_homunculus_auto_feed(true);
+        assert!(companion.homunculus_auto_feed);
     }
 
     #[test]

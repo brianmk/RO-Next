@@ -34,7 +34,7 @@ impl PortedEffect for Aspersio {
         }
 
         if frame % 5 == 0 && frame > 60 && frame < 140 {
-            let longitude = (runtime.rng.clamped_random(360)) as i32;
+            let longitude = runtime.rng.clamped_random(360);
 
             let drop = runtime.launch(PrimitiveId::Orbit, [0.0, 0.0, 0.0]);
             let state = runtime.primitive_mut(drop);

@@ -25,6 +25,7 @@
 //!   - `processTick == 25` sets `m_finished` and reverses the y velocity, but
 //!     the actor keeps moving until `processTick > 35`, then `activeMotion = 0`
 //!     (`MsgEffect.cpp:212-221`, `:504-509`).
+//!
 //!   A fresh flight therefore travels **36** velocity steps: it crosses the
 //!   target at step 10 and ends at `perch + 3.6 * (target - perch)`, i.e.
 //!   `2.6 * (target - perch)` past the target. There is no strike hold.

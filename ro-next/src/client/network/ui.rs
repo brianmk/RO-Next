@@ -276,6 +276,70 @@ impl Client {
             .apply_homunculus_parameter_change(parameter, value);
     }
 
+    /// `NetworkEvent::HomunculusStateChanged` (`ZC_CHANGESTATE_MER`, 0x0230).
+    pub(crate) fn handle_homunculus_state_changed(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::HomunculusStateChanged { state, entity_id, value } = event else {
+            unreachable!("handle_homunculus_state_changed called with a different event variant");
+        };
+
+        self.client_state
+            .follow_mut(client_state().companion())
+            .apply_homunculus_state_change(state, entity_id, value);
+    }
+
+    /// `NetworkEvent::FeedResult` (`ZC_FEED_MER`, 0x022F).
+    pub(crate) fn handle_feed_result(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::FeedResult { success, item_id } = event else {
+            unreachable!("handle_feed_result called with a different event variant");
+        };
+
+        if success {
+            self.push_chat_information(format!("The homunculus ate the food (item {item_id})."));
+        } else {
+            self.push_chat_warning("The homunculus could not be fed: the food item is not in the inventory.".to_owned());
+        }
+    }
+
+    /// `NetworkEvent::HomunculusAutoFeedChanged` (`ZC_CONFIG`, 0x02D9).
+    pub(crate) fn handle_homunculus_auto_feed_changed(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::HomunculusAutoFeedChanged { enabled } = event else {
+            unreachable!("handle_homunculus_auto_feed_changed called with a different event variant");
+        };
+
+        self.client_state
+            .follow_mut(client_state().companion())
+            .set_homunculus_auto_feed(enabled);
+    }
+
+    /// `NetworkEvent::HomunculusSkillList`.
+    pub(crate) fn handle_homunculus_skill_list(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::HomunculusSkillList { skills } = event else {
+            unreachable!("handle_homunculus_skill_list called with a different event variant");
+        };
+
+        self.client_state
+            .follow_mut(client_state().companion())
+            .apply_homunculus_skill_list(skills);
+    }
+
+    /// `NetworkEvent::HomunculusSkillUpdated`.
+    pub(crate) fn handle_homunculus_skill_updated(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::HomunculusSkillUpdated {
+            skill_id,
+            level,
+            spell_point_cost,
+            attack_range,
+            upgradable,
+        } = event
+        else {
+            unreachable!("handle_homunculus_skill_updated called with a different event variant");
+        };
+
+        self.client_state
+            .follow_mut(client_state().companion())
+            .apply_homunculus_skill_update(skill_id, level, spell_point_cost, attack_range, upgradable);
+    }
+
     /// `NetworkEvent::MercenaryInfo`.
     pub(crate) fn handle_mercenary_info(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
         let NetworkEvent::MercenaryInfo { info } = event else {
@@ -420,8 +484,106 @@ impl Client {
         ));
 
         if !self.interface.is_window_with_class_open(WindowClass::MonsterDatabase) {
-            self.interface
-                .open_window(MonsterDatabaseWindow::new(self.library.monster_database()));
+            let player_level = self
+                .client_state
+                .try_follow(this_player())
+                .map(|player| player.base_level as u16)
+                .unwrap_or(1);
+
+            self.interface.open_window(MonsterGuideWindow::new(
+                self.library.monster_database(),
+                self.library.monster_stats(),
+                self.sprite_loader.clone(),
+                player_level,
+            ));
         }
+    }
+}
+
+impl Client {
+    /// `NetworkEvent::PersonalInfo` — rates summary from 0x097B.
+    pub(crate) fn handle_personal_info(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::PersonalInfo {
+            total_experience,
+            total_death_penalty,
+            total_drop_rate,
+            details,
+        } = event
+        else {
+            unreachable!("handle_personal_info called with a different event variant");
+        };
+
+        self.client_state
+            .follow_mut(client_state().personal_info())
+            .apply(total_experience, total_death_penalty, total_drop_rate, details);
+        self.interface.invalidate_layouts();
+    }
+
+    /// A party member picked up an item (`ZC_ITEM_PICKUP_PARTY`, 0x02B8).
+    pub(crate) fn handle_item_pickup_party(&mut self, event: NetworkEvent, client_tick: ClientTick) {
+        let NetworkEvent::ItemPickupParty { account_id, item_id } = event else {
+            unreachable!("handle_item_pickup_party called with a different event variant");
+        };
+
+        let item_name = self
+            .client_state
+            .follow(client_state().inventory().items())
+            .iter()
+            .find(|item| item.item_id.0 == item_id)
+            .map(|item| item.metadata.name.clone())
+            .unwrap_or_else(|| format!("item #{item_id}"));
+
+        self.push_notification(
+            NotificationKind::Pickup,
+            format!("Party member {account_id:?} picked up {item_name}"),
+            client_tick,
+        );
+    }
+
+    /// The server requested a background music change (`ZC_PLAY_NPC_BGM`,
+    /// 0x07FE).
+    pub(crate) fn handle_play_npc_bgm(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::PlayNpcBgm { name } = event else {
+            unreachable!("handle_play_npc_bgm called with a different event variant");
+        };
+
+        let name = name.trim_end_matches('\0');
+        crate::logging::log_debug!("npc bgm: playing `{name}`");
+        self.audio_engine.play_background_music_track(Some(name));
+    }
+
+    /// The server closed the NPC dialog because the player was idle
+    /// (`ZC_CLEAR_DIALOG`, 0x08D6).
+    pub(crate) fn handle_clear_dialog(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::ClearDialog { npc_id } = event else {
+            unreachable!("handle_clear_dialog called with a different event variant");
+        };
+
+        crate::logging::log_debug!("dialog: server cleared dialog for NPC {npc_id}");
+        self.client_state.follow_mut(client_state().dialog_window()).end();
+        self.interface.close_window_with_class(WindowClass::Dialog);
+    }
+
+    /// Localized system message with a server-chosen color (`ZC_MSG_COLOR`,
+    /// 0x09CD).
+    pub(crate) fn handle_msg_color(&mut self, event: NetworkEvent, _client_tick: ClientTick) {
+        let NetworkEvent::MsgColor { message_id, color } = event else {
+            unreachable!("handle_msg_color called with a different event variant");
+        };
+
+        let text = self
+            .message_table
+            .as_ref()
+            .and_then(|table| table.get(message_id))
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("Message #{message_id}"));
+
+        let color = MessageColor::Rgb {
+            red: ((color >> 16) & 0xFF) as u8,
+            green: ((color >> 8) & 0xFF) as u8,
+            blue: (color & 0xFF) as u8,
+        };
+
+        self.push_chat_message(ChatMessage::new(text, color));
     }
 }

@@ -23,6 +23,7 @@ pub(crate) mod input_character;
 pub(crate) mod input_chat;
 pub(crate) mod input_friends;
 pub(crate) mod input_guild;
+pub(crate) mod input_homunculus;
 pub(crate) mod input_inventory;
 pub(crate) mod input_mail;
 pub(crate) mod input_map;
@@ -38,6 +39,21 @@ pub(crate) mod windows;
 use crate::*;
 
 pub(crate) static NEXT_POSITION_EFFECT_LIGHT_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x5000_0000);
+
+/// Temporary map-name banner shown after a map finishes loading.
+///
+/// Maps that carry official map-sign data show a decorative banner logo with
+/// the sign name over it; maps without sign data fall back to the plain
+/// display-name text from the mapnametable.
+pub(crate) struct MapNameDisplay {
+    /// Main title text (the map name) drawn on the banner.
+    pub name: String,
+    /// Optional smaller subtitle drawn above the main title.
+    pub subtitle: Option<String>,
+    /// Optional decorative banner logo drawn behind the text.
+    pub background: Option<Arc<Texture>>,
+    pub started_at: std::time::Instant,
+}
 
 /// Packet callback used in release builds.
 ///
@@ -552,6 +568,11 @@ pub struct Client {
     // TODO: Move or remove this.
     pub(crate) saved_login_data: Option<LoginServerLoginData>,
     // TODO: Move or remove this.
+    pub(crate) saved_map_login_data: Option<CharacterServerLoginData>,
+    /// Set when a server move is waiting for the destination map to finish
+    /// loading before the new map-server connection is opened.
+    pub(crate) pending_server_move: Option<CharacterServerLoginData>,
+    // TODO: Move or remove this.
     pub(crate) saved_character_server: Option<CharacterServerInformation>,
     // TODO: Move or remove this.
     pub(crate) saved_login_server_address: Option<SocketAddr>,
@@ -583,6 +604,13 @@ pub struct Client {
     pub(crate) level_99_aura_style_cell: Arc<AtomicU8>,
     /// Entities that currently have a level-99 aura effect attached.
     pub(crate) level_99_aura_entities: HashSet<EntityId>,
+    /// Per-entity style cells for server-provided aura styles, so a style
+    /// update can be applied live without recreating the effect.
+    pub(crate) level_99_aura_style_cells: HashMap<EntityId, Arc<AtomicU8>>,
+    /// Server-provided premade style id per entity (7..32).
+    pub(crate) level_99_premade_auras: HashMap<EntityId, u16>,
+    /// Premade style currently spawned per entity, for re-creation on change.
+    pub(crate) level_99_premade_spawned: HashMap<EntityId, u16>,
 
     /// Status effects with a persistent glow
     /// ([`crate::world::status_aura_spec`]) that currently have an aura
@@ -599,6 +627,13 @@ pub struct Client {
     /// frame, exactly like `status_aura_flags`.
     pub(crate) status_visual_flags: HashMap<(ragnarok_packets::EntityId, u16), (std::sync::Arc<std::sync::atomic::AtomicBool>, u64)>,
     pub(crate) status_visual_frame: u64,
+
+    /// Per-entity footprint step tracker (`CPlayer::UpdateFootprints`,
+    /// `RagEffect.cpp:17077-17150`): the frame counter, the last position and
+    /// the last spawn position of each visible player.
+    pub(crate) footprint_tracks: HashMap<EntityId, crate::client::gameplay::FootprintTrack>,
+    /// Frame counter of [`Self::update_footprints`].
+    pub(crate) footprint_frame: u64,
 
     /// Skill sounds that were already played at the start of an *instant* skill
     /// Decides when a skill sound plays: instant casts wait for their
@@ -659,6 +694,8 @@ pub struct Client {
     /// move packet even when the destination is the current map, but reloading
     /// the whole map for that would hide the teleport and stall the client.
     pub(crate) current_map_name: Option<String>,
+    /// Name banner from the mapnametable, shown briefly after a map load.
+    pub(crate) map_name_display: Option<MapNameDisplay>,
 
     pub(crate) particle_holder: ParticleHolder,
     /// Lazily loaded flying-projectile sprite/action pairs, keyed by the
@@ -667,6 +704,9 @@ pub struct Client {
     pub(crate) projectile_assets: HashMap<crate::world::weapon::ProjectileKind, Option<Arc<ArrowAssets>>>,
     pub(crate) point_light_manager: PointLightManager,
     pub(crate) effect_holder: EffectHolder,
+    /// Placed traps: their official `C3dActor` model (see
+    /// [`crate::world::effect::unit_model`]).
+    pub(crate) unit_models: HashMap<EntityId, UnitModelEffect>,
     pub(crate) chat_bubbles: ChatBubbles,
     /// Official status icon textures drawn above entity heads (`opt1`/`opt2`).
     pub(crate) head_marks: HeadMarks,
@@ -683,11 +723,17 @@ pub struct Client {
     /// ticks. Server table values; paces follow-up skill/item actions only.
     pub(crate) aftercast_act_until: Option<ClientTick>,
     pub(crate) warp_portal: Option<WarpPortal>,
-    /// Active map weather (`ZC_NOTIFY_EFFECT2` snow/fog/cloud/...).
-    pub(crate) weather: Option<crate::world::Weather>,
+    /// Client-side day/night cycle and random Prontera weather, plus the
+    /// server's `ZC_NOTIFY_EFFECT2` weather.
+    pub(crate) environment: crate::world::Environment,
     /// Classic spirit-sphere texture (`effect\thunder_center.bmp`), drawn as
     /// orbiting blue-white balls around entities with active spirit spheres.
     pub(crate) spirit_sphere_texture: Option<Arc<Texture>>,
+    /// White rounded bubble of the vending shop sign above a vendor
+    /// (`UIMerchantShopTitle`).
+    pub(crate) vending_sign_texture: Option<Arc<Texture>>,
+    /// Money bag icon of the vending shop sign (`유저인터페이스\shop.bmp`).
+    pub(crate) vending_sign_icon_texture: Option<Arc<Texture>>,
     /// Sound of the entity teleport/logout disappear effect (data-driven, see
     /// `client_config::ui_audio`; `None` disables it).
     pub(crate) teleport_vanish_sound_effect: Option<SoundEffectKey>,
@@ -715,7 +761,7 @@ pub struct Client {
     #[cfg(not(feature = "debug"))]
     pub(crate) networking_system: NetworkingSystem<ClientPacketCallback>,
     pub(crate) audio_engine: Arc<AudioEngine<GameFileLoader>>,
-    pub(crate) skill_sounds: SkillSoundPlayer,
+    pub(crate) skill_sounds: std::sync::Arc<SkillSoundPlayer>,
     pub(crate) active_master_volume: f32,
     pub(crate) active_sound_effect_volume: f32,
     pub(crate) active_background_music_volume: f32,
@@ -723,7 +769,6 @@ pub struct Client {
     pub(crate) active_graphics_settings: GraphicsSettings,
     pub(crate) graphics_engine: GraphicsEngine,
     pub(crate) queue: Queue,
-    #[cfg(feature = "debug")]
     pub(crate) device: Device,
     pub(crate) window: Option<Arc<Window>>,
     /// Whether the interface scaling should be initialized from the DPI scale

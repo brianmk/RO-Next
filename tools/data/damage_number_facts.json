@@ -31,17 +31,17 @@
     "source": "archive/data/sprite/이팩트/숫자.spr + 숫자.act; AM_SETPOS2 selects motion c = digit (MsgEffect.cpp:1762-1769)"
   },
   "miss": {
-    "sprite": "이팩트\\miss",
-    "action": "이팩트\\miss",
+    "sprite": "이팩트\\msg",
+    "action": "이팩트\\msg",
     "image": 0,
     "cell_x": 0,
-    "cell_y": -129,
-    "cell_scale_x": 0.3,
-    "cell_scale_y": 0.3,
-    "width": 101,
-    "height": 85,
-    "cell_alpha": 101,
-    "source": "CGameMode::SpawnDamageMsgEffect (WorldObjects.cpp:963-983) uses g_session.damageSpriteName; data\\sprite\\이팩트\\miss.spr motion 0 cell 0 = image 0 at (0,-129), zoom 0.3, cell alpha 0x65, image 101x85 (data.grf); AM_SETPOS miss case MsgEffect.cpp:1814-1823; AM_MAKE_MISS cross-references GameObject.cpp:1325-1333"
+    "cell_y": 0,
+    "cell_scale_x": 0.6,
+    "cell_scale_y": 0.6,
+    "width": 49,
+    "height": 16,
+    "cell_alpha": 245,
+    "source": "CGameMode::SpawnDamageMsgEffect (WorldObjects.cpp:963-983) uses g_session.damageSpriteName, i.e. the damage-skin message sprite data\\sprite\\이팩트\\msg.spr (the same file MAKETYPE_CRITICAL_EFFECT uses, ClientTiming.cpp:784-806). msg.act action 0 motion 0 cell 0 = image 0 (49x16 `Miss` word) at (0,0), zoom 0.6, cell alpha 0xF5; AM_SETPOS miss case MsgEffect.cpp:1814-1823; MET_MISS timeline MsgEffect.cpp:321-331; AM_MAKE_MISS GameObject.cpp:1325-1333."
   },
   "critical_backing": {
     "number_style": "critical",
@@ -55,7 +55,23 @@
     "cell_scale_x": 1.0,
     "cell_scale_y": 1.0,
     "motion_count": 15,
-    "motion_offsets_x": [0, -10, 10, -8, 8, -6, 6, -4, 4, -2, 2, -1, 1, 0, 0],
+    "motion_offsets_x": [
+      0,
+      -10,
+      10,
+      -8,
+      8,
+      -6,
+      6,
+      -4,
+      4,
+      -2,
+      2,
+      -1,
+      1,
+      0,
+      0
+    ],
     "motion_start": 1,
     "motion_rate": 0.5,
     "base_scale": 3.0,
@@ -271,5 +287,17 @@
     "step_ms": 16,
     "multi_hit_interval_ms": 200,
     "source": "GetElapsedFrames = (timeGetTime()-motionStartTime)/24 (GameActor.cpp:1107-1109); fixed 16 ms step (Timer.cpp:17-26); g_multiHitInterval = 200 (RenderObject.cpp:100-101)"
+  },
+  "lucky": {
+    "sprite": "이팩트\\msg",
+    "action": "이팩트\\msg",
+    "action_index": 3,
+    "spawn_offset": 20.0,
+    "motion_count": 28,
+    "speed": 1.0,
+    "backdrop_image": 4,
+    "word_image": 5,
+    "word_start_motion": 2,
+    "source": "MAKETYPE_LUCKY_EFFECT (WorldObjects.cpp:1193-1198) uses g_session.GetDamageSpriteName() (msg.spr/msg.act), animation = 3, type = 17 (MET_LUCKY_EFFECT). AM_SETPOS' default branch puts it at position.y -= 20 (MsgEffect.cpp:1861-1866). CMsgEffect::OnProcess animates curMotion = int(elapsed / speed) % frames and removes it once motion/frames >= 1 (MsgEffect.cpp:419-440); msg.act action 3 has 28 motions and CActRes::Speed(3) = 1.0 (ACT trailing speeds). cells: image 4 clover (27x24) from motion 0, image 5 `Lucky` word (38x8) from motion 2. Spawned by AM_MAKE_LUCKY on the defender (GameObject.cpp:1338-1344, RenderObject.cpp:3722-3725); not gated by g_msgEffectShowSpecial (MsgEffect.cpp:1586-1602)."
   }
 }

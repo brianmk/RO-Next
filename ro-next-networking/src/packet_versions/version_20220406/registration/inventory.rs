@@ -26,7 +26,10 @@ where
                 index: packet.inventory_index,
                 amount: packet.amount.max(0) as u16,
             },
-            NetworkEvent::ItemUsed { item_id: packet.item_id },
+            NetworkEvent::ItemUsed {
+                item_id: packet.item_id,
+                account_id: packet.account_id,
+            },
         ],
     })?;
 
@@ -371,7 +374,6 @@ where
     packet_handler.register(|packet: UpdateShowEquipPacket| NetworkEvent::ShowEquipmentWindow {
         open: packet.open_equip_window != 0,
     })?;
-    register_ignored_noop::<_, UpdateConfigurationPacket>(packet_handler)?;
 
     packet_handler.register(|packet: ItemPickupPacket| {
         let ItemPickupPacket {

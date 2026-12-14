@@ -130,6 +130,44 @@ macro_rules! log_warn_once {
     };
 }
 
+/// Log an error at most once per unique key.
+///
+/// Errors are always visible unless the client runs with logging disabled, so
+/// this is the channel for **data defects** that must not be silent but would
+/// otherwise repeat on every lookup (missing skill trees, ...).
+pub fn error_once(target: &str, key: &str, message: fmt::Arguments<'_>) {
+    static ERROR_ONCE: OnceLock<Mutex<WarnOnceSet>> = OnceLock::new();
+
+    let tracker = ERROR_ONCE.get_or_init(|| Mutex::new(WarnOnceSet::default()));
+    let Ok(mut tracker) = tracker.lock() else {
+        // A poisoned lock must not take the client down; log without dedup.
+        log(LEVEL_ERROR, target, message);
+        return;
+    };
+
+    match tracker.decide(key) {
+        WarnOnceDecision::Log => log(LEVEL_ERROR, target, message),
+        WarnOnceDecision::Suppress => {}
+        WarnOnceDecision::Overflow => log(
+            LEVEL_ERROR,
+            target,
+            format_args!("more than {MAX_TRACKED_WARNINGS} unique errors; further errors are suppressed"),
+        ),
+    }
+}
+
+/// Log an error-level message once per unique `key`.
+///
+/// ```ignore
+/// log_error_once!("skill-tree-17", "skill tree: job 17 is missing");
+/// ```
+#[macro_export]
+macro_rules! log_error_once {
+    ($key:expr, $($argument:tt)*) => {
+        $crate::logging::error_once(module_path!(), $key, format_args!($($argument)*))
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::{LEVEL_DEBUG, LEVEL_WARN, MAX_TRACKED_WARNINGS, WarnOnceDecision, WarnOnceSet, enabled};

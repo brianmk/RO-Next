@@ -5196,6 +5196,15 @@
       "weapon_level": 3
     },
     {
+      "aegis": "G_Staff_Of_Light",
+      "id": 2006,
+      "name": "Staff Of Light",
+      "range": 1,
+      "subtype": "2hStaff",
+      "view": 0,
+      "weapon_level": 4
+    },
+    {
       "aegis": "Jujube_Dagger",
       "id": 13000,
       "name": "Jujube Dagger",

@@ -2,6 +2,8 @@ use std::collections::HashMap;
 
 use ragnarok_bytes::{ByteReader, ConversionError, ConversionResult, FromBytes};
 
+use crate::opcode_lengths_2019::{OpcodeLength, opcode_length};
+
 use crate::PacketHeader;
 
 /// Possible results of [`PacketHandler::process_one`].
@@ -158,6 +160,68 @@ where
                 Ok(handler(packet).into())
             }),
         );
+
+        Ok(())
+    }
+
+    /// Register a framing-only noop for an opcode whose 2019 wire length is
+    /// committed in [`crate::opcode_lengths_2019`].
+    ///
+    /// This is for server packets that the client deliberately ignores but
+    /// that still have to be consumed exactly so the following packets stay in
+    /// frame. Unlike [`PacketHandler::register_noop`] it needs no typed struct,
+    /// which keeps the large set of unused 2019 systems (cash shop, rankings,
+    /// buying stores, ...) from turning into one boilerplate struct each.
+    ///
+    /// The opcode must exist in the 2019 registry; registering an unknown
+    /// header is a programming error and is ignored, leaving it to the normal
+    /// unknown-packet recovery.
+    pub fn register_framing_noop(&mut self, header: PacketHeader) -> Result<(), DuplicateHandlerError> {
+        if self.handlers.contains_key(&header) {
+            return Err(DuplicateHandlerError::new(header));
+        }
+
+        let Some(length) = opcode_length(header) else {
+            return Ok(());
+        };
+
+        self.metadata.insert(header, PacketMetadata {
+            is_variable_length: matches!(length, OpcodeLength::Variable { .. }),
+            expected_size: match length {
+                OpcodeLength::Fixed(size) => Some(size),
+                OpcodeLength::Variable { .. } => None,
+            },
+        });
+
+        self.handlers.insert(header, Box::new(move |byte_reader| {
+            match length {
+                OpcodeLength::Fixed(size) => {
+                    // The header has already been consumed by `process_one`.
+                    let skip = size.saturating_sub(2);
+                    if skip > 0 {
+                        byte_reader.slice::<Self>(skip)?;
+                    }
+                }
+                OpcodeLength::Variable { base_size } => {
+                    // The declared total length is at bytes 2..4, i.e. the first
+                    // two bytes left after the header.
+                    let [low, high] = byte_reader.bytes::<Self, 2>()?;
+                    let total = u16::from_le_bytes([low, high]) as usize;
+                    if total < base_size.max(4) {
+                        return Err(ConversionError::from_message(format!(
+                            "framing noop 0x{:04X} declared length {total} below base size {base_size}",
+                            header.0
+                        )));
+                    }
+                    let skip = total - 4;
+                    if skip > 0 {
+                        byte_reader.slice::<Self>(skip)?;
+                    }
+                }
+            }
+
+            Ok(Default::default())
+        }));
 
         Ok(())
     }

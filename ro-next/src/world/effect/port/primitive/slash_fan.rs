@@ -57,8 +57,8 @@ pub fn on_process(state: &mut EffectPrimitiveState, angles: &Angles, master: &Ma
             }
         }
 
-        slot.vec_b_now[0] = slot.height[1] * angles.raw_cosine(slot.rot_start as usize) + slot.vec_b_now[0];
-        slot.vec_b_now[2] = slot.height[1] * angles.raw_sine(slot.rot_start as usize) + slot.vec_b_now[2];
+        slot.vec_b_now[0] += slot.height[1] * angles.raw_cosine(slot.rot_start as usize);
+        slot.vec_b_now[2] += slot.height[1] * angles.raw_sine(slot.rot_start as usize);
     }
 
     if state.slots[0].process % 3 == 0 {

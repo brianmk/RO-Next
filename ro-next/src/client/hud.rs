@@ -23,7 +23,8 @@ impl Client {
             top: 100.0,
         };
 
-        self.interface.open_window_at(PartyWindow, position);
+        let member_count = self.client_state.follow(client_state().party()).members.len();
+        self.interface.open_window_at(PartyWindow::new(member_count), position);
     }
 
     /// Open (or re-open) the hotbar at the bottom center of the screen.
@@ -147,12 +148,84 @@ impl Client {
     }
 
     /// Open or close the monster database window.
+    ///
+    /// This is the full Classic Plus monster guide (search, sprite preview,
+    /// stats, drops and spawn maps); the old navigation-only database window
+    /// was replaced by it.
     pub(crate) fn toggle_monster_database_window(&mut self) {
         if self.interface.is_window_with_class_open(WindowClass::MonsterDatabase) {
             self.interface.close_window_with_class(WindowClass::MonsterDatabase);
         } else {
-            self.interface
-                .open_window(MonsterDatabaseWindow::new(self.library.monster_database()));
+            let player_level = self
+                .client_state
+                .try_follow(this_player())
+                .map(|player| player.base_level as u16)
+                .unwrap_or(1);
+
+            self.interface.open_window(MonsterGuideWindow::new(
+                self.library.monster_database(),
+                self.library.monster_stats(),
+                self.sprite_loader.clone(),
+                player_level,
+            ));
+        }
+    }
+
+    /// Open or close the hunting guide window.
+    ///
+    /// The guide recommends monster/map combinations for the character's
+    /// current base level and job, ranked by level fit, EXP per HP and the
+    /// job's damage profile. Everything is client-side, no server round-trip.
+    pub(crate) fn toggle_hunt_guide_window(&mut self) {
+        if self.interface.is_window_with_class_open(WindowClass::HuntGuide) {
+            self.interface.close_window_with_class(WindowClass::HuntGuide);
+        } else {
+            let player = self.client_state.try_follow(this_player());
+            let player_level = player.map(|player| player.base_level as u16).unwrap_or(1);
+            let job_id = player.map(|player| player.common.job_id);
+            let job_name = job_id
+                .and_then(crate::world::jobs::profile)
+                .map(|profile| display_job_name(profile.name()))
+                .unwrap_or_else(|| "Novice".to_string());
+
+            self.interface.open_window(HuntGuideWindow::new(
+                self.library.monster_database(),
+                self.library.monster_stats(),
+                self.sprite_loader.clone(),
+                player_level,
+                job_id,
+                job_name,
+            ));
+        }
+    }
+
+    /// Open or close the wardrobe window.
+    ///
+    /// The catalogue is built from the client archives (accname/accessoryid),
+    /// so it is static for the lifetime of the window; only the selection is
+    /// remembered in the client state.
+    pub(crate) fn toggle_wardrobe_window(&mut self) {
+        if self.interface.is_window_with_class_open(WindowClass::Wardrobe) {
+            self.interface.close_window_with_class(WindowClass::Wardrobe);
+        } else {
+            let entries = self.library.wardrobe_entries();
+            let first_view_id = entries.first().map(|entry| entry.view_id);
+            let has_selection = self.client_state.follow(client_state().wardrobe()).selected.is_some();
+
+            if !has_selection && let Some(view_id) = first_view_id {
+                self.client_state.follow_mut(client_state().wardrobe()).select(view_id);
+            }
+
+            self.interface.open_window(WardrobeWindow::new(entries));
+        }
+    }
+
+    /// Open or close the aura picker window.
+    pub(crate) fn toggle_aura_window(&mut self) {
+        if self.interface.is_window_with_class_open(WindowClass::Aura) {
+            self.interface.close_window_with_class(WindowClass::Aura);
+        } else {
+            self.interface.open_window(AuraWindow);
         }
     }
 
@@ -164,4 +237,24 @@ impl Client {
             self.interface.open_window(WhisperWindow::new(client_state().whisper()));
         }
     }
+}
+
+/// Turns an Aegis-style job name (`JOB_LORD_KNIGHT`) into a display name
+/// (`Lord Knight`). The job data uses the Aegis ids for lookup, but windows
+/// should never show the raw constant.
+fn display_job_name(raw: &str) -> String {
+    let stripped = raw.strip_prefix("JOB_").unwrap_or(raw);
+
+    stripped
+        .split('_')
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            let mut characters = word.chars();
+            match characters.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + &characters.as_str().to_lowercase(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }

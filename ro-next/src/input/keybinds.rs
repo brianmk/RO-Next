@@ -83,6 +83,10 @@ pub enum ShortcutAction {
     ToggleInventoryWindow,
     ToggleSkillTreeWindow,
     ToggleStatsWindow,
+    TogglePartyWindow,
+    ToggleGuildWindow,
+    ToggleQuestWindow,
+    ToggleHuntGuideWindow,
     ToggleFriendListWindow,
     ToggleEquipmentWindow,
     ToggleChatWindow,
@@ -110,6 +114,10 @@ impl ShortcutAction {
             ShortcutAction::ToggleInventoryWindow => "ToggleInventoryWindow",
             ShortcutAction::ToggleSkillTreeWindow => "ToggleSkillTreeWindow",
             ShortcutAction::ToggleStatsWindow => "ToggleStatsWindow",
+            ShortcutAction::TogglePartyWindow => "TogglePartyWindow",
+            ShortcutAction::ToggleGuildWindow => "ToggleGuildWindow",
+            ShortcutAction::ToggleQuestWindow => "ToggleQuestWindow",
+            ShortcutAction::ToggleHuntGuideWindow => "ToggleHuntGuideWindow",
             ShortcutAction::ToggleFriendListWindow => "ToggleFriendListWindow",
             ShortcutAction::ToggleEquipmentWindow => "ToggleEquipmentWindow",
             ShortcutAction::ToggleChatWindow => "ToggleChatWindow",
@@ -139,6 +147,10 @@ impl ShortcutAction {
             ShortcutAction::ToggleInventoryWindow => "Inventory",
             ShortcutAction::ToggleSkillTreeWindow => "Skill tree",
             ShortcutAction::ToggleStatsWindow => "Stats",
+            ShortcutAction::TogglePartyWindow => "Party",
+            ShortcutAction::ToggleGuildWindow => "Guild",
+            ShortcutAction::ToggleQuestWindow => "Quests",
+            ShortcutAction::ToggleHuntGuideWindow => "Monster guide",
             ShortcutAction::ToggleFriendListWindow => "Friend list",
             ShortcutAction::ToggleEquipmentWindow => "Equipment",
             ShortcutAction::ToggleChatWindow => "Chat window",
@@ -158,11 +170,15 @@ impl ShortcutAction {
 }
 
 /// All shortcut actions in the order shown by the key binding editor.
-pub const ALL_SHORTCUT_ACTIONS: [ShortcutAction; 18] = [
+pub const ALL_SHORTCUT_ACTIONS: [ShortcutAction; 22] = [
     ShortcutAction::CloseOrMenu,
     ShortcutAction::ToggleInventoryWindow,
     ShortcutAction::ToggleSkillTreeWindow,
     ShortcutAction::ToggleStatsWindow,
+    ShortcutAction::TogglePartyWindow,
+    ShortcutAction::ToggleGuildWindow,
+    ShortcutAction::ToggleQuestWindow,
+    ShortcutAction::ToggleHuntGuideWindow,
     ShortcutAction::ToggleFriendListWindow,
     ShortcutAction::ToggleEquipmentWindow,
     ShortcutAction::ToggleChatWindow,
@@ -629,10 +645,10 @@ mod tests {
             count,
             shortcuts().len() + emotion_keys().len() + hotbar_keys().len() + chat_command_keys().len()
         );
-        // Defaults: 19 shortcut entries (the inventory has an Alt and a plain
-        // binding), 9 emotions, 9 hotbar slots and the 2 Enter keys that
-        // confirm a focused text input.
-        assert_eq!(count, 19 + 9 + 9 + 2);
+        // Defaults: 22 shortcut entries (the inventory has an Alt and a plain
+        // binding, plus the party/guild/quest/guide windows), 9 emotions, 9 hotbar
+        // slots and the 2 Enter keys that confirm a focused text input.
+        assert_eq!(count, 23 + 9 + 9 + 2);
     }
 
     #[test]

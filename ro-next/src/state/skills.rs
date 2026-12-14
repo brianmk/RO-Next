@@ -190,7 +190,10 @@ pub fn bring_skill_to_level(
     target_skill_level: SkillLevel,
     mut available_skill_points: usize,
 ) -> usize {
-    let skill_requirements = library.get::<SkillListRequirements>(SkillListKey::with_job(job_id, skill_id));
+    // A skill can be learned without an entry in the client's Lua skill tree
+    // (e.g. a job added after the shipped data set). Treat it as having no
+    // requirements instead of panicking on the missing tree entry.
+    let skill_requirements = library.try_get::<SkillListRequirements>(SkillListKey::with_job(job_id, skill_id));
 
     let current_skill_level = learned_skills
         .iter()
@@ -207,20 +210,22 @@ pub fn bring_skill_to_level(
         return available_skill_points;
     }
 
-    for (required_skill_id, required_skill_level) in &skill_requirements.required_skills {
-        available_skill_points = bring_skill_to_level(
-            collected_skill_points,
-            library,
-            learned_skills,
-            job_id,
-            *required_skill_id,
-            *required_skill_level,
-            available_skill_points,
-        );
+    if let Some(skill_requirements) = skill_requirements {
+        for (required_skill_id, required_skill_level) in &skill_requirements.required_skills {
+            available_skill_points = bring_skill_to_level(
+                collected_skill_points,
+                library,
+                learned_skills,
+                job_id,
+                *required_skill_id,
+                *required_skill_level,
+                available_skill_points,
+            );
 
-        // Early return when running out of skill points.
-        if available_skill_points == 0 {
-            return 0;
+            // Early return when running out of skill points.
+            if available_skill_points == 0 {
+                return 0;
+            }
         }
     }
 

@@ -436,6 +436,37 @@ where
         crate::log_trace!("interface: invalidate_layouts generation={}", self.layout_generation);
     }
 
+    /// Restore every window to the shipped default layout.
+    ///
+    /// The window cache is reset and persisted, and already-open windows are
+    /// moved to their default anchors immediately so the reset is visible
+    /// without reopening them. Moving a window afterwards is saved as the
+    /// player's new personal layout.
+    pub fn reset_window_layout(&mut self) {
+        self.window_cache.reset_layout();
+
+        let states: Vec<_> = self
+            .windows
+            .iter()
+            .map(|wrapper| {
+                wrapper
+                    .window
+                    .get_class()
+                    .and_then(|window_class| self.window_cache.get_window_state(window_class))
+            })
+            .collect();
+
+        for (wrapper, state) in self.windows.iter_mut().zip(states) {
+            if let Some((anchor, size)) = state {
+                wrapper.data.anchor = anchor;
+                wrapper.data.size = size;
+            }
+        }
+
+        self.invalidate_layouts();
+        crate::log_debug!("interface: reset all window positions to the default layout");
+    }
+
     #[cfg_attr(feature = "debug", ro_next_debug::profile)]
     pub fn handle_drag(&mut self, delta: App::Size, interface_scaling: f32) {
         self.invalidate_layouts();
@@ -592,6 +623,21 @@ where
         self.mouse_mode = mouse_mode;
     }
 
+    /// Start moving the window with `window_class`.
+    ///
+    /// Windows that paint their own title bar have no framework title area, so
+    /// they ask for the drag explicitly when their painted title bar is pressed.
+    pub fn begin_window_drag(&mut self, window_class: App::WindowClass) {
+        if let Some(wrapper) = self
+            .windows
+            .iter()
+            .rev()
+            .find(|wrapper| wrapper.window.get_class() == Some(window_class))
+        {
+            self.mouse_mode = MouseMode::MovingWindow { window_id: wrapper.data.id };
+        }
+    }
+
     /// The currently active mouse mode.
     pub fn mouse_mode(&self) -> &MouseMode<App> {
         &self.mouse_mode
@@ -633,6 +679,22 @@ where
     /// This is meant for popups (like a context menu) that should appear at the
     /// mouse cursor instead of at a cached window position. The position is not
     /// stored in the window cache, every call re-places the window.
+    /// Screen position of the open window with the given debug (type) name,
+    /// e.g. `"StatsWindow"`. Used by windows that re-open themselves at the
+    /// same place.
+    pub fn window_position_by_debug_name(&self, debug_name: &str) -> Option<App::Position> {
+        self.windows
+            .iter()
+            .rev()
+            .find(|wrapper| wrapper.data.debug_name == debug_name)
+            .map(|wrapper| {
+                App::Position::new(
+                    wrapper.display_information.real_area.left,
+                    wrapper.display_information.real_area.top,
+                )
+            })
+    }
+
     #[cfg_attr(feature = "debug", ro_next_debug::profile)]
     pub fn open_window_at<T>(&mut self, window: T, position: App::Position)
     where

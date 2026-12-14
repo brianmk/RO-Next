@@ -257,6 +257,49 @@ impl Client {
             return;
         }
 
+        // Personal rate summary (`/rates`), fed by `ZC_PERSONAL_INFOMATION`.
+        if text.trim().eq_ignore_ascii_case("/rates") {
+            self.input_event_buffer.push(InputEvent::TogglePersonalInfoWindow);
+            return;
+        }
+
+        // Local environment diagnostics (`/env`). This shows the local clock,
+        // the server SKE state and the active weather without touching the
+        // server.
+        if text.trim().eq_ignore_ascii_case("/env") {
+            let hour = self.environment.hour();
+            let night = self.environment.night_factor();
+            let server = match self.environment.server_night() {
+                Some(true) => "night",
+                Some(false) => "day",
+                None => "local clock",
+            };
+            let weather = self.environment.current_weather().map(|kind| kind.name()).unwrap_or("clear");
+            self.push_chat_information(format!(
+                "Environment: local {hour:.1}h, night {night:.2}, server {server}, weather {weather}."
+            ));
+            return;
+        }
+
+        // Local environment preview (`/weather [clear|snow|...]`). This is a
+        // visual client-side control; the server remains authoritative for
+        // gameplay.
+        if let Some(rest) = text.trim().strip_prefix("/weather") {
+            let argument = rest.trim();
+
+            if argument.is_empty() {
+                let weather = self.environment.current_weather().map(|kind| kind.name()).unwrap_or("clear");
+                let hour = self.environment.hour();
+                self.push_chat_information(format!("Local environment: {hour:.1}h, weather {weather}."));
+            } else if self.environment.force_weather(argument) {
+                self.push_chat_information(format!("Local weather set to {}.", argument.to_ascii_lowercase()));
+            } else {
+                self.push_chat_information("Usage: /weather [clear|snow|sakura|leaves|clouds|clouds2|fog|groundfog]".to_owned());
+            }
+
+            return;
+        }
+
         // Local aura style selection (`/aura <style>`). This is handled
         // entirely client-side before the slash command translation and is
         // never sent to the server.
@@ -266,10 +309,15 @@ impl Client {
 
             match AuraStyle::from_style_name(style_name) {
                 Some(style) => self.set_aura_style(style),
-                None if style_name.is_empty() => self.push_localized_chat(client_state().localization().chat_aura_usage(), &[(
-                    "styles",
-                    AuraStyle::style_names(),
-                )]),
+                None if style_name.is_empty() => {
+                    // `/aura` without an argument opens the picker window; the
+                    // chat still lists the style names for people who type it.
+                    self.push_localized_chat(client_state().localization().chat_aura_usage(), &[(
+                        "styles",
+                        AuraStyle::style_names(),
+                    )]);
+                    self.toggle_aura_window();
+                }
                 None => self.push_localized_chat(client_state().localization().chat_aura_unknown(), &[
                     ("style", style_name),
                     ("styles", AuraStyle::style_names()),
@@ -374,25 +422,41 @@ impl Client {
             return;
         }
 
-        // Official-client style slash commands (`/go prontera`,
-        // `/warp ...`) are translated into rAthena atcommands
-        // (`@go prontera`, ...); everything else is sent unchanged.
-        let translated_command = translate_slash_command(&text);
+        // `/sit` and `/stand` are client-side action requests, like the
+        // official client. They use RequestActionPacket and the server
+        // confirms the new state with the normal sit/stand packet.
+        if text.trim().eq_ignore_ascii_case("/sit") || text.trim().eq_ignore_ascii_case("/stand") {
+            if let Some(entity_id) = self.client_state.try_follow(this_entity()).map(|entity| entity.get_entity_id()) {
+                let _ = match text.trim().eq_ignore_ascii_case("/sit") {
+                    true => self.networking_system.player_sit(entity_id),
+                    false => self.networking_system.player_stand(entity_id),
+                };
+            }
+            return;
+        }
 
-        let outgoing_text = translated_command.as_deref().unwrap_or(&text);
+        // `/bgm` toggles the background music without opening the settings
+        // window. The normal per-frame audio settings application restarts or
+        // stops the track.
+        if text.trim().eq_ignore_ascii_case("/bgm") {
+            let muted = self.client_state.follow_mut(client_state().audio_settings().background_music_muted());
+            *muted = !*muted;
+            self.client_state.follow(client_state().audio_settings()).save();
+            return;
+        }
 
+        // Everything else is ordinary chat, including text that starts with a
+        // slash. Slash commands are not translated to rAthena atcommands: the
+        // server must receive exactly what was typed so `/...` remains a
+        // normal chat line (and the client-side commands above still win).
         let _ = self
             .networking_system
-            .send_chat_message(self.client_state.follow(client_state().player_name()), outgoing_text);
+            .send_chat_message(self.client_state.follow(client_state().player_name()), &text);
 
         // The server sends ZC_NOTIFY_CHAT (0x008D) only to the
         // surrounding players (AREA_CHAT_WOC excludes the speaker),
         // so our own speech bubble has to be created locally.
-        // Commands produce no speech: their output is sent by the
-        // server as a regular chat message instead.
-        if translated_command.is_none()
-            && let Some(entity_id) = self.client_state.try_follow(this_entity()).map(|entity| entity.get_entity_id())
-        {
+        if let Some(entity_id) = self.client_state.try_follow(this_entity()).map(|entity| entity.get_entity_id()) {
             self.chat_bubbles.push(entity_id, text, MessageColor::Broadcast, client_tick);
         }
     }

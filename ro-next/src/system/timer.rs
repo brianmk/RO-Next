@@ -58,10 +58,29 @@ impl GameTimer {
         let local_tick = self.get_client_tick_at(packet_receive_time);
         let tick_difference = client_tick.0 as f64 - local_tick;
 
-        // Calculate frequency needed to make up the difference over the next 10
-        // seconds. We also clamp the difference, so that we are more resistant to
-        // cases, where the round trip time was highly asymmetric.
-        self.frequency = tick_difference.clamp(-5.0, 5.0) / 10000.0;
+        // A tick error beyond half a second is not RTT asymmetry, it is a
+        // different server clock (restart, huge load spike, first reliable
+        // sample after WoE congestion). Smoothing that at 5 ms per 10 s would
+        // take minutes; snap instead so cast bars/cooldowns immediately agree
+        // with the server.
+        if tick_difference.abs() > 500.0 {
+            crate::logging::log_warn!(
+                "client tick: snapping to server clock (local {} ms, server {} ms, difference {:+.0} ms)",
+                local_tick,
+                client_tick.0,
+                tick_difference
+            );
+            self.base_client_tick = client_tick.0 as f64;
+            self.frequency = 0.0;
+            self.last_packet_receive_time = packet_receive_time;
+            return;
+        }
+
+        // Otherwise make the difference up over the next resync interval
+        // (2 s), clamped so one noisy RTT sample cannot warp animations. The
+        // frequency is a multiplier of real time: `frequency * elapsed * 1000`
+        // milliseconds are added on top of the normal clock.
+        self.frequency = (tick_difference / 2000.0).clamp(-0.10, 0.10);
 
         self.base_client_tick = local_tick;
         self.last_packet_receive_time = packet_receive_time;
@@ -116,6 +135,40 @@ mod increment {
         let mut game_timer = GameTimer::new();
         game_timer.update();
         assert_eq!(game_timer.frame_counter, 1);
+    }
+
+    #[test]
+    fn large_tick_error_snaps_instead_of_drifting_for_minutes() {
+        use std::time::Instant;
+
+        use ragnarok_packets::ClientTick;
+
+        let mut game_timer = GameTimer::new();
+        let now = Instant::now();
+        game_timer.set_client_tick(ClientTick(10_000), now);
+        // The server is 2 s ahead of the local estimate: snap to it.
+        game_timer.set_client_tick(ClientTick(12_000), now);
+
+        let tick = game_timer.get_client_tick_at(now);
+        assert!((tick - 12_000.0).abs() < 1.0, "tick was {tick}");
+    }
+
+    #[test]
+    fn small_tick_error_is_smoothed_not_snapped() {
+        use std::time::Instant;
+
+        use ragnarok_packets::ClientTick;
+
+        let mut game_timer = GameTimer::new();
+        let now = Instant::now();
+        game_timer.set_client_tick(ClientTick(10_000), now);
+        game_timer.set_client_tick(ClientTick(10_050), now);
+
+        // 50 ms must not jump the clock immediately; it is made up over time.
+        let tick = game_timer.get_client_tick_at(now);
+        assert!((tick - 10_000.0).abs() < 1.0, "tick was {tick}");
+        let later = game_timer.get_client_tick_at(now + std::time::Duration::from_secs(1));
+        assert!(later > 10_900.0 && later < 11_100.0, "tick was {later}");
     }
 
     #[test]

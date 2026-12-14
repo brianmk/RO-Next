@@ -108,6 +108,14 @@ PHASE_PREFERENCE = {
 # master position, `runtime.target_offset` the target).
 TARGET_PHASES = {"Ground", "Release", "Hit"}
 
+# Support/buff skills whose official `LaunchEffect` runs on `target`, not on
+# `source` (the `successEffectId` field alone does not encode the actor):
+# `GameModePackets.cpp` cases for AL_INCAGI/AL_BLESSING/AL_DECAGI/AL_CURE/
+# PR_IMPOSITIO/PR_SUFFRAGIUM/PR_ASPERSIO/PR_STRECOVERY/PR_LEXDIVINA/
+# PR_LEXAETERNA/ALL_RESURRECTION/TF_DETOXIFY/PR_SLOWPOISON. PR_KYRIE,
+# PR_MAGNIFICAT, PR_GLORIA and AL_ANGELUS stay on the caster (`source`).
+TARGETED_CAST_SKILLS = {29, 30, 34, 35, 53, 54, 66, 67, 68, 71, 72, 76, 78, 361, 691}
+
 # `JobInheritance.cpp:2086` (`AS_GRIMTOOTH`) and `:2100` (`AS_SPEARBOOMERANG`
 # via `PlaySkillEffect`) launch these on the source actor; both bodies travel
 # from `runtime.position` towards `runtime.target_offset`.
@@ -144,6 +152,102 @@ TRAVEL_FROM_CASTER = {"Grimtooth", "Spearbmr"}
 CURATED_SKILL_EFFECTS: dict[int, tuple[str, str]] = {
     24: ("Ruwach", "Success"),
     130: ("Detecting", "Ground"),
+    # The official 2019/roBrowser table launches `EF_ASSUMPTIO2` (440, the
+    # `asum.str` clip) for Assumptio; the decompilation-derived coverage data
+    # names `EF_ASSUMPTIO` (375, the render-flag-only body). The ported
+    # `Assumptio2` body opens the real clip, so the curated id wins.
+    361: ("Assumptio2", "Success"),
+    691: ("Assumptio2", "Success"),
+    417: ("Spinedbody", "Success"),
+    # `TK_RUN`: the official `ApplyActorSkillState` launches `EF_RUN` (442) on
+    # the caster at cast start (`GameModePackets.cpp:19157-19162`). The 2019
+    # table lists the same body as `groundEffectId`, which put it on the
+    # unreachable `Ground` lane; the instant skill's reachable lane is
+    # `Success`. `EF_STOPEFFECT` (444) remains unmapped (the stop effect has no
+    # caster packet of its own in the port).
+    411: ("Run", "Success"),
+    # 2019-era decisions for the remaining id drift (see
+    # `docs/skills/rodecomp-skill-drift-resolution.md`): the 2019 table maps the
+    # three Star Gladiator "warm" skills to `EF_FLOWERCAST` (488) and
+    # `CG_LONGINGFREEDOM` to `EF_CHEMICALBODY` (500); the 2026 decompilation
+    # plays newer effects (DoubleGumGang / BeginSpell_N6) that the 2019 client
+    # does not have.
+    428: ("Flowercast", "Success"),
+    429: ("Flowercast", "Success"),
+    430: ("Flowercast", "Success"),
+    487: ("Chemicalbody", "Success"),
+    # --- Identity fixes against the 2019 Classic Plus `SkillEffect` table ---
+    # (see `docs/skills/rodecomp-skill-drift-resolution.md`, "Round 2"). Each
+    # target id is ported (`registry::spawn` accepts it) and the 2019 field the
+    # table names for the skill/phase is the one mapped here.
+    #
+    # MG_THUNDERSTORM (21): the 2019 table maps `groundEffectIdByLevel` to
+    # `EF_THUNDERSTORM` (30, `SkillEffect.js:138`). The generator did not know
+    # `groundEffectIdByLevel` (it is not in `FIELD_PHASE`), so the id fell
+    # through the Success preference list and landed on `Hit`; curating it on
+    # `Ground` pins the official lane and drops the bogus "storm on every hit".
+    21: ("Thunderstorm", "Ground"),
+    # AS_SONICBLOW (136): the 2019 table's `effectId` is `EF_SONICBLOW2` (143,
+    # `SkillEffect.js:251`); the already-curated `Hit` lane below plays the
+    # companion `hitEffectId` `EF_SONICBLOWHIT` (122). The 2019
+    # `effectIdOnCaster` `EF_SONICBLOW` (121) has no second lane of its own.
+    136: ("Sonicblow2", "Success"),
+    # AS_GRIMTOOTH (137): the 2019 table's `releaseEffectId` is `EF_GRIMTOOTH`
+    # (123, `SkillEffect.js:252`) and its `hitEffectId` is `EF_GRIMTOOTHATK`
+    # (132). The release body travels from the caster (TRAVEL_FROM_CASTER).
+    137: ("Grimtooth", "Release"),
+    # MO_INVESTIGATE (266): the 2019 table's `effectId` is `EF_CHIMTO` (267,
+    # `SkillEffect.js:390`); `EF_TEIHIT2` (264) is the companion body the
+    # official switch plays on the caster (`JobInheritance.cpp:2232-2245`).
+    266: ("Chimto", "Success"),
+    # PF_SOULBURN (375): the 2019 table's `effectId` is `EF_SOULBURN` (406,
+    # `SkillEffect.js:510`); `EF_MAGICCRASHER` (380) is the companion body of
+    # the official switch (`GameModePackets.cpp:19082-19090`).
+    375: ("Soulburn", "Success"),
+    # SL_KAIZEL (462): the 2019 table's `effectId` is `EF_KAIZEL` (590,
+    # `SkillEffect.js:610`, name matches the skill). The coverage data lists
+    # both `EF_HATED` (543) and `EF_KAIZEL` (590) and the generator picked the
+    # first entry; the named body is what the 2019 client plays (the official
+    # switch launches both, `GameModePackets.cpp:19237-19243`).
+    462: ("Kaizel", "Success"),
+    # ST_FULLSTRIP (476): the 2019 table's `successEffectId` is `EF_RG_COIN2`
+    # (495, `SkillEffect.js:624`); RO-Next mapped `EF_SHIELDBOOMERANG2` (494).
+    476: ("RgCoin2", "Success"),
+    # GS_MADNESSCANCEL (504) / GS_ADJUSTMENT (505): the 2019 table maps
+    # `EF_MADNESS_BLUE` (625) / `EF_MADNESS_RED` (626) (`SkillEffect.js:652`,
+    # `:653`); RO-Next mapped `EF_CHEMICAL4` (623) / `EF_STIN5` (624).
+    504: ("MadnessBlue", "Success"),
+    505: ("MadnessRed", "Success"),
+    # GS_DISARM (513): the 2019 table's `effectId` is `EF_RG_COIN3` (627,
+    # `SkillEffect.js:658`); RO-Next mapped `EF_MADNESS_BLUE` (625).
+    513: ("RgCoin3", "Success"),
+}
+
+#: Skill/phase lanes that must not be emitted even though the coverage data
+#: names them. `TK_RUN`'s 2019 `groundEffectId` is the same `EF_RUN` body, but
+#: the official client launches it on the caster at cast start, never on a
+#: ground packet (`GameModePackets.cpp:19157-19162`); the lane would only ever
+#: spawn a decal at the target position.
+CURATED_REMOVED_LANES: set[tuple[int, str]] = {
+    (411, "Ground"),
+    # `BD_ADAPTATION`'s only official mapping is the 2026 `EF_DANCE2` (848); the
+    # 2019 table has no entry and the effect does not match a cast-speed
+    # self-buff, so the port keeps the small 2019-era cast flash of
+    # `skill_effects.ron` instead of playing the dance body.
+    (304, "Success"),
+    # `AS_SPLASHER` (141): the 2019 table's `effectId` is `EF_SPLASHER` (129,
+    # `SkillEffect.js:256`), which is not ported. The committed descriptor row
+    # for the pair is exactly that effect's 2019 layers (`venomsplasher.str` +
+    # `effect\assasin_venomsplasher.wav`, `EffectTable[129]`), so dropping the
+    # wrong `EF_ENCHANTPOISON` (125) mapping lets the correct visual spawn.
+    (141, "Success"),
+    # `SL_STUN` (468): the 2019 table's `effectId` is the pair `[EF_STIN3 (555),
+    # 'ef_sl_stun']` (`SkillEffect.js:615`). `EF_STIN3`'s 2019 table row is
+    # WAV-only; the visible body is the custom `ef_sl_stun` STR (`stun.str`,
+    # `EffectTable.js:23440-23448`) which the descriptor row of this pair
+    # already carries. The mapped `EF_HITLINE4` (429) body suppressed it, so the
+    # wrong mapping is dropped instead of replacing the visible body.
+    (468, "Success"),
 }
 
 # Additional lanes of a skill that the `SkillEffect` coverage data cannot see.
@@ -243,12 +347,30 @@ MANUAL_MAPPINGS: list[tuple[int, str, str, str]] = [
     (83, "Meteorstorm", "Success", "RagEffect.cpp:24950-24960 (EF_METEORSTORM)"),
     (85, "Lord", "Success", "RagEffect.cpp:24935-24945 (EF_LORD)"),
     (484, "Gravitation", "Success", "RagEffect.cpp:14550-14560 (EF_GRAVITATION)"),
-    (80, "Firepillarbomb", "Success", "RagEffect.cpp:24977-25010 (EF_FIREPILLARBOMB)"),
     (2267, "SuiExplosion", "Success", "RagEffect.cpp:25178-25190 (EF_SUI_EXPLOSION)"),
+    (426, "Peong", "Ground", "roBrowserLegacy SkillEffect groundEffectId -> EF_PEONG (411); RagEffect.cpp:24295-24306"),
+    # `AM_TWILIGHT1/2/3` (496-498): the 2019 table's `effectId` values 497/498/499
+    # are `EF_SLIM`/`EF_SLIM2`/`EF_SLIM3` there (`EffectConst.js:509-511`) and
+    # their `EffectTable` rows are the commented-out `EF_TWILIGHT1..3`
+    # placeholders (`EffectTable.js:11662-11664`), so the raw table is a
+    # roBrowser transcription bug. The 2019
+    # client plays the trio from `CSession::GetSkillActionInfo`'s cast-begin
+    # `effectId` = `EF_TWILIGHT1/2/3` (573/574/575, `SkillActionInfo.cpp:430-440`,
+    # body = `ScatterItemIcons`, `RagEffect.cpp:21297-21310`), which are ported.
+    # The lane is the official **cast-start** lane, not `Success` (mapping it on
+    # `Success` drew the body twice: the cast descriptor row and the body).
+    (496, "Twilight1", "Cast", "SkillActionInfo.cpp:430-432 cast-begin effectId EF_TWILIGHT1 -> GameModePackets.cpp:12947-12953"),
+    (497, "Twilight2", "Cast", "SkillActionInfo.cpp:434-436 cast-begin effectId EF_TWILIGHT2 -> GameModePackets.cpp:12947-12953"),
+    (498, "Twilight3", "Cast", "SkillActionInfo.cpp:438-440 cast-begin effectId EF_TWILIGHT3 -> GameModePackets.cpp:12947-12953"),
+    # Descriptor-less skills whose ported body is the whole official visual
+    # (the coverage audit classifies them as flag/tint-only). The body writes
+    # the caster `render.flags` and the renderer now consumes every such flag.
+    (501, "RedHit", "Success", "rodecomp_effect_coverage GS_FLING used EF_RED_HIT (548); RagEffect.cpp:21781-21787"),
 ]
 
 CURATED_EXTRA_EFFECTS: dict[int, tuple[str, str, str]] = {
     383: ("Beginspell6", "Cast", "SkillActionInfo.cpp:165-178 -> GameModePackets.cpp:12947-12953/:17551-17559"),
+    271: ("Beginasura", "Cast", "SkillActionInfo.cpp:123-125 (MO_EXTREMITYFIST effectId = level < 4016 ? EF_BEGINASURA : EF_BEGINASURA11) -> cast-start lane GameModePackets.cpp:12947-12953; body RagEffect.cpp:14187-14305"),
     70: ("BottomSanc", "Ground", "MsgEffect.cpp:600-608 (CSkill::OnProcess UNT_SANCTUARY, LaunchEffect at :602)"),
     79: ("BottomMag", "Ground", "MsgEffect.cpp:816-824 (CSkill::OnProcess UNT_MAGNUS, LaunchEffect at :818)"),
     87: ("Icewall", "Ground", "RenderObject.cpp:1117-1121 (PlayGroundSkillEffect WZ_ICEWALL, LaunchDummyEffect 0x4A=74 at :1119)"),
@@ -260,6 +382,66 @@ CURATED_EXTRA_EFFECTS: dict[int, tuple[str, str, str]] = {
     527: ("Tatami", "Ground", "MsgEffect.cpp:1017-1025 (CSkill::OnProcess UNT_TATAMIGAESHI, LaunchEffect at :1019)"),
     535: ("Kaen", "Ground", "MsgEffect.cpp:1027-1033 (CSkill::OnProcess UNT_KAEN, LaunchEffect at :1030)"),
 }
+
+# Batch A of the effect worklist (`.research/effect-matrix/worklist.md`): a
+# `(skill, phase)` pair whose official reference id is already ported and whose
+# phase has **no descriptor row at all** in `skill_effects.ron`, so the pair
+# currently renders nothing. Unlike `CURATED_EXTRA_EFFECTS` these rows carry an
+# explicit anchor because the official field decides it: `...OnCaster`
+# references and self-buffs are anchored to the caster, target/damage/ground
+# references to the skill target.
+#
+# Every row is `(skill, effect name, phase, anchor, citation)`.
+CURATED_LANES: list[tuple[int, str, str, str, str]] = [
+    (1002, "Shrink", "Success", "Caster", "roBrowserLegacy SkillEffect effectId -> EF_SHRINK (599)"),
+    (13, "Soulstrike", "Caster", "Caster", "roBrowserLegacy SkillEffect damageEffectIdOnCaster -> EF_SOULSTRIKE (15)"),
+    (136, "Sonicblowhit", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_SONICBLOWHIT (122)"),
+    (15, "Frostdiver2", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_FROSTDIVER2 (28)"),
+    (251, "Shieldboomerang", "Success", "Target", "roBrowserLegacy SkillEffect effectId -> EF_SHIELDBOOMERANG (249)"),
+    (285, "Volcano", "Success", "Caster", "roBrowserLegacy SkillEffect effectIdOnCaster -> EF_VOLCANO (225)"),
+    (286, "Deluge", "Success", "Caster", "roBrowserLegacy SkillEffect effectIdOnCaster -> EF_DELUGE (236)"),
+    (287, "Violentgale", "Success", "Caster", "roBrowserLegacy SkillEffect effectIdOnCaster -> EF_VIOLENTGALE (237)"),
+    (359, "Redbody", "Success", "Caster", "roBrowserLegacy SkillEffect effectId -> EF_REDBODY (368)"),
+    (372, "Chemical2dash", "Success", "Target", "roBrowserLegacy SkillEffect effectId -> EF_CHEMICAL2DASH (512)"),
+    (403, "Memorize", "Success", "Caster", "roBrowserLegacy SkillEffect effectId -> EF_MEMORIZE (505)"),
+    (421, "Jumpkick", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_JUMPKICK (457)"),
+    (59, "Spearbmr", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_SPEARBMR (80)"),
+    (86, "Waterball2", "Hit", "Caster", "roBrowserLegacy SkillEffect hitEffectIdOnCaster -> EF_WATERBALL2 (117)"),
+    (17, "Firehit", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_FIREHIT (49), str_table `firehit1..3.str`"),
+    (18, "Firehit", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_FIREHIT (49)"),
+    (81, "Firehit", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_FIREHIT (49)"),
+    (83, "Firehit", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_FIREHIT (49)"),
+    (85, "Windhit", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_WINDHIT (52)"),
+    (56, "Earthhit", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_EARTHHIT (147)"),
+    (90, "Earthhit", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_EARTHHIT (147)"),
+    (91, "Earthhit", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_EARTHHIT (147)"),
+    (77, "Holyhit", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_HOLYHIT (152)"),
+    (79, "Holyhit", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_HOLYHIT (152)"),
+    (156, "Holyhit", "Success", "Target", "roBrowserLegacy SkillEffect effectId -> EF_HOLYHIT (152)"),
+    (88, "Coldhit", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_COLDHIT (51)"),
+    (89, "Coldhit", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_COLDHIT (51)"),
+    (369, "BottomGospel", "Success", "Target", "roBrowserLegacy SkillEffect effectId -> EF_BOTTOM_GOSPEL (370)"),
+    (285, "BottomVo", "Ground", "Target", "roBrowserLegacy SkillEffect groundEffectId -> EF_BOTTOM_VO (239)"),
+    (286, "BottomDe", "Ground", "Target", "roBrowserLegacy SkillEffect groundEffectId -> EF_BOTTOM_DE (240)"),
+    (287, "BottomVi", "Ground", "Target", "roBrowserLegacy SkillEffect groundEffectId -> EF_BOTTOM_VI (241)"),
+    # Batch B: ported bodies the official effects table launches on a second
+    # lane (cast + hit / release), where the first lane was already mapped.
+    (7, "Magnumbreak", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_MAGNUMBREAK (17)"),
+    (28, "Heal", "Success", "Target", "roBrowserLegacy SkillEffect effectId -> EF_HEAL (312)"),
+    # `AS_GRIMTOOTH` (137) second lane: the 2019 table's `hitEffectId` is
+    # `EF_GRIMTOOTHATK` (132, `SkillEffect.js:252`), the impact the official
+    # switch aims at the target (`JobInheritance.cpp:2086-2095`). The release
+    # lane (`EF_GRIMTOOTH` 123) is curated in `CURATED_SKILL_EFFECTS`.
+    (137, "Grimtoothatk", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_GRIMTOOTHATK (132)"),
+    (80, "Firepillarbomb", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_FIREPILLARBOMB (97)"),
+    (84, "Yufitelhit", "Release", "Target", "roBrowserLegacy SkillEffect beforeHitEffectId -> EF_YUFITELHIT (94)"),
+    (86, "Waterball", "Release", "Target", "roBrowserLegacy SkillEffect releaseEffectId -> EF_WATERBALL (116)"),
+    (153, "Cartrevolution", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_CARTREVOLUTION (170)"),
+    (272, "Chaincombo", "Success", "Target", "roBrowserLegacy SkillEffect effectId -> EF_CHAINCOMBO (273)"),
+    (371, "Gumgang3", "Success", "Target", "roBrowserLegacy SkillEffect effectIdOnCaster -> EF_GUMGANG3 (263)"),
+    (120, "Flasher", "Hit", "Target", "roBrowserLegacy SkillEffect hitEffectId -> EF_FLASHER (99)"),
+    (434, "Blackdevil", "Ground", "Target", "roBrowserLegacy SkillEffect groundEffectId -> EF_BLACKDEVIL (487)"),
+]
 
 
 def read(path: Path) -> str:
@@ -473,6 +655,9 @@ def main() -> int:
         if effect_name in TRAVEL_FROM_CASTER:
             anchor = "Caster"
 
+        if skill in TARGETED_CAST_SKILLS:
+            anchor = "Target"
+
         if skill in SOULLINK_SKILLS:
             # `GameModePackets.cpp:19425-19439` (`SL_SOULLINKER` and the other
             # `SL_*` cases): `EF_SOULLINK` on the target, then
@@ -484,10 +669,22 @@ def main() -> int:
 
         rows.append((skill, phase, name_to_id[effect_name], effect_name, anchor))
 
+    rows = [row for row in rows if (row[0], row[1]) not in CURATED_REMOVED_LANES]
+
     for skill, (name, phase) in sorted(CURATED_SKILL_EFFECTS.items()):
         if name not in ported_set:
             raise SystemExit(f"curated skill {skill} maps to the unported effect {name}")
         anchor = "Target" if phase in TARGET_PHASES else "Caster"
+        if skill in TARGETED_CAST_SKILLS:
+            anchor = "Target"
+        # A travelling body (`EF_GRIMTOOTH`, `EF_SPEARBMR`) is spawned at the
+        # caster and moves towards `runtime.target_offset`, whatever phase the
+        # body itself was referenced from.
+        if name in TRAVEL_FROM_CASTER:
+            anchor = "Caster"
+        # A curated skill replaces the coverage/2019 row for the same lane (the
+        # curated table carries the exact decompiled launch site).
+        rows = [row for row in rows if not (row[0] == skill and row[1] == phase)]
         rows.append((skill, phase, name_to_id[name], name, anchor))
 
     for skill, (name, phase, citation) in sorted(CURATED_EXTRA_EFFECTS.items()):
@@ -496,6 +693,13 @@ def main() -> int:
         if any(row[0] == skill and row[1] == phase for row in rows):
             raise SystemExit(f"curated extra {skill}/{phase} duplicates a coverage row")
         anchor = "Target" if phase in TARGET_PHASES else "Caster"
+        rows.append((skill, phase, name_to_id[name], name, anchor))
+
+    for skill, name, phase, anchor, _citation in CURATED_LANES:
+        if name not in ported_set:
+            raise SystemExit(f"curated lane skill {skill} maps to the unported effect {name}")
+        if any(row[0] == skill and row[1] == phase for row in rows):
+            raise SystemExit(f"curated lane {skill}/{phase} duplicates an existing row")
         rows.append((skill, phase, name_to_id[name], name, anchor))
 
     for skill, name, phase, _citation in MANUAL_MAPPINGS:
@@ -663,6 +867,26 @@ def main() -> int:
         # rustfmt (`wrap_comments`, `comment_width = 80`) would re-wrap a long
         # citation line, so emit it already wrapped and stay `rustfmt --check`
         # clean without a second formatting pass.
+        for citation_line in textwrap.wrap(f"Official launch: {citation}", width=68):
+            lines.append(f"    /// {citation_line}")
+        lines.append("    #[test]")
+        lines.append(f"    fn {test_name}() {{")
+        lines.append("        assert_eq!(")
+        lines.append(f"            ported_effect_for(SkillId({skill}), SkillPhase::{phase}).map(|effect| effect as u32),")
+        lines.append(f"            Some(EffectId::{effect_name} as u32)")
+        lines.append("        );")
+        lines.append(f"        assert_eq!(ported_anchor_for(SkillId({skill}), SkillPhase::{phase}), PortedAnchor::{anchor});")
+        lines.append("    }")
+        lines.append("")
+
+    # One emitted test per Batch A lane: the pair had no descriptor row, so the
+    # mapping is the only thing that makes the ported body reachable.
+    for skill, effect_name, phase, anchor, citation in CURATED_LANES:
+        test_name = f"curated_lane_{skill}_{effect_name.lower()}_on_{phase.lower()}"
+        lines.append("    /// Curated lane (Batch A): the official reference id is ported")
+        lines.append("    /// but the pair had no descriptor row, so the mapping is what")
+        lines.append("    /// makes the body reachable.")
+        lines.append("    ///")
         for citation_line in textwrap.wrap(f"Official launch: {citation}", width=68):
             lines.append(f"    /// {citation_line}")
         lines.append("    #[test]")

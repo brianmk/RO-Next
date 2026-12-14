@@ -183,6 +183,8 @@ pub enum SlotBlend {
     AlphaOne,
     /// `ONE` / `ONE` - the `RSF_ADDITIVE` queue.
     Additive,
+    /// `DST` / `ZERO` - multiply the framebuffer by the emitted colour.
+    Multiply,
 }
 
 impl SlotBlend {
@@ -198,6 +200,7 @@ impl SlotBlend {
             Self::Alpha => (BlendFactor::SrcAlpha, BlendFactor::OneMinusSrcAlpha),
             Self::AlphaOne => (BlendFactor::SrcAlpha, BlendFactor::One),
             Self::Additive => (BlendFactor::One, BlendFactor::One),
+            Self::Multiply => (BlendFactor::Dst, BlendFactor::Zero),
         }
     }
 }
@@ -296,6 +299,19 @@ pub enum SlotRenderer {
     Casting,
     /// `RenderColorPlane` - id 48 (`PP_BOTTOM2`).
     ColorPlane,
+    /// `Render3DCasting_LowPolygon` - id 36 (`PP_3DCASTING_LOWPOLY`,
+    /// `TexturedFlare`).
+    LowPolygon,
+    /// `RenderHitLine` - `PP_HITLINE` (70), the `EF_HITLINE2` spark trail.
+    HitLine,
+    /// `RenderHermode` - `PP_HERMODE` (114), the six-band Hermode ring.
+    Hermode,
+    /// `RenderLightningArc` - `PP_ELECTRIC` (101).
+    LightningArc,
+    /// `RenderLightningTube` - `PP_ELECTRIC2` (102).
+    LightningTube,
+    /// `RenderPeong` - `PP_PEONG` (94).
+    Peong,
     /// `RenderSlash1` - id 75 (`PP_SLASH1`).
     Slash1,
     /// `RenderRecordRings` - id 12.
@@ -398,6 +414,17 @@ pub fn renderer(state: &EffectPrimitiveState) -> Option<SlotRenderer> {
     Some(match state.count {
         PrimitiveId::PulsingColumns | PrimitiveId::RippleRings | PrimitiveId::Casting4 => SlotRenderer::Casting,
         PrimitiveId::Casting2 => SlotRenderer::Casting,
+        PrimitiveId::CastingLowPoly => SlotRenderer::LowPolygon,
+        PrimitiveId::HitLine => SlotRenderer::HitLine,
+        PrimitiveId::Hermode => SlotRenderer::Hermode,
+        PrimitiveId::Casting5 => SlotRenderer::Casting,
+        PrimitiveId::Electric => SlotRenderer::LightningArc,
+        PrimitiveId::Electric2 => SlotRenderer::LightningTube,
+        PrimitiveId::Peong => SlotRenderer::Peong,
+        PrimitiveId::Twilight => SlotRenderer::FieldPanel,
+        // `EffectPrimitiveRendering.cpp:511-515`: prim 113 draws the shared
+        // casting strip.
+        PrimitiveId::TextureCross => SlotRenderer::Casting,
         PrimitiveId::Bottom2 => SlotRenderer::ColorPlane,
         // `EffectPrimitiveRendering.cpp:575-576`: `PP_BOTTOM` and
         // `PP_BOTTOMOUT` share `RenderFieldPanel` with the shield/item family.
@@ -415,6 +442,12 @@ pub fn renderer(state: &EffectPrimitiveState) -> Option<SlotRenderer> {
         PrimitiveId::RisingFan => SlotRenderer::FacingQuads,
         PrimitiveId::RisingFan2 => SlotRenderer::Ripple,
         PrimitiveId::Halo => SlotRenderer::SizedSquare,
+        // `EffectPrimitiveRendering.cpp:416-419`: ids 26/28/67/161 share the
+        // same `RenderSizedSquare` arm as 39/88.
+        PrimitiveId::MagicZone | PrimitiveId::DoubleRing | PrimitiveId::TexturedRise | PrimitiveId::TwinSpin => SlotRenderer::SizedSquare,
+        // `EffectPrimitiveRendering.cpp:505-515`: `PP_FLOWERCAST` draws the
+        // shared `Render3DCasting` casting rings.
+        PrimitiveId::FlowerCast => SlotRenderer::Casting,
         PrimitiveId::Wind => SlotRenderer::RiseArc,
         PrimitiveId::TextureSpin => SlotRenderer::GroundSquare,
         PrimitiveId::WanderingFlames => SlotRenderer::TwinGlowSquares,
@@ -525,6 +558,12 @@ pub fn triangles_with_context(state: &EffectPrimitiveState, context: Option<&Slo
     match renderer(state) {
         Some(SlotRenderer::Casting) => render_3d_casting(state, &mut out),
         Some(SlotRenderer::ColorPlane) => render_color_plane(state, &mut out),
+        Some(SlotRenderer::LowPolygon) => render_3d_casting_low_polygon(state, &mut out),
+        Some(SlotRenderer::HitLine) => render_hitline(state, &mut out),
+        Some(SlotRenderer::Hermode) => render_hermode(state, &mut out),
+        Some(SlotRenderer::LightningArc) => render_lightning_arc(state, &mut out),
+        Some(SlotRenderer::LightningTube) => render_lightning_tube(state, &mut out),
+        Some(SlotRenderer::Peong) => render_peong(state, facing_or_stored(state, context), &mut out),
         Some(SlotRenderer::Slash1) => render_slash_1(state, &mut out),
         Some(SlotRenderer::RecordRings) => render_record_rings(state, &mut out),
         Some(SlotRenderer::RecordQuads) => render_record_quads(state, &mut out),
@@ -752,6 +791,19 @@ fn rotate_pair_y(point: &mut [f32; 3], angle: i32) {
 
 fn add(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
+fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+fn normalize(vector: [f32; 3]) -> [f32; 3] {
+    let length = (vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]).sqrt();
+
+    match length > f32::EPSILON {
+        true => [vector[0] / length, vector[1] / length, vector[2] / length],
+        false => [0.0, 1.0, 0.0],
+    }
 }
 
 /// The four screen-space corners of one `RenderTeiRect`/`RenderRecordRings`
@@ -1119,6 +1171,73 @@ pub fn render_3d_casting(state: &EffectPrimitiveState, out: &mut Vec<SlotTriangl
             order += 1;
             if order >= 21 {
                 order = 20;
+            }
+
+            previous_bottom = bottom;
+            previous_top = top;
+            count += basic_angle;
+        }
+    }
+}
+
+/// `CEffectPrim::Render3DCasting_LowPolygon` -
+/// `EffectPrimitiveRendering.cpp:5720-5760`.
+///
+/// Same strip as [`render_3d_casting`], but the sweep is split into 10 parts
+/// (`fullDisplayAngle / 10`, so 10 quads for a full circle), the height index
+/// caps at 10, and the `maxHeight` y-offsets are not applied. The official
+/// `vecBNow.y == 1234.5` "heart" translation (the `TexturedFlare` heart
+/// variant) is left out: no ported body sets that marker.
+pub fn render_3d_casting_low_polygon(state: &EffectPrimitiveState, out: &mut Vec<SlotTriangle>) {
+    for ec in 0..4usize {
+        if state.slots[ec].life != 1 {
+            continue;
+        }
+
+        let slot = &state.slots[ec];
+        let basic_angle = slot.full_display_angle as i32 / 10;
+
+        if basic_angle <= 0 {
+            continue;
+        }
+
+        let mut order = 0usize;
+        let mut previous_bottom = [0.0f32; 3];
+        let mut previous_top = [0.0f32; 3];
+        let mut count = 0i32;
+
+        while count <= slot.full_display_angle as i32 {
+            let mut angle = (count + slot.rot_start as i32) % 360;
+
+            if slot.full_display_angle == 360 && order == 10 {
+                angle = slot.rot_start as i32;
+            }
+
+            let cosine = table_cos(angle);
+            let sine = table_sin(angle);
+
+            let bottom = [cosine * slot.distance, 0.0, sine * slot.distance];
+
+            let rx = table_cos(slot.rise_angle as i32) * slot.height[order];
+            let ry = table_sin(slot.rise_angle as i32) * slot.height[order];
+            let rz = sine * rx;
+            let rx = cosine * rx;
+            let top = [bottom[0] + rx, -ry, bottom[2] + rz];
+
+            if order > 0 {
+                emit_tei_rect_10(
+                    state,
+                    out,
+                    order as i32 - 1,
+                    slot.alpha_b,
+                    [previous_bottom, bottom, top, previous_top],
+                    0,
+                );
+            }
+
+            order += 1;
+            if order >= 11 {
+                order = 10;
             }
 
             previous_bottom = bottom;
@@ -1950,9 +2069,10 @@ pub fn render_pyramid(state: &EffectPrimitiveState, out: &mut Vec<SlotTriangle>)
 
 /// The `flag1[0] == 3` colour override of `RenderPyramid`.
 ///
-/// The original does `state.argb = ((((rand() % 11) << 8) + rand() % 11) << 8)
-/// - 0xD7D701` *inside the render call*, i.e. it mutates the simulation state
-/// and flickers with the process-wide `std::rand` sequence. Rendering in the
+/// The original computes `state.argb = v - 0xD7D701` _inside the render
+/// call_, where `v` packs two `rand() % 11` draws eight bits apart. That
+/// mutates the simulation state and flickers with the process-wide
+/// `std::rand` sequence. Rendering in the
 /// port is `&self` (it must not touch the simulation), so the same shape is
 /// built from a deterministic hash of the frame and slot phase: the alpha byte
 /// stays zero and the colour bytes stay in `0..11`, so the additive spark
@@ -2312,7 +2432,12 @@ fn emit_sized(
     colour: (u8, u8, u8),
     blend: SlotBlend,
 ) {
-    emit_tei_rect_18(state, out, slot.alpha_b, quad, 0, false, colour, (0.0, 1.0, 0.0, 1.0), blend);
+    // `RenderSizedSquare` passes `f1 = 0` to `RenderTeiRect`, which adds
+    // `this->render.position` to all four corners
+    // (`EffectPrimitiveRendering.cpp:846-852`). The decal must therefore be
+    // translated to the primitive anchor; without it every sized-square decal
+    // was emitted at the world origin.
+    emit_tei_rect_18(state, out, slot.alpha_b, quad, 0, true, colour, (0.0, 1.0, 0.0, 1.0), blend);
 }
 
 // ---------------------------------------------------------------------------
@@ -3128,6 +3253,45 @@ pub fn render_peong_up(state: &EffectPrimitiveState, facing: [i16; 2], out: &mut
     }
 }
 
+/// `CEffectPrim::RenderPeong` - `EffectPrimitiveRendering.cpp:2510-2533`.
+///
+/// Same diamond as [`render_peong_up`], but always white and drawn with the
+/// `pw = 1` straight-alpha blend.
+pub fn render_peong(state: &EffectPrimitiveState, facing: [i16; 2], out: &mut Vec<SlotTriangle>) {
+    for ec in 0..4usize {
+        let slot = &state.slots[ec];
+
+        if slot.life != 1 {
+            continue;
+        }
+
+        let radius = slot.distance;
+        let mut corners = [
+            [table_cos(45) * radius, 0.0, table_sin(45) * radius],
+            [table_cos(135) * radius, 0.0, table_sin(135) * radius],
+            [table_cos(225) * radius, 0.0, table_sin(225) * radius],
+            [table_cos(315) * radius, 0.0, table_sin(315) * radius],
+        ];
+
+        tei_toward_screen(&mut corners, facing[0], facing[1]);
+
+        let base = slot.vec_b_pre;
+        let quad = corners.map(|corner| add(corner, base));
+
+        emit_tei_rect_18(
+            state,
+            out,
+            slot.alpha_b,
+            quad,
+            0,
+            true,
+            (255, 255, 255),
+            (0.0, 1.0, 0.0, 1.0),
+            SlotBlend::Alpha,
+        );
+    }
+}
+
 // ---------------------------------------------------------------------------
 // RenderPentagon (66)
 // ---------------------------------------------------------------------------
@@ -3455,6 +3619,424 @@ pub fn render_hitline3(state: &EffectPrimitiveState, out: &mut Vec<SlotTriangle>
 }
 
 // ---------------------------------------------------------------------------
+// RenderLightningArc (101)
+// ---------------------------------------------------------------------------
+
+/// Deterministic stand-in for the official `rand() % 7` jitter: the renderer
+/// receives no RNG state, so the jitter is derived from the effect's frame
+/// counter, slot index and sample index.
+fn lightning_jitter(state_cnt: i32, slot: u32, sample: u32, salt: u32) -> f32 {
+    let mut hash = (state_cnt as u32)
+        .wrapping_mul(0x9E37_79B9)
+        .wrapping_add(slot.wrapping_mul(0x85EB_CA6B))
+        .wrapping_add(sample.wrapping_mul(0xC2B2_AE35))
+        .wrapping_add(salt.wrapping_mul(0x27D4_EB2D));
+    hash ^= hash >> 13;
+    hash = hash.wrapping_mul(0x27D4_EB2D);
+    hash ^= hash >> 15;
+    ((hash % 7) as f32) * 0.1 - 0.3
+}
+
+/// `CEffectPrim::RenderLightningArc` -
+/// `EffectPrimitiveRendering.cpp:1818-1860`.
+///
+/// Each live slot walks `vecTNow.y` tube segments, jitters every sample point,
+/// and emits four-sided ring quads (`maxHeight` at 0/120/240°, rotated by the
+/// segment heading) between consecutive points. `fullDisplayAngle == 3` selects
+/// the random red/green variant.
+pub fn render_lightning_arc(state: &EffectPrimitiveState, out: &mut Vec<SlotTriangle>) {
+    for ec in 0..4usize {
+        let slot = &state.slots[ec];
+
+        if slot.vec_t_now[1] <= 0.0 {
+            continue;
+        }
+
+        if slot.life != 1 || slot.alpha_b <= 0 || slot.process <= 0 {
+            continue;
+        }
+
+        let segments = slot.vec_t_now[1];
+        let mut prev_start = [0.0f32; 3];
+        let mut prev_end = [0.0f32; 3];
+        let mut segment = 0i32;
+        let mut fade = 0i32;
+
+        while segments > segment as f32 {
+            let sample = segment as usize;
+            let jitter = |index: usize, salt: u32| lightning_jitter(state.state_cnt, ec as u32, index as u32, salt);
+
+            let cosine = table_cos(slot.rise_angle as i32);
+            let sine = table_sin(slot.rise_angle as i32);
+
+            let a0 = slot.height[sample];
+            let r0 = if a0 > 0.0 { a0 / 90.0 * slot.distance } else { 0.0 };
+            let c0 = cosine * r0 + jitter(sample, 1);
+            let y0 = -slot.distance * table_sin((a0 as i32) as i16 as i32) * slot.vec_t_now[0] + (jitter(sample, 2) - 2.0);
+            let s0 = sine * r0 + jitter(sample, 3);
+
+            let a1 = slot.height[sample + 1];
+            let r1 = if a1 > 0.0 { a1 / 90.0 * slot.distance } else { 0.0 };
+            let c1 = cosine * r1 + jitter(sample + 1, 1);
+            let y1 = -slot.distance * table_sin((a1 as i32) as i16 as i32) * slot.vec_t_now[0] + (jitter(sample + 1, 2) - 2.0);
+            let s1 = sine * r1 + jitter(sample + 1, 3);
+
+            let heading = super::primitive::get_angle(c0 - c1, s0 - s1) as i32;
+            let side = (heading + 90) % 360;
+
+            let start = [slot.vec_b_now[0] + c0, slot.vec_b_now[1] + y0, slot.vec_b_now[2] + s0];
+            let end = [slot.vec_b_now[0] + c1, slot.vec_b_now[1] + y1, slot.vec_b_now[2] + s1];
+
+            if segment > 0 && segment < 19 {
+                for (ring, angle) in [0i32, 120, 240].into_iter().enumerate() {
+                    let across = slot.max_height * table_cos(angle);
+                    let up = slot.max_height * table_sin(angle);
+                    let offset_x = across * table_cos(side);
+                    let offset_z = across * table_sin(side);
+
+                    let ring_start = [start[0] + offset_x, start[1] + up, start[2] + offset_z];
+                    let ring_end = [end[0] + offset_x, end[1] + up, end[2] + offset_z];
+
+                    if ring > 0 {
+                        let alpha = i32::from(slot.alpha_b) - fade;
+
+                        if alpha > 0 {
+                            let (red, green) = if slot.full_display_angle == 3 {
+                                let first = (lightning_jitter(state.state_cnt, ec as u32, ring as u32, 7) * 10.0 + 3.0).max(0.0) as u8;
+                                let second = (lightning_jitter(state.state_cnt, ec as u32, ring as u32, 11) * 10.0 + 3.0).max(0.0) as u8;
+                                (second.saturating_sub(56), first)
+                            } else {
+                                let shade = (6 * segment) as u8;
+                                (shade, shade)
+                            };
+
+                            emit_tei_rect_18(
+                                state,
+                                out,
+                                alpha as i16,
+                                [ring_start, ring_end, prev_end, prev_start],
+                                0,
+                                true,
+                                (red, green, 255),
+                                (0.0, 1.0, 0.0, 1.0),
+                                SlotBlend::AlphaOne,
+                            );
+                        }
+                    }
+
+                    prev_start = ring_start;
+                    prev_end = ring_end;
+                }
+            }
+
+            segment += 1;
+            fade += 5;
+        }
+    }
+}
+
+/// `CEffectPrim::RenderLightningTube` -
+/// `EffectPrimitiveRendering.cpp:3733-3835`.
+///
+/// Like [`render_lightning_arc`], but the tube advances `distance / 5` per
+/// segment, the jitter is ±0.5, and the alpha/fade counters start at 150/0 and
+/// move by 15 per segment.
+pub fn render_lightning_tube(state: &EffectPrimitiveState, out: &mut Vec<SlotTriangle>) {
+    for ec in 0..4usize {
+        let slot = &state.slots[ec];
+        let segments = slot.vec_t_now[1];
+
+        if segments <= 0.0 {
+            continue;
+        }
+
+        if slot.life != 1 || slot.alpha_b <= 0 || slot.process <= 0 {
+            continue;
+        }
+
+        let jitter = |sample: usize, salt: u32| {
+            let mut hash = (state.state_cnt as u32)
+                .wrapping_mul(0x9E37_79B9)
+                .wrapping_add((ec as u32).wrapping_mul(0x85EB_CA6B))
+                .wrapping_add((sample as u32).wrapping_mul(0xC2B2_AE35))
+                .wrapping_add(salt.wrapping_mul(0x27D4_EB2D));
+            hash ^= hash >> 13;
+            hash = hash.wrapping_mul(0x27D4_EB2D);
+            hash ^= hash >> 15;
+            ((hash % 11) as f32) * 0.1 - 0.5
+        };
+
+        let mut prev_start = [0.0f32; 3];
+        let mut prev_end = [0.0f32; 3];
+        let mut segment = 0i32;
+        let mut fade = 150i32;
+        let mut rise = 0i32;
+
+        while segments > segment as f32 {
+            let next = (segment + 1) as usize;
+
+            let sine = table_sin(slot.rise_angle as i32);
+            let cosine = table_cos(slot.rise_angle as i32);
+
+            let t0 = if segment > 0 { segment as f32 / 5.0 * slot.distance } else { 0.0 };
+            let t1 = next as f32 / 5.0 * slot.distance;
+
+            let c0 = cosine * t0 + jitter(segment as usize, 1);
+            let s0 = sine * t0 + jitter(segment as usize, 3);
+            let y0 = jitter(segment as usize, 2)
+                - 8.0
+                - table_sin((slot.height[segment as usize] as i32) as i16 as i32) * 15.0 * slot.vec_t_now[0];
+            let c1 = cosine * t1 + jitter(next, 1);
+            let s1 = sine * t1 + jitter(next, 3);
+            let y1 = jitter(next, 2) - 8.0 - table_sin((slot.height[next] as i32) as i16 as i32) * 15.0 * slot.vec_t_now[0];
+
+            let heading = super::primitive::get_angle(c0 - c1, s0 - s1) as i32;
+            let side = (heading + 90) % 360;
+
+            let start = [slot.vec_b_now[0] + c0, slot.vec_b_now[1] + y0, slot.vec_b_now[2] + s0];
+            let end = [slot.vec_b_now[0] + c1, slot.vec_b_now[1] + y1, slot.vec_b_now[2] + s1];
+
+            if next > 1 && next < 20 {
+                for (ring, angle) in [0i32, 120, 240].into_iter().enumerate() {
+                    let across = slot.max_height * table_cos(angle);
+                    let up = slot.max_height * table_sin(angle);
+                    let offset_x = across * table_cos(side);
+                    let offset_z = across * table_sin(side);
+
+                    let ring_start = [start[0] + offset_x, start[1] + up, start[2] + offset_z];
+                    let ring_end = [end[0] + offset_x, end[1] + up, end[2] + offset_z];
+
+                    if ring > 0 {
+                        let alpha = (if fade > 0 { rise - 135 } else { fade }) + i32::from(slot.alpha_b);
+
+                        if alpha > 0 {
+                            let red = (lightning_jitter(state.state_cnt, next as u32, ring as u32, 7) * 10.0 + 5.0).max(0.0) as u8;
+                            let green = (lightning_jitter(state.state_cnt, next as u32, ring as u32, 11) * 10.0 + 5.0).max(0.0) as u8;
+
+                            emit_tei_rect_18(
+                                state,
+                                out,
+                                alpha as i16,
+                                [ring_start, ring_end, prev_end, prev_start],
+                                0,
+                                true,
+                                (red, green, 255),
+                                (0.0, 1.0, 0.0, 1.0),
+                                SlotBlend::AlphaOne,
+                            );
+                        }
+                    }
+
+                    prev_start = ring_start;
+                    prev_end = ring_end;
+                }
+            }
+
+            segment += 1;
+            fade -= 15;
+            rise += 15;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// RenderHermode (114)
+// ---------------------------------------------------------------------------
+
+/// `CEffectPrim::RenderHermode` - `EffectPrimitiveRendering.cpp:1824-1868`.
+///
+/// One live slot builds four ring points from `rotStart` (90° steps),
+/// `distance` and the `sin(riseAngle)` radial offset, plus four lowered copies
+/// (`y -= distance`), then emits six quad bands with the blue ramp
+/// 250/220/190/130/160/250 and `(flag1[0], flag1[0])` red/green.
+pub fn render_hermode(state: &EffectPrimitiveState, out: &mut Vec<SlotTriangle>) {
+    for ec in 0..4usize {
+        let slot = &state.slots[ec];
+
+        if slot.life != 1 {
+            continue;
+        }
+
+        let mut angle = slot.rot_start as i32;
+        let sin_a = table_sin(angle) * 2.0;
+        let rx = slot.distance * 0.1 * (table_sin(slot.rise_angle as i32) + 1.0);
+        let radius = slot.distance * 0.8 + rx;
+        let y = slot.height[0] + sin_a;
+
+        let b_pre = [table_cos(angle) * radius, y, table_sin(angle) * radius];
+
+        angle += if angle >= 270 { -270 } else { 90 };
+        let b_now = [table_cos(angle) * radius, y, table_sin(angle) * radius];
+
+        angle += if angle + 90 >= 360 { -270 } else { 90 };
+        let t_now = [table_cos(angle) * radius, y, table_sin(angle) * radius];
+
+        angle += if angle + 90 >= 360 { -270 } else { 90 };
+        let t_pre = [table_cos(angle) * radius, y, table_sin(angle) * radius];
+
+        let mut v1 = b_pre;
+        let mut v2 = b_now;
+        let mut v3 = t_pre;
+        let mut v4 = t_now;
+        v1[1] -= slot.distance;
+        v2[1] -= slot.distance;
+        v3[1] -= slot.distance;
+        v4[1] -= slot.distance;
+
+        let shade = slot.flag1[0] as u8;
+        let quads: [([[f32; 3]; 4], u8); 6] = [
+            ([b_pre, b_now, t_now, t_pre], 250),
+            ([b_pre, b_now, v2, v1], 220),
+            ([b_now, t_now, v4, v2], 190),
+            ([t_now, t_pre, v3, v4], 130),
+            ([t_pre, b_pre, v1, v3], 160),
+            ([v1, v2, v4, v3], 250),
+        ];
+
+        for (quad, blue) in quads {
+            emit_tei_rect_18(
+                state,
+                out,
+                slot.alpha_b,
+                quad,
+                0,
+                true,
+                (shade, shade, blue),
+                (0.0, 1.0, 0.0, 1.0),
+                SlotBlend::AlphaOne,
+            );
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// RenderHitLine (70)
+// ---------------------------------------------------------------------------
+
+/// `CEffectPrim::RenderHitLine` - `EffectPrimitiveRendering.cpp:1999-2119`.
+///
+/// For every live slot with `process > 0` the renderer walks the 21-sample
+/// history, builds the two trail points from the decaying `flag1` radius and
+/// the `height / 90` forward speed, and sweeps a four-segment tube
+/// (`maxHeight` at 120° steps) between them. The colour depends on `alphaT`:
+/// 2 = white-hot, 8 = blue, otherwise amber.
+pub fn render_hitline(state: &EffectPrimitiveState, out: &mut Vec<SlotTriangle>) {
+    let mut vec1 = [0.0f32; 3];
+    let mut vec3 = [0.0f32; 3];
+
+    for ec in 0..4usize {
+        let slot = &state.slots[ec];
+
+        if slot.life != 1 || slot.alpha_b <= 0 || slot.process <= 0 {
+            continue;
+        }
+
+        for j in 0..20usize {
+            let mut speed = 0.0f32;
+            let mut radius = 1.0f32;
+
+            for _ in 0..slot.flag1[j] {
+                speed += slot.distance * 2.0 * radius;
+                radius *= 0.7;
+            }
+
+            if slot.height[j] > 0.0 {
+                speed += slot.distance * radius * (slot.height[j] / 90.0);
+            }
+
+            radius = 1.0;
+            for _ in 0..slot.flag1[j] {
+                radius *= 0.7;
+            }
+
+            let a = [
+                speed * table_cos(slot.rise_angle as i32),
+                -slot.distance * table_sin(slot.height[j] as i16 as i32) * 1.5 * radius,
+                speed * table_sin(slot.rise_angle as i32),
+            ];
+
+            let mut speed = 0.0f32;
+            let mut radius = 1.0f32;
+
+            for _ in 0..slot.flag1[j + 1] {
+                speed += slot.distance * 2.0 * radius;
+                radius *= 0.7;
+            }
+
+            if slot.height[j + 1] > 0.0 {
+                speed += slot.distance * radius * (slot.height[j + 1] / 90.0);
+            }
+
+            radius = 1.0;
+            for _ in 0..slot.flag1[j + 1] {
+                radius *= 0.7;
+            }
+
+            let b = [
+                speed * table_cos(slot.rise_angle as i32),
+                -slot.distance * table_sin(slot.height[j + 1] as i16 as i32) * 1.5 * radius,
+                speed * table_sin(slot.rise_angle as i32),
+            ];
+
+            let mut angle = super::primitive::get_angle(a[0] - b[0], a[2] - b[2]) as i32;
+
+            let a = add3(a, slot.vec_b_now);
+            let b = add3(b, slot.vec_b_now);
+
+            angle = (angle + 90) % 360;
+
+            for i in 0..=3i32 {
+                let tx = slot.max_height * table_cos(i * 120);
+                let ry = slot.max_height * table_sin(i * 120);
+                let rx = tx * table_cos(angle);
+                let rz = tx * table_sin(angle);
+
+                let vec2 = [a[0] + rx, a[1] + ry, a[2] + rz];
+                let vec4 = [b[0] + rx, b[1] + ry, b[2] + rz];
+
+                if i > 0 {
+                    let alpha = i32::from(slot.alpha_b) - j as i32 * 5;
+
+                    if alpha > 0 {
+                        let colour = match slot.alpha_t {
+                            2 => {
+                                let shade = (200 - (20 - j as i32) * 7) as u8;
+                                (255, shade, shade)
+                            }
+                            8 => {
+                                let shade = (150 - (20 - j as i32) * 7) as u8;
+                                (shade, shade, 255)
+                            }
+                            _ => (255, 200, (150 - (20 - j as i32) * 7) as u8),
+                        };
+
+                        emit_tei_rect_18(
+                            state,
+                            out,
+                            alpha as i16,
+                            [vec1, vec2, vec4, vec3],
+                            0,
+                            false,
+                            colour,
+                            (0.0, 1.0, 0.0, 1.0),
+                            SlotBlend::AlphaOne,
+                        );
+                    }
+                }
+
+                vec1 = vec2;
+                vec3 = vec4;
+            }
+        }
+    }
+}
+
+/// Small local `vec3` addition (the module keeps its vector helpers private).
+fn add3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
+// ---------------------------------------------------------------------------
 // RenderFanBeam (89)
 // ---------------------------------------------------------------------------
 
@@ -3582,7 +4164,41 @@ pub fn render_fan_beam(state: &EffectPrimitiveState, out: &mut Vec<SlotTriangle>
 /// The original writes the four rotated corners and the 1.1x scaling back into
 /// `slots[ec].vecBPre/vecBNow/vecTNow/vecTPre`. Nothing reads those vectors
 /// afterwards (the motion body does not), so the port keeps them local.
+/// The Soul Link letter quads are authored at a small size: the official
+/// presentation is 1.5x wider and 3x taller than the raw slots.
+fn scale_soul_link_quad(state: &EffectPrimitiveState, quad: Quad) -> Quad {
+    let is_soul_link = state.texture_frames.iter().any(|path| path.contains("soul_"));
+    match is_soul_link {
+        true => {
+            // Scale around the bottom edge, not the effect origin. The letters
+            // are already lifted below the target; scaling around y=0 pushed
+            // them through the ground and the depth test hid them.
+            //
+            // Keep the scale uniform: the old 1.5x width / 3x height stretch
+            // made each letter three times taller than the row spacing, so the
+            // four glyphs overlapped into several apparent rows instead of the
+            // single line the official effect shows. 2.5x uniform is bigger
+            // than the original glyph size without collapsing the line.
+            // One glyph per letter at a uniform 2x; the slot spacing in
+            // `rag/soul_link.rs` is 12 units so the larger quads still read as
+            // a single row.
+            let bottom = quad.iter().map(|corner| corner[1]).fold(f32::INFINITY, f32::min);
+            quad.map(|corner| [corner[0] * 2.0, bottom + (corner[1] - bottom) * 2.0, corner[2] * 2.0])
+        }
+        false => quad,
+    }
+}
+
 pub fn render_halo_layers(state: &EffectPrimitiveState, facing: [i16; 2], out: &mut Vec<SlotTriangle>) {
+    // Soul Link reuses prim 68 with flat XZ halo quads. Its letters are
+    // billboards, not ground halos: drawing the flat halo quads made them lie
+    // on the floor and read as horizontal streaks. Render them as upright
+    // camera-facing quads instead and skip the Asura height samples entirely.
+    if state.texture_frames.iter().any(|path| path.contains("soul_")) {
+        render_soul_link_glyphs(state, facing, out);
+        return;
+    }
+
     for ec in 0..4usize {
         let slot = &state.slots[ec];
 
@@ -3645,7 +4261,7 @@ pub fn render_halo_layers(state: &EffectPrimitiveState, facing: [i16; 2], out: &
             }
 
             // `RenderTeiRect(..., vec2, vec1, vec4, vec3, ...)`.
-            let quad = [corners[1], corners[0], corners[3], corners[2]];
+            let quad = scale_soul_link_quad(state, [corners[1], corners[0], corners[3], corners[2]]);
             let texture_index = slot.flag1[0] as u8 as usize;
             let alpha = slot.height[i] as i32;
 
@@ -3699,7 +4315,7 @@ pub fn render_halo_layers(state: &EffectPrimitiveState, facing: [i16; 2], out: &
                     corner[1] -= outer_lift;
                 }
 
-                let quad = [outer[1], outer[0], outer[3], outer[2]];
+                let quad = scale_soul_link_quad(state, [outer[1], outer[0], outer[3], outer[2]]);
                 let outer_alpha = slot.height[i] as i32;
 
                 if outer_alpha > 0 {
@@ -3709,6 +4325,76 @@ pub fn render_halo_layers(state: &EffectPrimitiveState, facing: [i16; 2], out: &
                 }
             }
         }
+    }
+}
+
+/// Soul Link glyphs: four upright, camera-facing quads in a single row.
+///
+/// The official `RenderHaloLayers` builds its quads in the XZ plane; for the
+/// Soul Link letters that is the wrong axis (they end up lying on the ground
+/// and look like streaks). The letters are billboards, so this uses an upright
+/// XY quad per slot, spaced by `height[0]` and lifted to the character's
+/// chest.
+fn render_soul_link_glyphs(state: &EffectPrimitiveState, facing: [i16; 2], out: &mut Vec<SlotTriangle>) {
+    const GLYPH_SIZE: f32 = 16.0;
+    const GLYPH_LIFT: f32 = 40.0;
+
+    // Reconstruct the camera basis from the same angles `FaceCamera` writes
+    // into `slots[0/1].alphaT`. The letters are billboards, so they have to
+    // use the live camera orientation, not a fixed upright plane: a fixed
+    // plane is only correct for the one camera angle it was authored at.
+    let yaw = ((360 - i32::from(facing[0])).rem_euclid(360) as f32).to_radians();
+    let pitch = ((450 - i32::from(facing[1])).rem_euclid(360) as f32).to_radians();
+    let view = [yaw.sin() * pitch.cos(), -pitch.sin(), yaw.cos() * pitch.cos()];
+    let normal = [-view[0], -view[1], -view[2]];
+    let raw_right = cross(normal, [0.0, 1.0, 0.0]);
+    let right_len = (raw_right[0] * raw_right[0] + raw_right[1] * raw_right[1] + raw_right[2] * raw_right[2]).sqrt();
+    let (right, up) = match right_len > f32::EPSILON {
+        true => {
+            let right = normalize(raw_right);
+            (right, cross(right, normal))
+        }
+        // Top-down camera (or the hermetic renderer without a camera): fall
+        // back to the upright screen plane.
+        false => ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    };
+    let scale = |vector: [f32; 3], amount: f32| [vector[0] * amount, vector[1] * amount, vector[2] * amount];
+
+    for slot in &state.slots {
+        // `PrimAsuraCasting` increments the process every frame and returns
+        // before drawing while it is still non-positive. Soul Link's slots
+        // start at -60/-40/-20/0 (and -120..-60 for the second word), which
+        // is what makes the four letters appear one at a time.
+        if slot.life != 1 || slot.process <= 0 {
+            continue;
+        }
+
+        let half = GLYPH_SIZE * 0.5;
+        let centre = [slot.height[0], -GLYPH_LIFT + half, 0.0];
+        let corners: Quad = [
+            add(centre, add(scale(right, -half), scale(up, -half))),
+            add(centre, add(scale(right, half), scale(up, -half))),
+            add(centre, add(scale(right, half), scale(up, half))),
+            add(centre, add(scale(right, -half), scale(up, half))),
+        ];
+
+        let alpha = slot.height[10].clamp(0.0, 255.0) as i16;
+        if alpha <= 0 {
+            continue;
+        }
+
+        // Counter-clockwise quad; `halo_layer_quad` maps V = 0 to the top of
+        // the (top-down normalised) letter texture.
+        let texture_index = slot.flag1[0] as u8 as usize;
+        halo_layer_quad(
+            out,
+            state,
+            [corners[1], corners[0], corners[3], corners[2]],
+            alpha,
+            texture_index,
+            (255, 255, 255),
+            SlotBlend::Alpha,
+        );
     }
 }
 
@@ -3733,6 +4419,10 @@ fn halo_layer_quad(
     colour: (u8, u8, u8),
     blend: SlotBlend,
 ) {
+    // The texture loader normalises every TGA to top-down (the `image` crate
+    // flips bottom-up files), so V = 0 is the top of the image for both the
+    // generic halo layers and the Soul Link letters. The letters used to be
+    // flipped again here, which drew the row of glyphs upside down.
     emit_tei_rect_18(
         state,
         out,
@@ -4473,7 +5163,7 @@ fn project_window_pixel(camera: &dyn Camera, position: [f32; 3], viewport: Scree
 /// official client) ends up 1.5 *below* the port's floor and loses the depth
 /// test against the terrain.
 pub fn triangle_points(triangle: &SlotTriangle) -> [Point3<f32>; 3] {
-    triangle.corners.map(|corner| super::render3d::world_space_position(corner))
+    triangle.corners.map(super::render3d::world_space_position)
 }
 
 /// The texture coordinates of one [`SlotTriangle`] as [`Vector2`]s.
@@ -4724,7 +5414,7 @@ pub fn render_rotated_plate(state: &EffectPrimitiveState, out: &mut Vec<SlotTria
         let shift = slot.flag1[1] as f32 * slot.height[1];
         let outer = shift + slot.distance;
         let inner = slot.distance - shift;
-        let back = slot.height[1] * -1.0;
+        let back = -slot.height[1];
 
         let display = slot.full_display_angle as i32;
         let rise = slot.rise_angle as i32;
@@ -5324,10 +6014,7 @@ pub fn render_ground_bar(state: &EffectPrimitiveState, out: &mut Vec<SlotTriangl
             127 => (185, 185, 185),
             _ => continue,
         };
-        let forced_depth = match slot.flag1[0] {
-            30..=38 => true,
-            _ => false,
-        };
+        let forced_depth = matches!(slot.flag1[0], 30..=38);
 
         if forced_depth {
             emit_tei_rect_18_near(
@@ -5519,6 +6206,14 @@ pub fn render_soul_link(state: &EffectPrimitiveState, out: &mut Vec<SlotTriangle
             *corner = add(*corner, vec_a);
         }
 
+        // The orbit quad is authored too short. Double its height, then scale
+        // both dimensions by 50%, keeping the orbit anchor in place.
+        for corner in corners.iter_mut() {
+            corner[0] = vec_a[0] + (corner[0] - vec_a[0]) * 1.5;
+            corner[1] = vec_a[1] + (corner[1] - vec_a[1]) * 3.0;
+            corner[2] = vec_a[2] + (corner[2] - vec_a[2]) * 1.5;
+        }
+
         let alpha = slot.height[13] as i32 as i16;
 
         if corners[0][1] <= 0.0 {
@@ -5531,7 +6226,7 @@ pub fn render_soul_link(state: &EffectPrimitiveState, out: &mut Vec<SlotTriangle
                 true,
                 (125, 125, 255),
                 (0.0, 1.0, 0.0, 1.0),
-                SlotBlend::AlphaOne,
+                SlotBlend::Additive,
             );
         }
     }
@@ -5983,6 +6678,11 @@ mod tests {
             (PrimitiveId::RisingFan, SlotRenderer::FacingQuads),
             (PrimitiveId::RisingFan2, SlotRenderer::Ripple),
             (PrimitiveId::Halo, SlotRenderer::SizedSquare),
+            (PrimitiveId::FlowerCast, SlotRenderer::Casting),
+            (PrimitiveId::MagicZone, SlotRenderer::SizedSquare),
+            (PrimitiveId::DoubleRing, SlotRenderer::SizedSquare),
+            (PrimitiveId::TexturedRise, SlotRenderer::SizedSquare),
+            (PrimitiveId::TwinSpin, SlotRenderer::SizedSquare),
             (PrimitiveId::Wind, SlotRenderer::RiseArc),
             (PrimitiveId::TextureSpin, SlotRenderer::GroundSquare),
             (PrimitiveId::WanderingFlames, SlotRenderer::TwinGlowSquares),
@@ -6099,6 +6799,57 @@ mod tests {
         state.height_size = 5.0;
 
         assert_eq!(triangles(&state).len(), 4);
+    }
+
+    #[test]
+    fn low_polygon_emits_ten_quads_for_a_full_circle() {
+        let mut state = state_of(PrimitiveId::CastingLowPoly);
+        state.size = 0.0;
+        state.texture = Some("effect\\ring_red.tga");
+        state.slots[0] = EffectPrimitiveSlot {
+            life: 1,
+            full_display_angle: 360,
+            rot_start: 0,
+            distance: 2.6,
+            rise_angle: 80,
+            max_height: 15.0,
+            alpha_b: 100,
+            height: [10.0; 21],
+            ..Default::default()
+        };
+
+        let triangles = triangles(&state);
+
+        // `fullDisplayAngle / 10 = 36`, `0..=360` is 11 sweep positions and the
+        // first one only seeds the strip, so 10 quads = 20 triangles.
+        assert_eq!(triangles.len(), 20);
+        let first = triangles[0];
+        assert_eq!(first.texture, Some("effect\\ring_red.tga"));
+    }
+
+    #[test]
+    fn hitline_emits_three_tube_quads_per_sample() {
+        let mut state = state_of(PrimitiveId::HitLine);
+        state.size = 0.0;
+        state.texture = Some("effect\\white02.bmp");
+        state.slots[0] = EffectPrimitiveSlot {
+            life: 1,
+            alpha_b: 200,
+            alpha_t: 2,
+            process: 1,
+            distance: 10.0,
+            rise_angle: 0,
+            max_height: 0.1,
+            height: [10.0; 21],
+            ..Default::default()
+        };
+
+        let triangles = triangles(&state);
+
+        // 20 samples, `i = 1..=3` (three quads per sample), two triangles each.
+        assert_eq!(triangles.len(), 120);
+        let first = triangles[0];
+        assert_eq!(first.texture, Some("effect\\white02.bmp"));
     }
 
     #[test]
@@ -6772,6 +7523,39 @@ mod tests {
         assert_eq!(triangles[0].argb, pack_argb(10, 55, 55, 255));
         // The others are the dim blue.
         assert_eq!(triangles[2].argb, pack_argb(10, 5, 5, 255));
+    }
+
+    #[test]
+    fn sized_square_is_translated_to_the_primitive_anchor() {
+        // The official `RenderSizedSquare` `RenderTeiRect` call passes `f1 = 0`,
+        // which adds `render.position` to every corner
+        // (`EffectPrimitiveRendering.cpp:846-852`). The footprint decal (and
+        // every halo/level ring) must follow the primitive, not the origin.
+        let mut state = state_of(PrimitiveId::TexturedRise);
+        state.size = 0.0;
+        state.render_flag = 1;
+        state.texture = Some("effect\\foot_l_b.tga");
+        state.position = [100.0, -20.0, 50.0];
+        state.slots[0] = EffectPrimitiveSlot {
+            life: 1,
+            rot_start: 0,
+            distance: 5.0,
+            rise_angle: 0,
+            alpha_b: 150,
+            height: {
+                let mut height = [0.0; 21];
+                height[0] = -0.2;
+                height
+            },
+            ..Default::default()
+        };
+
+        let triangles = triangles(&state);
+        assert_eq!(triangles.len(), 2);
+
+        // radius = (sin(0) + 1) * (5 * 0.1) + 5 * 0.8 = 4.5.
+        let (cos0, sin0) = trig(0);
+        assert_eq!(triangles[0].corners[0], [100.0 + 4.5 * cos0, -20.2, 50.0 + 4.5 * sin0]);
     }
 
     #[test]
@@ -9253,6 +10037,89 @@ mod tests {
             assert!(triangle.corners.iter().all(|corner| corner[1] < 0.0));
             for point in triangle_points(triangle) {
                 assert!(point.y > 0.0, "ripple corner {:?} is under the floor", point);
+            }
+        }
+    }
+
+    #[test]
+    fn soul_link_glyphs_wait_for_their_process() {
+        let mut state = EffectPrimitiveState {
+            count: crate::world::effect::port::primitive::PrimitiveId::AsuraCasting,
+            ..Default::default()
+        };
+        state.texture_frames = vec!["effect\\soul_l.tga"];
+        state.slots[0].life = 1;
+        state.slots[0].process = -1;
+        state.slots[0].height[10] = 220.0;
+        state.slots[1].life = 1;
+        state.slots[1].process = 1;
+        state.slots[1].height[0] = 18.0;
+        state.slots[1].height[10] = 220.0;
+
+        let mut out = Vec::new();
+        render_soul_link_glyphs(&state, [180, 145], &mut out);
+
+        // One quad = two triangles. The first slot is still counting down to
+        // its appearance frame, so only the second glyph is drawn.
+        assert_eq!(out.len(), 2, "only the glyph with process > 0 may draw");
+    }
+
+    #[test]
+    fn soul_link_glyphs_are_camera_facing() {
+        let mut state = EffectPrimitiveState {
+            count: crate::world::effect::port::primitive::PrimitiveId::AsuraCasting,
+            ..Default::default()
+        };
+        state.texture_frames = vec!["effect\\soul_l.tga"];
+        state.slots[0].life = 1;
+        state.slots[0].process = 1;
+        state.slots[0].height[0] = 0.0;
+        state.slots[0].height[10] = 220.0;
+        state.slots[0].flag1[0] = 0;
+
+        let mut out = Vec::new();
+        render_soul_link_glyphs(&state, [180, 145], &mut out);
+
+        assert!(!out.is_empty(), "the glyph must be drawn");
+        let zs: Vec<f32> = out
+            .iter()
+            .flat_map(|triangle| triangle.corners.iter().map(|corner| corner[2]))
+            .collect();
+        let min = zs.iter().copied().fold(f32::INFINITY, f32::min);
+        let max = zs.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+
+        // The old fixed quad had z == 0 for every corner. A camera-facing
+        // billboard has depth because it is rotated by the camera pitch/yaw.
+        assert!(max - min > 1.0, "soul link glyph is still a fixed plane (z span {})", max - min);
+    }
+
+    #[test]
+    fn soul_link_glyphs_are_not_upside_down() {
+        let mut state = EffectPrimitiveState {
+            count: crate::world::effect::port::primitive::PrimitiveId::AsuraCasting,
+            ..Default::default()
+        };
+        state.texture_frames = vec!["effect\\soul_l.tga"];
+        state.slots[0].life = 1;
+        state.slots[0].process = 1;
+        state.slots[0].height[0] = 0.0;
+        state.slots[0].height[10] = 220.0;
+        state.slots[0].flag1[0] = 0;
+
+        let mut out = Vec::new();
+        // Facing `[0, 0]` takes the upright fallback basis (right = +X,
+        // up = +Y), so a corner's V coordinate can be compared with its
+        // height directly: the top corners must sample the top of the
+        // top-down-normalised letter texture (V = 0) and the bottom corners
+        // V = 1. Before the fix the letters were flipped a second time and
+        // read upside down.
+        render_soul_link_glyphs(&state, [0, 0], &mut out);
+
+        assert!(!out.is_empty(), "the glyph must be drawn");
+        for triangle in &out {
+            for (corner, uv) in triangle.corners.iter().zip(triangle.texture_coordinates.iter()) {
+                let expected_v = if corner[1] > -32.0 { 0.0 } else { 1.0 };
+                assert_eq!(uv[1], expected_v, "corner {corner:?} sampled V={} (upside down)", uv[1]);
             }
         }
     }

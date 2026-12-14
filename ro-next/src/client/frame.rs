@@ -5,6 +5,62 @@
 //! input data.
 use crate::*;
 
+/// The vending shop sign under the given screen position, if any.
+///
+/// The sign is drawn as a world overlay above the vendor's head (see
+/// `render.rs`), not as an entity sprite, so the normal entity picker does
+/// not see it. Hit-test the same projected rectangle here so clicking the
+/// bubble opens the shop like it does in the official client.
+fn vending_sign_at(
+    state: &State<ClientState>,
+    camera: &(dyn crate::world::Camera + Send + Sync),
+    screen_size: ScreenSize,
+    position: ScreenPosition,
+) -> Option<(u32, String)> {
+    let sign_scale = crate::renderer::vending_sign::sign_scale(screen_size);
+    let width = crate::renderer::vending_sign::SIGN_WIDTH * sign_scale;
+    let height = crate::renderer::vending_sign::SIGN_HEIGHT * sign_scale;
+
+    state.follow(client_state().entities()).iter().find_map(|entity| {
+        let shop_name = entity.get_vending_shop_name()?;
+        let head_height = match entity.is_sitting() {
+            true => 12.0,
+            false => 21.0,
+        };
+        let head = entity.get_position() + cgmath::Vector3::new(0.0, head_height * entity.get_scale(), 0.0);
+        let clip = camera.view_projection_matrix() * head.to_homogeneous();
+
+        if clip.w.abs() <= f32::EPSILON {
+            return None;
+        }
+
+        let screen = camera.clip_to_screen_space(clip);
+        if !(0.0..=1.0).contains(&screen.x) || !(0.0..=1.0).contains(&screen.y) {
+            return None;
+        }
+
+        let left = screen.x * screen_size.width - width / 2.0;
+        let top = screen.y * screen_size.height - height - 2.0 * sign_scale;
+
+        let inside = position.left >= left && position.left <= left + width && position.top >= top && position.top <= top + height;
+
+        inside.then(|| (entity.get_entity_id().0, shop_name.to_owned()))
+    })
+}
+
+/// The characters that get a presence light this frame and how strong it is.
+///
+/// Grouped into one struct instead of four parameters because the helper that
+/// registers the lights already takes the camera, the map, the effects and the
+/// lighting mode.
+pub(crate) struct CharacterLights<'a> {
+    pub entities: &'a [Entity],
+    pub own_entity: Option<EntityId>,
+    pub tint: Color,
+    /// Already scaled by how dark the scene is, `0.0` disables the lights.
+    pub strength: f32,
+}
+
 impl Client {
     /// Whether the client window has keyboard focus right now.
     pub(crate) fn window_has_focus(&self) -> bool {
@@ -14,11 +70,23 @@ impl Client {
     /// Whether the client window is currently considered to be in the
     /// background, and should therefore use the background frame rate limit.
     pub(crate) fn window_is_in_background(&self) -> bool {
-        if self.force_background || self.window_occluded || self.window_minimized {
+        if self.window_is_hidden() {
             return true;
         }
 
         self.window.is_some() && !self.window_has_focus()
+    }
+
+    /// Whether the window is actually hidden from the user (minimized,
+    /// occluded, or forced into the background by the test harness).
+    ///
+    /// A merely *unfocused* window is still visible: it renders at the
+    /// background frame rate and must keep playing skill effects. Treating it
+    /// as hidden dropped every effect/sound that arrived while another window
+    /// had focus, which is what made other players' self-buffs invisible
+    /// whenever the game window had lost focus (patcher start, alt-tab).
+    pub(crate) fn window_is_hidden(&self) -> bool {
+        self.force_background || self.window_occluded || self.window_minimized
     }
 
     /// Whether presenting frames has to be paused because the native Wayland
@@ -1159,9 +1227,17 @@ impl Client {
     #[inline(always)]
     #[cfg_attr(feature = "debug", ro_next_debug::profile)]
     pub(crate) fn process_buffered_action(&mut self) {
-        let Some(true) = self.client_state.try_follow(this_entity()).map(|player| player.stopped_moving()) else {
+        let Some(player) = self.client_state.try_follow(this_entity()) else {
             return;
         };
+
+        // Only (re)issue the buffered attack between swings. Sending it every
+        // frame while the character is stopped flooded the server with attack
+        // requests, which in turn cancelled or delayed skill casts (the
+        // "cannot use skills while auto attacking" report).
+        if !player.stopped_moving() || player.is_attacking() || player.is_casting() {
+            return;
+        }
 
         let Some(buffered_action) = self.client_state.follow_mut(client_state().buffered_action()).take() else {
             return;
@@ -1217,12 +1293,25 @@ impl Client {
         effect_holder: &EffectHolder,
         current_camera: &dyn Camera,
         lighting_mode: LightingMode,
+        characters: CharacterLights<'_>,
     ) -> PointLightSet<'a> {
         point_light_manager.prepare();
 
         effect_holder.register_point_lights(point_light_manager, current_camera);
 
         map.register_point_lights(point_light_manager, point_light_set_buffer, current_camera);
+
+        // Only the enhanced mode has point lights to begin with, and the
+        // presence light is a point light.
+        if lighting_mode == LightingMode::Enhanced {
+            point_light_manager.register_character_lights(
+                characters.entities,
+                characters.own_entity,
+                current_camera.focus_point(),
+                characters.tint,
+                characters.strength,
+            );
+        }
 
         match lighting_mode {
             LightingMode::Classic => point_light_manager.create_point_light_set(0),
@@ -1258,6 +1347,108 @@ impl Client {
                 world_theme.overlay.font_size,
                 AlignHorizontal::Left,
             );
+        }
+
+        // The map sign is shown for five seconds after a map load, like the
+        // official client. The last second fades out.
+        //
+        // Maps that carry a banner logo draw it behind the sign name, like
+        // roBrowser's `MapName` component: a 500x190 texture with the subtitle
+        // above the main title. Maps without one keep the plain display-name
+        // text from the mapnametable.
+        if let Some((name, subtitle, background, elapsed)) = self.map_name_display.as_ref().map(|display| {
+            (
+                display.name.clone(),
+                display.subtitle.clone(),
+                display.background.clone(),
+                display.started_at.elapsed().as_secs_f32(),
+            )
+        }) {
+            if elapsed >= 5.0 {
+                self.map_name_display = None;
+            } else if self.show_interface {
+                let alpha = if elapsed > 4.0 { (5.0 - elapsed).clamp(0.0, 1.0) } else { 1.0 };
+                let window_size = self.graphics_engine.get_window_size();
+                let scaling_factor = scaling.get_factor();
+                let center_x = window_size.x as f32 * 0.5;
+                let color = Color::rgba(1.0, 1.0, 1.0, alpha);
+
+                if let Some(texture) = &background {
+                    // Same geometry as roBrowser's MapName.css: a 500x190 box,
+                    // horizontally centred, 90px below the top of the screen.
+                    let banner_width = 500.0 * scaling_factor;
+                    let banner_height = 190.0 * scaling_factor;
+                    let banner_top = 90.0 * scaling_factor;
+
+                    self.top_interface_renderer.render_sprite(
+                        Arc::clone(texture),
+                        ScreenPosition {
+                            left: center_x - banner_width * 0.5,
+                            top: banner_top,
+                        },
+                        ScreenSize {
+                            width: banner_width,
+                            height: banner_height,
+                        },
+                        ScreenClip::default(),
+                        color,
+                        true,
+                    );
+
+                    // Small subtitle above the large main title, both centred
+                    // on the banner (roBrowser draws the subtitle first).
+                    if let Some(subtitle) = &subtitle {
+                        self.top_interface_renderer.render_text(
+                            subtitle,
+                            ScreenPosition {
+                                left: center_x,
+                                top: banner_top + 70.0 * scaling_factor,
+                            },
+                            color,
+                            FontSize(16.0),
+                            AlignHorizontal::Center,
+                        );
+                    }
+
+                    self.top_interface_renderer.render_text(
+                        &name,
+                        ScreenPosition {
+                            left: center_x,
+                            top: banner_top + 100.0 * scaling_factor,
+                        },
+                        color,
+                        FontSize(36.0),
+                        AlignHorizontal::Center,
+                    );
+                } else {
+                    // No banner logo: keep the historical plain-text placement.
+                    let title_top = window_size.y as f32 * 0.12;
+
+                    if let Some(subtitle) = &subtitle {
+                        self.top_interface_renderer.render_text(
+                            subtitle,
+                            ScreenPosition {
+                                left: center_x,
+                                top: title_top - 24.0 * scaling_factor,
+                            },
+                            color,
+                            FontSize(16.0),
+                            AlignHorizontal::Center,
+                        );
+                    }
+
+                    self.top_interface_renderer.render_text(
+                        &name,
+                        ScreenPosition {
+                            left: center_x,
+                            top: title_top,
+                        },
+                        color,
+                        FontSize(36.0),
+                        AlignHorizontal::Center,
+                    );
+                }
+            }
         }
 
         if self.show_interface {
@@ -1552,7 +1743,13 @@ impl Client {
         self.update_level_99_auras();
         self.update_status_auras();
         self.update_status_visuals();
+        self.update_footprints();
 
+        // Keep the prediction until the server acknowledges it (or a
+        // correction/new destination replaces it). Clearing it as soon as the
+        // local path ends made the delayed ack - whose origin is still one RTT
+        // behind - apply from the old position and rubberband the character
+        // back.
         self.process_buffered_action();
 
         self.update_main_camera(
@@ -1606,14 +1803,53 @@ impl Client {
         let shadow_detail = *self.client_state.follow(client_state().graphics_settings().shadow_detail());
         let sdsm_enabled = *self.client_state.follow(client_state().graphics_settings().sdsm());
 
-        let use_sdsm = sdsm_enabled & !self.player_camera.is_rotating_or_zooming_fast();
+        // SDSM currently shows a hard seam at each cascade boundary when the
+        // camera is static. Keep the stable PSSM path until the SDSM partitions
+        // are overlapped/blended; the `sdsm` setting stays for that work.
+        let _ = sdsm_enabled;
+        let use_sdsm = false;
 
-        let (directional_light_direction, directional_light_color) = map.directional_light();
+        crate::loaders::set_terrain_detail(
+            self.client_state
+                .follow(client_state().graphics_settings().terrain_detail())
+                .subdivision(),
+        );
+
+        crate::loaders::set_grass_detail(
+            self.client_state
+                .follow(client_state().graphics_settings().grass_detail())
+                .blades_per_tile(),
+        );
+
+        let day_night_cycle = *self.client_state.follow(client_state().game_settings().day_night_cycle())
+            && !crate::world::environment::cycle_disabled_by_cli();
+        self.environment.set_cycle_enabled(day_night_cycle);
+
+        self.environment.update(
+            delta_time as f32,
+            self.current_map_name.as_deref(),
+            !crate::state::is_indoor_map_type(*self.client_state.follow(client_state().map_type())),
+        );
+        let environment_sample = self.environment.sample(&map);
+        let directional_light_direction = environment_sample.directional_light_direction;
+        let directional_light_color = environment_sample.directional_light_color;
+        // `directional_light_direction` points from the sun toward the scene
+        // (the shader negates it for N·L). The shadow camera expects the
+        // opposite: from the scene toward the sun.
+        let direction_to_sun = -directional_light_direction;
+
+        // The character light is on at all times. The slider is an *extra*
+        // strength on top of the former maximum: `0.0` is the old maximum
+        // (`1.0`), `1.0` doubles it. The old day/night darkness factor is gone.
+        let character_light_setting = self
+            .client_state
+            .follow(client_state().graphics_settings().character_light_strength());
+        let character_light_strength = 1.0 + character_light_setting.clamp(0.0, 1.0);
 
         match use_sdsm {
             true => {
                 self.directional_shadow_camera.update_camera_sdsm(
-                    directional_light_direction,
+                    direction_to_sun,
                     &view_matrix,
                     &projection_matrix,
                     shadow_resolution.directional_shadow_resolution(),
@@ -1622,7 +1858,7 @@ impl Client {
             }
             false => {
                 self.directional_shadow_camera.update_camera_pssm(
-                    directional_light_direction,
+                    direction_to_sun,
                     &view_matrix,
                     &projection_matrix,
                     shadow_resolution.directional_shadow_resolution(),
@@ -1651,6 +1887,9 @@ impl Client {
             _ => false,
         };
 
+        let entities = self.client_state.follow(client_state().entities());
+        let own_entity = self.client_state.try_follow(this_entity()).map(|entity| entity.get_entity_id());
+
         let point_light_set = Self::create_point_light_set(
             &mut self.point_light_manager,
             &mut self.point_light_set_buffer,
@@ -1658,6 +1897,12 @@ impl Client {
             &self.effect_holder,
             current_camera,
             lighting_mode,
+            CharacterLights {
+                entities,
+                own_entity,
+                tint: CHARACTER_LIGHT_TINT,
+                strength: character_light_strength,
+            },
         );
 
         #[cfg(feature = "debug")]
@@ -1670,6 +1915,7 @@ impl Client {
         let is_mouse_mode_default = mouse_mode.is_default();
         let last_walking_destination = mouse_mode.walk_destination();
         let skill_target = mouse_mode.skill_target();
+        let homunculus_attack = mouse_mode.is_homunculus_attack();
 
         let allocations_after_sim = crate::perf::thread_allocation_snapshot();
         let after_sim = std::time::Instant::now();
@@ -1733,10 +1979,12 @@ impl Client {
                 self.input_event_buffer.push(InputEvent::CloseContextMenu);
             }
 
+            let sign_hover = vending_sign_at(&self.client_state, current_camera, screen_size, input_report.mouse_position);
             let cursor_state = match input_report.mouse_target {
                 _ if is_rotating_camera => MouseCursorState::RotateCamera,
                 _ if is_grabbing => MouseCursorState::GrabResource,
                 _ if skill_target.is_some() => MouseCursorState::Target,
+                _ if sign_hover.is_some() && !is_interface_hovered => MouseCursorState::Dialog,
                 PickerTarget::Entity(entity_id) if !is_interface_hovered => {
                     if self
                         .client_state
@@ -1788,7 +2036,29 @@ impl Client {
                 } else {
                     interface_frame.unfocus();
 
-                    if let Some((_, skill_id, skill_type, level)) = skill_target {
+                    // The shop sign is a UI element in the official client: a
+                    // single click must not walk the character under it, and a
+                    // double click opens the shop.
+                    if sign_hover.is_some() && matches!(mouse_button, MouseButton::Left | MouseButton::DoubleLeft) {
+                        if mouse_button == MouseButton::DoubleLeft
+                            && let Some((owner_account_id, shop_name)) = sign_hover.clone()
+                        {
+                            self.input_event_buffer.push(InputEvent::BrowseVendingShop {
+                                owner_account_id,
+                                shop_name,
+                            });
+                        }
+                    } else if homunculus_attack {
+                        interface_frame.set_mouse_mode(MouseMode::Default);
+
+                        if mouse_button == MouseButton::Left
+                            && let PickerTarget::Entity(entity_id) = input_report.mouse_target
+                        {
+                            self.input_event_buffer.push(InputEvent::HomunculusAttack {
+                                target_entity_id: entity_id,
+                            });
+                        }
+                    } else if let Some((_, skill_id, skill_type, level, homunculus)) = skill_target {
                         // A skill target is being selected. Any click ends the
                         // selection, and a left click casts the skill at whatever
                         // is under the cursor. The mode is reset here explicitly
@@ -1801,6 +2071,7 @@ impl Client {
                                 skill_id,
                                 skill_type,
                                 level,
+                                homunculus,
                             });
                         }
                     } else if mouse_button == MouseButton::Left {
@@ -1825,6 +2096,24 @@ impl Client {
                             #[cfg(feature = "debug")]
                             PickerTarget::Marker(marker_identifier) => {
                                 self.input_event_buffer.push(InputEvent::OpenMarkerDetails { marker_identifier })
+                            }
+                        }
+                    } else if mouse_button == MouseButton::DoubleLeft {
+                        // Classic behaviour: double-clicking a vendor opens its shop.
+                        // The shop board is drawn above the vendor in render.rs.
+                        if let PickerTarget::Entity(entity_id) = input_report.mouse_target {
+                            let shop_name = self
+                                .client_state
+                                .follow(client_state().entities())
+                                .iter()
+                                .find(|entity| entity.get_entity_id() == entity_id)
+                                .and_then(|entity| entity.get_vending_shop_name().map(str::to_owned));
+
+                            if let Some(shop_name) = shop_name {
+                                self.input_event_buffer.push(InputEvent::BrowseVendingShop {
+                                    owner_account_id: entity_id.0,
+                                    shop_name,
+                                });
                             }
                         }
                     } else if mouse_button == MouseButton::Right && currently_playing {
@@ -1895,7 +2184,7 @@ impl Client {
             }
 
             if let Some(delta) = input_report.scroll {
-                if let Some((slot, skill_id, skill_type, level)) = skill_target {
+                if let Some((slot, skill_id, skill_type, level, homunculus)) = skill_target {
                     // While selecting a skill target the mouse wheel adjusts the
                     // cast level instead of zooming, like in the original client.
                     let maximum_level = match slot {
@@ -1905,6 +2194,12 @@ impl Client {
                             .get_skill_in_slot(slot)
                             .as_ref()
                             .map(|skill| skill.maximum_level.0)
+                            .unwrap_or(1),
+                        None if homunculus => self
+                            .client_state
+                            .follow(client_state().companion())
+                            .homunculus_skill(skill_id)
+                            .map(|skill| skill.level.0)
                             .unwrap_or(1),
                         None => self
                             .client_state
@@ -1925,6 +2220,7 @@ impl Client {
                         skill_id,
                         skill_type,
                         level,
+                        homunculus,
                     });
                 } else if is_interface_hovered {
                     interface_state_changed = true;
@@ -1979,8 +2275,8 @@ impl Client {
                 is_mouse_mode_default,
                 is_interface_hovered: interface_frame.is_interface_hovered(),
                 last_walking_destination,
-                is_targeting_ground_skill: matches!(skill_target, Some((_, _, SkillType::Ground | SkillType::Trap, _))),
-                skill_target_level: skill_target.map(|(_, _, _, level)| level),
+                is_targeting_ground_skill: matches!(skill_target, Some((_, _, SkillType::Ground | SkillType::Trap, _, _))),
+                skill_target_level: skill_target.map(|(_, _, _, level, _)| level),
                 buffered_action: *self.client_state.follow(client_state().buffered_action()),
                 #[cfg(feature = "debug")]
                 render_options: &render_options,
@@ -2013,12 +2309,15 @@ impl Client {
                 water_instruction: &mut water_instruction,
                 particle_holder: &mut self.particle_holder,
                 effect_holder: &mut self.effect_holder,
+                unit_models: &self.unit_models,
                 chat_bubbles: &self.chat_bubbles,
                 head_marks: &self.head_marks,
                 cast_bars: &self.cast_bars,
                 skill_name_texts: &self.skill_name_texts,
-                weather: self.weather.as_ref(),
+                environment: &self.environment,
                 spirit_sphere_texture: self.spirit_sphere_texture.as_ref(),
+                vending_sign_texture: self.vending_sign_texture.as_ref(),
+                vending_sign_icon_texture: self.vending_sign_icon_texture.as_ref(),
                 effect_renderer: &mut self.effect_renderer,
                 bottom_interface_renderer: &self.bottom_interface_renderer,
                 middle_interface_renderer: &mut self.middle_interface_renderer,
@@ -2076,17 +2375,58 @@ impl Client {
         // data keep the black background, so existing maps render exactly as
         // before. `BG_Fog` fades the geometry into the same colour (it is not
         // enabled by this data set, the guarded path stays nevertheless).
-        let background_color = map.sky_background_color().unwrap_or(Color::BLACK);
-        let scene_fog = map.scene_fog();
+        let background_color = environment_sample.background_color;
+        let scene_fog = environment_sample.scene_fog;
 
+        let stylized_lighting = *self.client_state.follow(client_state().game_settings().stylized_lighting());
+
+        // The debug window is the normal way to pick an illumination view. The
+        // environment variable exists because the screenshot comparisons run
+        // release builds, which have no render options at all.
+        #[cfg(feature = "debug")]
+        let lighting_view = lighting_view_from_environment().unwrap_or(render_options.lighting_view);
+        #[cfg(not(feature = "debug"))]
+        let lighting_view = lighting_view_from_environment().unwrap_or(LightingView::Off);
+
+        // How much of the baked GND lightmap survives. The share that hides the
+        // sun is faded out with the sun itself, otherwise the dark patches the
+        // map editor baked for a fixed sun would stay on the ground all night.
+        //
+        // `Classic` keeps the full lightmap and does not fade it, because that
+        // mode promises to reproduce the original client. The one difference
+        // is that the lightmap no longer darkens point lights: the original
+        // multiplied it into the albedo, so a torch in a baked shadow was dim
+        // there and is not here.
+        // The slider is an extra multiplier: `0.0` is the normal image,
+        // `1.0` doubles the final linear colour. It is applied in the screen
+        // blit after the interface has been composited.
+        let brightness = 1.0
+            + self
+                .client_state
+                .follow(client_state().graphics_settings().brightness())
+                .clamp(0.0, 1.0);
+
+        let ambient_occlusion = *self.client_state.follow(client_state().graphics_settings().ambient_occlusion());
         let uniforms = Uniforms {
             view_matrix,
             projection_matrix,
             camera_position,
             animation_timer_ms,
-            ambient_light_color: map.ambient_light_color(),
+            ambient_light_color: environment_sample.ambient_light_color,
+            brightness,
+            ambient_occlusion: ambient_occlusion.enabled(),
+            stylized_lighting,
+            moon_fill: environment_sample.moon_fill,
+            weather: if *self.client_state.follow(client_state().graphics_settings().weather()) {
+                self.environment.weather_shader_state(self.player_camera.zoom_scale())
+            } else {
+                [0.0; 4]
+            },
             fog_color: scene_fog.map(|fog| Color { alpha: 1.0, ..fog.color }).unwrap_or(Color::TRANSPARENT),
             fog_range: scene_fog.map(|fog| [fog.near, fog.far]).unwrap_or([0.0, 0.0]),
+            lighting_view,
+            // Reserved for the future rain-puddle wetness mask.
+            baked_light_strength: [0.0, 0.0],
             enhanced_lighting: lighting_mode == LightingMode::Enhanced,
             shadow_method,
             shadow_detail,
@@ -2113,6 +2453,13 @@ impl Client {
             background_color,
             picker_position,
             uniforms,
+            ambient_occlusion_scale: ambient_occlusion.scale(),
+            ambient_occlusion_steps: match ambient_occlusion {
+                crate::graphics::AmbientOcclusionQuality::Off => 0,
+                crate::graphics::AmbientOcclusionQuality::Low => 8,
+                crate::graphics::AmbientOcclusionQuality::Medium => 16,
+                crate::graphics::AmbientOcclusionQuality::High => 24,
+            },
             indicator: indicator_instruction,
             interface: interface_instructions.as_slice(),
             bottom_layer_rectangles: bottom_layer_instructions.as_slice(),

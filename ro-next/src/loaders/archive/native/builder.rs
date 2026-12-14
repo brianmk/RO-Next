@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 
 use flate2::bufread::ZlibEncoder;
 use ragnarok_bytes::{ByteWriter, FixedByteSize, ToBytes};
-use ragnarok_formats::archive::{AssetTable, FileTableRow, Header};
+use ragnarok_formats::archive::{AssetTable, Header};
 
-use super::FileTable;
+use super::{FileEntry, FileTable};
 use crate::loaders::archive::{Compression, Writable};
 
 struct FileTableEntry {
@@ -68,8 +68,13 @@ impl Writable for NativeArchiveBuilder {
 
         let mut byte_writer = ByteWriter::new();
 
-        for file_information in file_table.values() {
-            file_information.to_bytes(&mut byte_writer).unwrap();
+        for (file_name, file_information) in &file_table {
+            file_name.to_bytes(&mut byte_writer).unwrap();
+            file_information.compressed_size.to_bytes(&mut byte_writer).unwrap();
+            file_information.compressed_size_aligned.to_bytes(&mut byte_writer).unwrap();
+            file_information.uncompressed_size.to_bytes(&mut byte_writer).unwrap();
+            file_information.flags.to_bytes(&mut byte_writer).unwrap();
+            (file_information.offset as u32).to_bytes(&mut byte_writer).unwrap();
         }
 
         let mut encoder = ZlibEncoder::new(byte_writer.as_slice(), flate2::Compression::best());
@@ -107,7 +112,7 @@ impl Writable for NativeArchiveBuilder {
 fn add_asset_to_file_table(
     file_writer: &mut BufWriter<File>,
     offset: &mut u32,
-    file_table: &mut HashMap<String, FileTableRow>,
+    file_table: &mut HashMap<String, FileEntry>,
     path: &str,
     data: Vec<u8>,
     compression: Compression,
@@ -128,13 +133,12 @@ fn add_asset_to_file_table(
     let compressed_size_aligned = compressed_size;
     let flags = 1;
 
-    let file_information = FileTableRow {
-        file_name: path.to_string(),
+    let file_information = FileEntry {
         compressed_size,
         compressed_size_aligned,
         uncompressed_size,
         flags,
-        offset: *offset,
+        offset: *offset as u64,
     };
     *offset = offset.checked_add(data.len() as u32).expect("offset overflow");
 

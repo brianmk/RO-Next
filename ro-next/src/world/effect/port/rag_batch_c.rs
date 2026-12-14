@@ -18,6 +18,7 @@ const DEPTH_AVERAGE_HALF: f32 = 0.5;
 /// The effect bodies call this on a freshly launched primitive, whose
 /// `render.position` the constructor copies from the master
 /// (`EffectPrimitiveState.cpp:72-88`), so the port passes the effect anchor in.
+#[allow(clippy::approx_constant)] // official `Face` divides by the 3.141592f literal
 fn prim_face(position: [f32; 3], x: f32, z: f32) -> f32 {
     let delta_x = x - position[0];
     let delta_z = z - position[2];

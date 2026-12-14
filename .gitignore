@@ -24,3 +24,9 @@ ro-next/*.7z
 # Python bytecode
 __pycache__/
 
+
+# HD texture build artifacts (large generated data, not source)
+.hd-base/
+.hd-ground-base/
+.hd-ground-base-terrain/
+.hd-ground-base-terrain.log

@@ -99,7 +99,7 @@ fn face_camera(slots: &mut [EffectPrimitiveSlot; 4], master: &MasterState) {
 fn step_toward_angle(angle: &mut f32, target: f32, step: f32) -> bool {
     let difference = *angle - target;
 
-    if difference < 180.0 && difference >= 0.0 {
+    if (0.0..180.0).contains(&difference) {
         *angle -= step;
         *angle <= target
     } else if difference < -180.0 {

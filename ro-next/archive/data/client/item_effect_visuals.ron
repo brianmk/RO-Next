@@ -1,0 +1,109 @@
+(
+    effects: [
+        (effect_id: 204, layers: [
+            (kind: Str, file: "빨간포션", wav: None, attached_entity: true),
+        ]),
+        (effect_id: 205, layers: [
+            (kind: Str, file: "주홍포션", wav: None, attached_entity: true),
+        ]),
+        (effect_id: 206, layers: [
+            (kind: Str, file: "노란포션", wav: None, attached_entity: true),
+        ]),
+        (effect_id: 207, layers: [
+            (kind: Str, file: "하얀포션", wav: None, attached_entity: true),
+        ]),
+        (effect_id: 208, layers: [
+            (kind: Str, file: "파란포션", wav: Some("effect/흡기"), attached_entity: true),
+        ]),
+        (effect_id: 209, layers: [
+            (kind: Str, file: "초록포션", wav: None, attached_entity: true),
+        ]),
+        (effect_id: 210, layers: [
+            (kind: Str, file: "fruit", wav: Some("_heal_effect"), attached_entity: true),
+        ]),
+        (effect_id: 211, layers: [
+            (kind: Str, file: "fruit_", wav: Some("effect/흡기"), attached_entity: true),
+        ]),
+        (effect_id: 218, layers: [
+            (kind: Str, file: "집중", wav: Some("effect/ac_concentration"), attached_entity: true),
+        ]),
+        (effect_id: 219, layers: [
+            (kind: Str, file: "각성", wav: Some("effect/ac_concentration"), attached_entity: true),
+        ]),
+        (effect_id: 220, layers: [
+            (kind: Str, file: "버서크", wav: Some("effect/ac_concentration"), attached_entity: true),
+        ]),
+        (effect_id: 363, layers: [
+            (kind: Spr, file: "vallentine", wav: Some("effect/vallentine"), attached_entity: true),
+        ]),
+        (effect_id: 491, layers: [
+            (kind: Str, file: "찹쌀떡", wav: None, attached_entity: true),
+        ]),
+        (effect_id: 507, layers: [
+            (kind: Str, file: "mapae", wav: Some("effect/mapae"), attached_entity: true),
+        ]),
+        (effect_id: 508, layers: [
+            (kind: Str, file: "itempokjuk", wav: Some("effect/itempokjuk"), attached_entity: true),
+        ]),
+        (effect_id: 519, layers: [
+            (kind: Spr, file: "fast", wav: Some("effect/fast"), attached_entity: true),
+        ]),
+        (effect_id: 576, layers: [
+            (kind: Spr, file: "item_thunder", wav: None, attached_entity: true),
+        ]),
+        (effect_id: 577, layers: [
+            (kind: Spr, file: "item_cloud", wav: None, attached_entity: true),
+        ]),
+        (effect_id: 579, layers: [
+            (kind: Spr, file: "item_zzz", wav: Some("_snore"), attached_entity: true),
+        ]),
+        (effect_id: 580, layers: [
+            (kind: Spr, file: "item_rain", wav: None, attached_entity: true),
+        ]),
+        (effect_id: 593, layers: [
+            (kind: Str, file: "food_str", wav: None, attached_entity: true),
+        ]),
+        (effect_id: 594, layers: [
+            (kind: Str, file: "food_int", wav: None, attached_entity: true),
+        ]),
+        (effect_id: 595, layers: [
+            (kind: Str, file: "food_vit", wav: None, attached_entity: true),
+        ]),
+        (effect_id: 596, layers: [
+            (kind: Str, file: "food_agi", wav: None, attached_entity: true),
+        ]),
+        (effect_id: 597, layers: [
+            (kind: Str, file: "food_dex", wav: None, attached_entity: true),
+        ]),
+        (effect_id: 598, layers: [
+            (kind: Str, file: "food_luk", wav: None, attached_entity: true),
+        ]),
+        (effect_id: 612, layers: [
+            (kind: Spr, file: "합격_", wav: None, attached_entity: true),
+            (kind: Str, file: "itempokjuk", wav: Some("effect/itempokjuk"), attached_entity: true),
+        ]),
+        (effect_id: 682, layers: [
+            (kind: Spr, file: "폭죽_러브", wav: None, attached_entity: true),
+            (kind: Str, file: "itempokjuk", wav: Some("effect/itempokjuk"), attached_entity: true),
+        ]),
+        (effect_id: 683, layers: [
+            (kind: Spr, file: "폭죽_화이트데이", wav: None, attached_entity: true),
+            (kind: Str, file: "폭죽_화이트데이", wav: Some("effect/itempokjuk"), attached_entity: true),
+        ]),
+        (effect_id: 684, layers: [
+            (kind: Spr, file: "폭죽_발렌타인", wav: None, attached_entity: true),
+            (kind: Str, file: "itempokjuk", wav: Some("effect/itempokjuk"), attached_entity: true),
+        ]),
+        (effect_id: 685, layers: [
+            (kind: Spr, file: "폭죽_생일", wav: None, attached_entity: true),
+            (kind: Str, file: "itempokjuk", wav: Some("effect/itempokjuk"), attached_entity: true),
+        ]),
+        (effect_id: 686, layers: [
+            (kind: Spr, file: "폭죽_크리스마스", wav: None, attached_entity: true),
+            (kind: Str, file: "itempokjuk", wav: Some("effect/itempokjuk"), attached_entity: true),
+        ]),
+        (effect_id: 709, layers: [
+            (kind: Str, file: "pokjuk_jap", wav: None, attached_entity: false),
+        ]),
+    ],
+)

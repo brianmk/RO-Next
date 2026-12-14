@@ -328,7 +328,7 @@ mod tests {
     #[test]
     fn compiled_fallback_is_valid() {
         let summary = validate_compiled().expect("the compiled alias table has to be valid");
-        assert_eq!(summary.job_skill_tree_fallbacks, 56);
+        assert_eq!(summary.job_skill_tree_fallbacks, 69);
         assert_eq!(summary.monster_sprite_aliases, 232);
         assert_eq!(summary.skill_icon_aliases, 241);
         assert_eq!(generic_monster_sprites().len(), 7);

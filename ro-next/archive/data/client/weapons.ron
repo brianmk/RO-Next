@@ -7,7 +7,7 @@
 // Sources (committed facts, no game files needed to regenerate):
 //   * tools/data/rathena_pre_re_weapon_items.json — rAthena `db/pre-re/item_db_equip.yml`
 //     of the CondaRO pre-renewal server (sha256 d6604ac72624cca980bef7e8c189764885bbb8c513c738bcc31ce47a76fcce1b, server HEAD 876717697fd0f8bb3f25294685cb9efb5db7dff1);
-//     707 weapon items. `enum weapon_type` / `enum e_ammo_type` from `src/map/pc.hpp`.
+//     708 weapon items. `enum weapon_type` / `enum e_ammo_type` from `src/map/pc.hpp`.
 //   * tools/data/weapon_client_assets.json — CondaRO client archives: data.grf (149167 files), CondaRO.grf (34565 files), palettes.grf (498263 files).
 //     Per-job weapon variant sprites and projectile item sprites that actually exist.
 //
@@ -342,7 +342,7 @@
         (kind: Knuckle, start: 1801, end: 1829),
         (kind: MusicalInstrument, start: 1901, end: 1929),
         (kind: Whip, start: 1950, end: 1983),
-        (kind: TwoHandedStaff, start: 2000, end: 2005),
+        (kind: TwoHandedStaff, start: 2000, end: 2006),
         (kind: Dagger, start: 13000, end: 13048),
         (kind: Revolver, start: 13100, end: 13110),
         (kind: Revolver, start: 13112, end: 13113),

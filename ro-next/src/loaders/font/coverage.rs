@@ -141,10 +141,13 @@ impl FontCoverage {
             return Cow::Borrowed(text);
         }
 
-        let mut sanitized: Option<String> = None;
-        let mut copied_until = 0;
+        // Build the replacement by pushing characters instead of slicing the
+        // original at recorded offsets: some server strings are decoded from
+        // legacy encodings and a stale offset must never panic the renderer.
+        let mut sanitized = String::with_capacity(text.len());
+        let mut changed = false;
 
-        for (offset, character) in text.char_indices() {
+        for character in text.chars() {
             let renderable = match character.is_ascii() {
                 // Line breaks/tabs are layout characters, not glyphs; other
                 // ASCII control characters are dropped below.
@@ -153,25 +156,20 @@ impl FontCoverage {
             };
 
             if renderable {
+                sanitized.push(character);
                 continue;
             }
 
-            let sanitized = sanitized.get_or_insert_with(|| String::with_capacity(text.len()));
-            sanitized.push_str(&text[copied_until..offset]);
+            changed = true;
 
             if let Some(replacement) = replacement_for(character) {
                 sanitized.push(replacement);
             }
-
-            copied_until = offset + character.len_utf8();
         }
 
-        match sanitized {
-            Some(mut sanitized) => {
-                sanitized.push_str(&text[copied_until..]);
-                Cow::Owned(sanitized)
-            }
-            None => Cow::Borrowed(text),
+        match changed {
+            true => Cow::Owned(sanitized),
+            false => Cow::Borrowed(text),
         }
     }
 }

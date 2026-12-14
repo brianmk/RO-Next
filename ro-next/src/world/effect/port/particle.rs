@@ -126,10 +126,11 @@ impl CastedParticle {
     /// The pool hands back a reset `CParticle` and overwrites the position and
     /// flags; the port's owned `Vec` does the same.
     pub fn new(position: [f32; 3], flags: i32) -> Self {
-        let mut particle = Self::default();
-        particle.position = position;
-        particle.flags = flags;
-        particle
+        Self {
+            position,
+            flags,
+            ..Self::default()
+        }
     }
 
     /// `CParticle::SetTexture(const char*)` - `Particle.cpp:956-958`.

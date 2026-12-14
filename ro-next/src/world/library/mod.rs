@@ -1,4 +1,5 @@
 mod accessory_name;
+mod accessory_symbol;
 mod aliases;
 mod card_composition;
 mod item_description;
@@ -10,13 +11,20 @@ mod item_stats;
 mod item_stats_fallback;
 pub(crate) mod job_alias;
 mod job_identity;
+mod map_names;
+mod map_signs;
 mod map_sky_data;
+pub(crate) mod monster_stats;
+pub(crate) mod wardrobe;
 mod monster_database;
 mod monster_skill_actions;
 mod monster_sprite;
 mod navigation;
+mod npc_sprite;
 mod skill_actions;
 mod skill_delays;
+mod premade_auras;
+pub use self::premade_auras::*;
 mod skill_effects;
 mod skill_icon;
 mod skill_information;
@@ -38,6 +46,7 @@ use ragnarok_packets::{ItemId, JobId, Sex, SkillId};
 use ro_next_loaders::FileLoader;
 
 pub use self::accessory_name::AccessoryName;
+pub use self::accessory_symbol::AccessorySymbol;
 pub use self::aliases::AliasesSummary;
 pub(crate) use self::aliases::{validate as validate_alias_data, validate_compiled as validate_compiled_aliases};
 use self::card_composition::{CardComposition, compose_item_name};
@@ -53,11 +62,14 @@ pub(crate) use self::item_stats::{
     validate as validate_item_stats_data, validate_compiled as validate_compiled_item_stats,
 };
 pub use self::job_identity::JobIdentity;
+pub use self::map_names::MapNames;
+pub use self::map_signs::map_sign;
 pub use self::map_sky_data::MapSkyData;
 pub use self::monster_database::{MonsterDatabase, MonsterEntry};
 pub(crate) use self::monster_skill_actions::{MonsterSkillAction, action_for_name as monster_skill_action_for_name};
 use self::monster_sprite::MonsterSprites;
 pub use self::navigation::{NavigationData, NavigationDestination};
+use self::npc_sprite::NpcSprites;
 pub(crate) use self::skill_actions::{
     cast_frame_sequence_for_skill, caster_action_for_skill, default_caster_action, frame_sequence_for_skill, use_caster_action_for_skill,
 };
@@ -90,19 +102,28 @@ pub struct Library {
     item_info_table: <ItemInfo as Table>::Storage,
     item_display_names: ItemDisplayNames,
     map_sky_data_table: <MapSkyData as Table>::Storage,
+    map_names: MapNames,
     skill_information_table: <SkillListInformation as Table>::Storage,
     skill_requirements_table: <SkillListRequirements as Table>::Storage,
     skill_tree_table: <SkillTreeLayout as Table>::Storage,
     monster_sprites: MonsterSprites,
+    npc_sprites: NpcSprites,
     navigation: Arc<NavigationData>,
     monster_database: Arc<MonsterDatabase>,
+    monster_stats: Arc<monster_stats::MonsterStatsDatabase>,
     skill_icons: SkillIcons,
     accessory_name_table: <AccessoryName as Table>::Storage,
+    accessory_symbol_table: <AccessorySymbol as Table>::Storage,
     card_composition: CardComposition,
     item_descriptions: ItemDescriptions,
 }
 
 impl Library {
+    /// Display name of a map from `data\mapnametable.txt`, if present.
+    pub fn map_display_name(&self, map: &str) -> Option<&str> {
+        self.map_names.display_name(map)
+    }
+
     pub fn new(game_file_loader: &GameFileLoader) -> mlua::Result<Self> {
         // The data-driven alias tables (job skill-tree fallbacks, monster
         // sprite aliases, skill icon aliases) are needed while the library
@@ -115,10 +136,12 @@ impl Library {
         let item_info_table = ItemInfo::load(game_file_loader)?;
         let item_display_names = ItemDisplayNames::load(game_file_loader, &item_info_table);
         let map_sky_data_table = MapSkyData::load(game_file_loader)?;
+        let map_names = MapNames::load(game_file_loader);
         let skill_information_table = SkillListInformation::load(game_file_loader)?;
         let skill_requirements_table = SkillListRequirements::load(game_file_loader)?;
         let skill_tree_table = SkillTreeLayout::load(game_file_loader)?;
         let monster_sprites = MonsterSprites::load(game_file_loader, &job_identity_table);
+        let npc_sprites = NpcSprites::load(game_file_loader, &job_identity_table);
         // The navigation destinations come from the official client's Lua
         // navigation tables; the monster database reuses the same rows (plus
         // the job identity table) so the data is parsed only once.
@@ -126,8 +149,10 @@ impl Library {
         let monster_database = Arc::new(MonsterDatabase::build(&navigation, &job_identity_table, |job_id| {
             monster_sprites.path(job_id).to_owned()
         }));
+        let monster_stats = Arc::new(monster_stats::MonsterStatsDatabase::load(game_file_loader));
         let skill_icons = SkillIcons::load(game_file_loader, &skill_information_table);
         let accessory_name_table = AccessoryName::load(game_file_loader)?;
+        let accessory_symbol_table = AccessorySymbol::load(game_file_loader)?;
         let card_composition = CardComposition::load(game_file_loader);
         let item_descriptions = ItemDescriptions::load(game_file_loader);
         skill_actions::load(game_file_loader);
@@ -152,6 +177,7 @@ impl Library {
         // and animated opacity, shield item id -> view id and sprite suffixes).
         crate::world::robe::load(game_file_loader);
         crate::world::shield::load(game_file_loader);
+        crate::world::item_effects::load(game_file_loader);
         // The data-driven skill behaviour and procedural effect data (clouds,
         // channeling, warp target, cast circle, warp portal, level aura).
         crate::world::skills::load(game_file_loader);
@@ -161,14 +187,18 @@ impl Library {
             item_info_table,
             item_display_names,
             map_sky_data_table,
+            map_names,
             skill_information_table,
             skill_requirements_table,
             skill_tree_table,
             monster_sprites,
+            npc_sprites,
             navigation,
             monster_database,
+            monster_stats,
             skill_icons,
             accessory_name_table,
+            accessory_symbol_table,
             card_composition,
             item_descriptions,
         })
@@ -184,6 +214,11 @@ impl Library {
 
     pub fn get<T: Table>(&self, key: T::Key<'_>) -> &T {
         T::get(self, key)
+    }
+
+    /// Looks up a table entry, returning `None` when the entry is missing.
+    pub fn try_get<T: Table>(&self, key: T::Key<'_>) -> Option<&T> {
+        T::try_get(self, key)
     }
 
     /// Resolved display name of an item.
@@ -300,6 +335,19 @@ impl Library {
         self.monster_sprites.path(job_id)
     }
 
+    /// Sprite path (relative to `data\sprite\`, without extension) for an
+    /// NPC job id.
+    ///
+    /// The guild flag uses the official `guild_skill_flag` sprite because its
+    /// original client actor is a GR2 model that the sprite renderer cannot
+    /// draw; the path was verified against the game archives when the library
+    /// was loaded and is never the black `missing.spr` placeholder (see
+    /// `world/library/npc_sprite.rs`).
+    #[inline(always)]
+    pub fn npc_sprite_path(&self, job_id: JobId) -> &str {
+        self.npc_sprites.path(job_id)
+    }
+
     /// Client-side navigation destination database loaded from the archives.
     pub fn navigation(&self) -> Arc<NavigationData> {
         self.navigation.clone()
@@ -307,6 +355,10 @@ impl Library {
 
     /// Client-side monster database (navigation names/levels/locations plus
     /// the job identity sprite names).
+    pub fn monster_stats(&self) -> Arc<monster_stats::MonsterStatsDatabase> {
+        self.monster_stats.clone()
+    }
+
     pub fn monster_database(&self) -> Arc<MonsterDatabase> {
         self.monster_database.clone()
     }
@@ -346,6 +398,16 @@ impl Library {
     /// sprite exists in the archives.
     pub(crate) fn accessory_view_ids(&self) -> impl Iterator<Item = u16> + '_ {
         self.accessory_name_table.keys().copied()
+    }
+
+    /// `accname.lub` resource name of a headgear view id (with leading `_`).
+    pub(crate) fn accessory_resource(&self, view_id: u16) -> Option<&str> {
+        self.accessory_name_table.get(&view_id).map(AccessoryName::name)
+    }
+
+    /// `accessoryid.lub` symbolic name of a headgear view id.
+    pub(crate) fn accessory_symbol(&self, view_id: u16) -> Option<&str> {
+        self.accessory_symbol_table.get(&view_id).map(AccessorySymbol::name)
     }
 }
 

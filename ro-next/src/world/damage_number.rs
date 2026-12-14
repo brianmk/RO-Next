@@ -1,4 +1,5 @@
-//! Official damage/heal/miss numbers (`CMsgEffect`, types 13/14/16/21/22/114).
+//! Official damage/heal/miss numbers (`CMsgEffect`, types 13/14/16/21/22/114)
+//! and the lucky-dodge effect (type 17).
 //!
 //! The classic client does not draw damage as interface text. `AM_MAKE_NUMBER`
 //! (`GameObject.cpp:1304-1316`) calls `CGameActor::SpawnDamageDigits`, which
@@ -12,7 +13,10 @@
 //!   style, the spawn colour and the fixed-step timeline.
 //! * [`DamageNumberStyle`] - the six official number types the data file
 //!   describes (normal 14, critical 16, half 21, total 22, simple 114, miss
-//!   13).
+//!   13). The lucky-dodge effect is type 17, not a number: it renders the
+//!   `msg.act` action-3 clover through
+//!   [`LuckyEffect`](crate::world::LuckyEffect) and is configured by the same
+//!   data file.
 //! * [`DamageColor`] - the official ARGB colours (`GameObject.cpp:1900-1945`,
 //!   `GameModePackets.cpp:1653-1665`, `:4683-4698`).
 //! * [`CriticalBackingRow`] - the `MET_CRITICAL_EFFECT` sprite the client draws
@@ -108,6 +112,7 @@ struct DamageNumbersFile {
     layout: LayoutRow,
     extended: ExtendedRow,
     miss: MissRow,
+    lucky: LuckyRow,
     critical_backing: CriticalBackingRow,
     styles: Vec<StyleRow>,
     colors: Vec<ColorRow>,
@@ -171,7 +176,7 @@ pub(crate) struct ExtendedRow {
     pub(crate) hundred_million_marker: u8,
 }
 
-/// The miss sprite pose (`data\sprite\이팩트\miss.spr` motion 0).
+/// The miss sprite pose (`data\sprite\이팩트\msg.spr`, ACT action 0 motion 0).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct MissRow {
@@ -185,6 +190,23 @@ pub(crate) struct MissRow {
     pub(crate) width: u32,
     pub(crate) height: u32,
     pub(crate) cell_alpha: u8,
+}
+
+/// The `MET_LUCKY_EFFECT` (type 17) asset pose.
+///
+/// The official client spawns this from `MAKETYPE_LUCKY_EFFECT`
+/// (`WorldObjects.cpp:1193-1198`): the damage-skin message sprite
+/// (`이팩트\msg`), ACT action 3, at `position.y -= 20.0` (`AM_SETPOS`'s default
+/// branch, `MsgEffect.cpp:1861-1866`). The action animates its motions once at
+/// the ACT speed and is then removed (`MsgEffect.cpp:419-440`); the images and
+/// per-motion cells come from the ACT itself.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LuckyRow {
+    pub(crate) sprite: String,
+    pub(crate) action: String,
+    pub(crate) action_index: usize,
+    pub(crate) spawn_offset: f32,
 }
 
 /// The `MET_CRITICAL_EFFECT` sprite drawn behind a critical number.
@@ -432,6 +454,7 @@ pub(crate) struct DamageNumbers {
     pub(crate) layout: LayoutRow,
     pub(crate) extended: ExtendedRow,
     pub(crate) miss: MissRow,
+    pub(crate) lucky: LuckyRow,
     pub(crate) critical_backing: CriticalBackingRow,
     styles: Vec<DamageNumberStyleData>,
     colors: Vec<(DamageColor, Color)>,
@@ -633,6 +656,18 @@ fn parse(content: &str) -> Result<DamageNumbers, String> {
     if file.miss.cell_scale_x <= 0.0 || file.miss.cell_scale_y <= 0.0 {
         return Err("miss cell scale must be positive".to_owned());
     }
+    if file.miss.sprite.is_empty() || file.miss.action.is_empty() {
+        return Err("miss must name a sprite and an action".to_owned());
+    }
+    if file.lucky.sprite.is_empty() || file.lucky.action.is_empty() {
+        return Err("lucky must name a sprite and an action".to_owned());
+    }
+    if file.lucky.action_index > u16::MAX as usize {
+        return Err("lucky action index is out of range".to_owned());
+    }
+    if file.lucky.spawn_offset < 0.0 {
+        return Err("lucky spawn offset must not be negative".to_owned());
+    }
 
     let backing = &file.critical_backing;
     if style_from_name(&backing.number_style) != Some(DamageNumberStyle::Critical) {
@@ -680,8 +715,8 @@ fn parse(content: &str) -> Result<DamageNumbers, String> {
             return Err(format!("digit {} has an empty image size", row.digit));
         }
     }
-    for digit in 0..10 {
-        if !seen_digits[digit] {
+    for (digit, seen) in seen_digits.iter().enumerate().take(10) {
+        if !seen {
             return Err(format!("missing digit row {digit}"));
         }
     }
@@ -772,6 +807,7 @@ fn parse(content: &str) -> Result<DamageNumbers, String> {
         layout: file.layout,
         extended: file.extended,
         miss: file.miss,
+        lucky: file.lucky,
         critical_backing: file.critical_backing,
         styles,
         colors,
@@ -953,6 +989,7 @@ impl DamageNumber {
     /// The colour follows the official packet handler: a critical hit is yellow
     /// (`GameObject.cpp:1917-1919`), damage to the local player is red
     /// (`:1931`), everything else is white (`:1924`).
+    #[allow(clippy::too_many_arguments)]
     pub fn damage(
         entity_id: EntityId,
         position: Point3<f32>,
@@ -1093,7 +1130,7 @@ impl DamageNumber {
         // Scale (`MsgEffect.cpp:250-254`, `:289-293`, `:342-346`, `:543-547`).
         if style.scale_growth > 0.0 {
             if self.scale < style.max_scale {
-                self.scale = elapsed * style.scale_growth + self.scale;
+                self.scale += elapsed * style.scale_growth;
             } else if self.scale > style.max_scale {
                 self.scale = style.max_scale;
             }
@@ -1550,6 +1587,31 @@ mod tests {
         assert_eq!(table.timeline.frame_ms, 24);
         assert_eq!(table.timeline.step_ms, 16);
         assert_eq!(table.timeline.multi_hit_interval_ms, 200);
+        assert_eq!(table.miss.sprite, "이팩트\\msg");
+        assert_eq!(table.lucky.action_index, 3);
+        assert_eq!(table.lucky.spawn_offset, 20.0);
+    }
+
+    /// The default damage skin's message sprite carries both the `Miss` word
+    /// (`msg.act` action 0) and the lucky-dodge clover (`msg.act` action 3).
+    /// `miss.spr` is a different damage skin and must not be used here.
+    #[test]
+    fn miss_and_lucky_use_the_message_sprite() {
+        let table = super::data();
+
+        assert_eq!(table.miss.sprite, "이팩트\\msg");
+        assert_eq!(table.miss.action, "이팩트\\msg");
+        assert_eq!(table.miss.image, 0, "msg.spr image 0 is the Miss word");
+        assert_eq!((table.miss.width, table.miss.height), (49, 16));
+        assert_eq!((table.miss.cell_x, table.miss.cell_y), (0, 0));
+        assert!((table.miss.cell_scale_x - 0.6).abs() < 1e-6);
+        assert_eq!(table.miss.cell_alpha, 245);
+
+        assert_eq!(table.lucky.sprite, "이팩트\\msg");
+        assert_eq!(table.lucky.action, "이팩트\\msg");
+        assert_eq!(table.lucky.action_index, 3, "MAKETYPE_LUCKY_EFFECT animation");
+        assert!((table.lucky.spawn_offset - 20.0).abs() < f32::EPSILON);
+        assert_ne!(table.miss.sprite, "이팩트\\miss", "miss.spr is an alternate skin");
     }
 
     #[test]

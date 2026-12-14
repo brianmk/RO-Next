@@ -84,7 +84,7 @@ pub(crate) trait Prepare {
 }
 
 #[derive(Copy, Clone, Default, Pod, Zeroable)]
-#[repr(C)]
+#[repr(C, align(16))]
 pub(crate) struct GlobalUniforms {
     view_projection: [[f32; 4]; 4],
     view: [[f32; 4]; 4],
@@ -104,12 +104,44 @@ pub(crate) struct GlobalUniforms {
     shadow_method: u32,
     shadow_detail: u32,
     use_sdsm: u32,
+    stylized_lighting: u32,
+    /// std140 padding before the 16-byte-aligned `fog_color`.
+    _stylized_padding: [u32; 3],
     /// Scene fog colour (linear); `a == 0` disables fog.
     fog_color: [f32; 4],
     /// Scene fog distance window (`near`, `far`).
     fog_range: [f32; 2],
     _fog_padding: [f32; 2],
+    /// Character/NPC-only night fill (rgb colour, a intensity).
+    moon_fill: [f32; 4],
+    /// Procedural weather: x kind, y time, z intensity, w seed.
+    weather: [f32; 4],
+    /// Debug illumination view (`LightingView`), `0` corners the normal
+    /// shading.
+    lighting_view: u32,
+    /// std140 puts the shader's `uint3` on the next 16-byte boundary and the
+    /// following `float2` on the next 8-byte one, so `baked_light_strength`
+    /// lands on byte 592. Rust packs `[u32; _]` on a four-byte boundary and
+    /// would put it on 576, so the 28 bytes from 564 to 592 are spelled out
+    /// here; `repr(C)` never adds that padding by itself.
+    _lighting_view_padding: [u32; 7],
+    /// Baked lightmap strength: x for the ambient term, y for the sun.
+    baked_light_strength: [f32; 2],
+    _baked_light_padding: [f32; 2],
+    /// Final-image brightness multiplier (`x` = 1.0 = unchanged), applied by
+    /// the screen blit.
+    brightness: [f32; 4],
+    /// Direction from the surface toward the sun, for screen-space contact shadows.
+    sun_direction: [f32; 4],
+    /// Previous frame view-projection, for temporal AO reprojection.
+    previous_view_projection: [[f32; 4]; 4],
 }
+
+// The shader's std140 `GlobalUniforms` is 608 bytes and wgpu binds the whole
+// buffer, so a size mismatch here silently shifts every field after
+// `lighting_view` instead of failing loudly. Sizes and offsets were checked
+// against `spirv-dis` output of the compiled forward pass.
+const _: () = assert!(std::mem::size_of::<GlobalUniforms>() == 704);
 
 #[derive(Copy, Clone, Pod, Zeroable)]
 #[repr(C)]
@@ -301,7 +333,9 @@ pub(crate) struct PointLightData {
     color: [f32; 4],
     range: f32,
     texture_index: i32,
-    padding: [u32; 2],
+    /// `PointLight::flags`, see `POINT_LIGHT_FLAG_ACCENT`.
+    flags: u32,
+    padding: [u32; 1],
 }
 
 #[repr(C)]
@@ -381,6 +415,16 @@ pub(crate) struct GlobalContext {
     pub(crate) forward_color_texture: AttachmentTexture,
     pub(crate) forward_accumulation_texture: AttachmentTexture,
     pub(crate) forward_revealage_texture: AttachmentTexture,
+    /// Screen-space ambient occlusion for the *next* frame, sampled only by the
+    /// model shader (terrain/buildings). Entity shaders never bind it.
+    pub(crate) ambient_occlusion_texture: AttachmentTexture,
+    /// The AO target for the current frame. Model draws sample
+    /// `ambient_occlusion_texture`; the AO pass writes this one, then the two
+    /// are swapped so the same texture is never sampled and written in one
+    /// command buffer.
+    pub(crate) ambient_occlusion_alternate_texture: AttachmentTexture,
+    /// Fraction of the forward buffer used by the AO target.
+    ambient_occlusion_scale: f32,
     pub(crate) resolved_color_texture: Option<AttachmentTexture>,
     pub(crate) supersampled_color_texture: Option<AttachmentTexture>,
     pub(crate) interface_buffer_texture: AttachmentTexture,
@@ -419,6 +463,7 @@ pub(crate) struct GlobalContext {
     pub(crate) directional_shadow_size: ScreenSize,
     pub(crate) point_shadow_size: ScreenSize,
     global_uniforms: GlobalUniforms,
+    previous_view_projection: Matrix4<f32>,
     directional_light_uniforms: DirectionalLightUniforms,
     directional_light_partitions_data: Vec<DirectionalLightPartition>,
     point_light_data: Vec<PointLightData>,
@@ -427,7 +472,37 @@ pub(crate) struct GlobalContext {
 }
 
 impl Prepare for GlobalContext {
-    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction) {
+    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction) {
+        let requested_scale = if instructions.ambient_occlusion_scale > 0.0 {
+            instructions.ambient_occlusion_scale.clamp(0.125, 0.5)
+        } else {
+            self.ambient_occlusion_scale
+        };
+        if (requested_scale - self.ambient_occlusion_scale).abs() > 0.001 {
+            self.ambient_occlusion_scale = requested_scale;
+            self.ambient_occlusion_texture = Self::create_ambient_occlusion_texture(
+                device,
+                self.forward_size,
+                requested_scale,
+                "ambient occlusion",
+            );
+            self.ambient_occlusion_alternate_texture = Self::create_ambient_occlusion_texture(
+                device,
+                self.forward_size,
+                requested_scale,
+                "ambient occlusion alternate",
+            );
+            self.global_bind_group = Self::create_global_bind_group(
+                device,
+                &self.global_uniforms_buffer,
+                &self.nearest_sampler,
+                &self.linear_sampler,
+                &self.texture_sampler,
+                &self.shadow_map_sampler,
+                &self.ambient_occlusion_texture,
+            );
+        }
+
         self.directional_light_partitions_data.clear();
         self.point_light_data.clear();
 
@@ -488,10 +563,30 @@ impl Prepare for GlobalContext {
             shadow_method: instructions.uniforms.shadow_method.into(),
             shadow_detail: instructions.uniforms.shadow_detail.into(),
             use_sdsm: instructions.uniforms.use_sdsm as u32,
+            stylized_lighting: instructions.uniforms.stylized_lighting as u32,
+            _stylized_padding: [0; 3],
             fog_color: instructions.uniforms.fog_color.components_linear(),
             fog_range: instructions.uniforms.fog_range,
             _fog_padding: [0.0; 2],
+            moon_fill: instructions.uniforms.moon_fill.components_linear(),
+            weather: instructions.uniforms.weather,
+            lighting_view: instructions.uniforms.lighting_view.into(),
+            _lighting_view_padding: [0; 7],
+            baked_light_strength: instructions.uniforms.baked_light_strength,
+            _baked_light_padding: [0.0; 2],
+            brightness: [
+                instructions.uniforms.brightness,
+                if instructions.uniforms.ambient_occlusion { 1.0 } else { 0.0 },
+                instructions.ambient_occlusion_scale,
+                instructions.ambient_occlusion_steps as f32,
+            ],
+            sun_direction: {
+                let d = instructions.directional_light.direction;
+                [-d.x, -d.y, -d.z, 0.0]
+            },
+            previous_view_projection: self.previous_view_projection.into(),
         };
+        self.previous_view_projection = view_projection;
 
         self.directional_light_uniforms = DirectionalLightUniforms {
             view_projection: instructions.directional_light.view_projection_matrix.into(),
@@ -515,6 +610,8 @@ impl Prepare for GlobalContext {
                 color: instruction.color.components_linear(),
                 range: instruction.range,
                 texture_index: (instance_index + 1) as i32,
+                // Shadow casters are never presence lights.
+                flags: 0,
                 padding: Default::default(),
             });
         }
@@ -525,6 +622,7 @@ impl Prepare for GlobalContext {
                 color: instruction.color.components_linear(),
                 range: instruction.range,
                 texture_index: 0,
+                flags: instruction.flags,
                 padding: Default::default(),
             });
         }
@@ -583,6 +681,7 @@ impl Prepare for GlobalContext {
                 &self.linear_sampler,
                 &self.texture_sampler,
                 &self.shadow_map_sampler,
+                &self.ambient_occlusion_texture,
             );
 
             self.light_culling_bind_group = Self::create_light_culling_bind_group(
@@ -673,6 +772,9 @@ impl GlobalContext {
         ));
         let walk_indicator_texture = texture_loader.get_or_load("grid.tga", ImageType::Color).unwrap();
         let forward_textures = Self::create_forward_textures(device, forward_size, msaa);
+        let ambient_occlusion_texture = Self::create_ambient_occlusion_texture(device, forward_size, 0.25, "ambient occlusion");
+        let ambient_occlusion_alternate_texture =
+            Self::create_ambient_occlusion_texture(device, forward_size, 0.25, "ambient occlusion alternate");
         let picker_textures = Self::create_picker_textures(device, screen_size);
         let directional_shadow_map_texture = Self::create_directional_shadow_textures(device, directional_shadow_size);
         let directional_shadow_translucence_texture =
@@ -783,6 +885,7 @@ impl GlobalContext {
             &linear_sampler,
             &texture_sampler,
             &shadow_map_sampler,
+            &ambient_occlusion_texture,
         );
 
         let light_culling_bind_group = Self::create_light_culling_bind_group(
@@ -843,6 +946,9 @@ impl GlobalContext {
             forward_color_texture: forward_textures.forward_color_texture,
             forward_accumulation_texture: forward_textures.forward_accumulation_texture,
             forward_revealage_texture: forward_textures.forward_revealage_texture,
+            ambient_occlusion_texture,
+            ambient_occlusion_alternate_texture,
+            ambient_occlusion_scale: 0.25,
             resolved_color_texture,
             supersampled_color_texture,
             interface_buffer_texture,
@@ -880,6 +986,7 @@ impl GlobalContext {
             directional_shadow_size,
             point_shadow_size,
             global_uniforms: GlobalUniforms::default(),
+            previous_view_projection: Matrix4::identity(),
             directional_light_uniforms: DirectionalLightUniforms::default(),
             directional_light_partitions_data: Vec::default(),
             point_light_data: Vec::default(),
@@ -928,6 +1035,19 @@ impl GlobalContext {
             forward_revealage_texture,
             tile_light_count_texture,
         }
+    }
+
+    fn create_ambient_occlusion_texture(device: &Device, forward_size: ScreenSize, scale: f32, label: &str) -> AttachmentTexture {
+        let ao_size = ScreenSize {
+            width: (forward_size.width * scale).max(1.0),
+            height: (forward_size.height * scale).max(1.0),
+        };
+        let factory = AttachmentTextureFactory::new(device, ao_size, 1, None);
+        factory.new_attachment(
+            label,
+            TextureFormat::R8Unorm,
+            AttachmentTextureType::ColorAttachment,
+        )
     }
 
     fn create_picker_textures(device: &Device, screen_size: ScreenSize) -> PickerTextures {
@@ -1094,6 +1214,11 @@ impl GlobalContext {
             tile_light_count_texture,
         } = Self::create_forward_textures(device, self.forward_size, self.msaa);
 
+        let ambient_occlusion_texture =
+            Self::create_ambient_occlusion_texture(device, self.forward_size, self.ambient_occlusion_scale, "ambient occlusion");
+        let ambient_occlusion_alternate_texture =
+            Self::create_ambient_occlusion_texture(device, self.forward_size, self.ambient_occlusion_scale, "ambient occlusion alternate");
+
         let PickerTextures {
             picker_buffer_texture,
             picker_depth_texture,
@@ -1118,6 +1243,8 @@ impl GlobalContext {
         self.forward_depth_texture = forward_depth_texture;
         self.forward_accumulation_texture = forward_accumulation_texture;
         self.forward_revealage_texture = forward_revealage_texture;
+        self.ambient_occlusion_texture = ambient_occlusion_texture;
+        self.ambient_occlusion_alternate_texture = ambient_occlusion_alternate_texture;
         self.picker_buffer_texture = picker_buffer_texture;
         self.picker_depth_texture = picker_depth_texture;
         self.resolved_color_texture = resolved_color_texture;
@@ -1177,6 +1304,17 @@ impl GlobalContext {
                 &self.partition_data_buffer,
             );
         }
+
+        // The AO texture was recreated above; the global bind group holds it.
+        self.global_bind_group = Self::create_global_bind_group(
+            device,
+            &self.global_uniforms_buffer,
+            &self.nearest_sampler,
+            &self.linear_sampler,
+            &self.texture_sampler,
+            &self.shadow_map_sampler,
+            &self.ambient_occlusion_texture,
+        );
     }
 
     fn update_shadow_size_textures(&mut self, device: &Device, shadow_resolution: ShadowResolution) {
@@ -1230,6 +1368,7 @@ impl GlobalContext {
             &self.linear_sampler,
             &self.texture_sampler,
             &self.shadow_map_sampler,
+            &self.ambient_occlusion_texture,
         );
     }
 
@@ -1242,13 +1381,18 @@ impl GlobalContext {
             forward_accumulation_texture,
             forward_revealage_texture,
             tile_light_count_texture,
-        } = Self::create_forward_textures(device, self.screen_size, self.msaa);
+        } = Self::create_forward_textures(device, self.forward_size, self.msaa);
 
         self.forward_color_texture = forward_color_texture;
         self.forward_depth_texture = forward_depth_texture;
         self.forward_accumulation_texture = forward_accumulation_texture;
         self.forward_revealage_texture = forward_revealage_texture;
         self.tile_light_count_texture = tile_light_count_texture;
+        // Must use the same size as the forward attachments: with SSAA the
+        // forward/color attachments are larger than the window, and using
+        // `screen_size` here made the multisample resolve target a different
+        // extent than the color target (wgpu validation error when changing
+        // MSAA).
         self.resolved_color_texture = Self::create_resolved_color_texture(device, self.forward_size, self.msaa);
 
         self.sdsm_bind_group = Self::create_sdsm_bind_group(
@@ -1277,10 +1421,17 @@ impl GlobalContext {
         }
     }
 
-    fn update_ssaa(&mut self, device: &Device, ssaa: Ssaa) {
+    fn update_ssaa(&mut self, device: &Device, queue: &Queue, ssaa: Ssaa) {
         self.ssaa = ssaa;
-        self.forward_size = self.ssaa.calculate_size(self.screen_size);
-        self.supersampled_color_texture = Self::create_supersampled_texture(device, self.screen_size, self.ssaa);
+
+        // Changing SSAA changes `forward_size`, so every size-dependent target
+        // must be recreated together: the forward color/depth/accumulation/
+        // revealage textures, the MSAA resolve texture, the picker, the
+        // interface buffer, the light-tile buffers and the bind groups that
+        // reference them. Updating only `forward_size` left the MSAA color
+        // attachment and its resolve texture at different extents and aborted
+        // the next frame with a wgpu validation error (3840x2073 vs 7680x4146).
+        self.update_screen_size_resources(device, queue, self.screen_size);
     }
 
     fn update_screen_space_anti_aliasing(&mut self, device: &Device, queue: &Queue, screen_space_anti_aliasing: ScreenSpaceAntiAliasing) {
@@ -1342,6 +1493,16 @@ impl GlobalContext {
                         binding: 4,
                         visibility: ShaderStages::FRAGMENT,
                         ty: BindingType::Sampler(SamplerBindingType::Comparison),
+                        count: None,
+                    },
+                    BindGroupLayoutEntry {
+                        binding: 5,
+                        visibility: ShaderStages::FRAGMENT,
+                        ty: BindingType::Texture {
+                            sample_type: TextureSampleType::Float { filterable: true },
+                            view_dimension: TextureViewDimension::D2,
+                            multisampled: false,
+                        },
                         count: None,
                     },
                 ],
@@ -1570,6 +1731,35 @@ impl GlobalContext {
         })
     }
 
+    /// Depth buffer used by the procedural weather shader to reconstruct the
+    /// scene for the near-surface volumetric cloud deck.
+    fn weather_bind_group_layout(device: &Device, msaa: Msaa) -> &'static BindGroupLayout {
+        static LAYOUT_NO_MSAA: OnceLock<BindGroupLayout> = OnceLock::new();
+        static LAYOUT_WITH_MSAA: OnceLock<BindGroupLayout> = OnceLock::new();
+
+        let layout_lock = if msaa.multisampling_activated() {
+            &LAYOUT_WITH_MSAA
+        } else {
+            &LAYOUT_NO_MSAA
+        };
+
+        layout_lock.get_or_init(|| {
+            device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+                label: Some("weather"),
+                entries: &[BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: ShaderStages::FRAGMENT,
+                    ty: BindingType::Texture {
+                        sample_type: TextureSampleType::Depth,
+                        view_dimension: TextureViewDimension::D2,
+                        multisampled: msaa.multisampling_activated(),
+                    },
+                    count: None,
+                }],
+            })
+        })
+    }
+
     #[cfg(feature = "debug")]
     fn debug_bind_group_layout(device: &Device, msaa: Msaa) -> &'static BindGroupLayout {
         static LAYOUT_NO_MSAA: OnceLock<BindGroupLayout> = OnceLock::new();
@@ -1667,6 +1857,7 @@ impl GlobalContext {
         linear_sampler: &Sampler,
         texture_sampler: &Sampler,
         shadow_sampler: &Sampler,
+        ambient_occlusion_texture: &AttachmentTexture,
     ) -> BindGroup {
         device.create_bind_group(&BindGroupDescriptor {
             label: Some("global"),
@@ -1691,6 +1882,10 @@ impl GlobalContext {
                 BindGroupEntry {
                     binding: 4,
                     resource: BindingResource::Sampler(shadow_sampler),
+                },
+                BindGroupEntry {
+                    binding: 5,
+                    resource: BindingResource::TextureView(ambient_occlusion_texture.get_texture_view()),
                 },
             ],
         })

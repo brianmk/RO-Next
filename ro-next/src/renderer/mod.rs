@@ -6,12 +6,14 @@ mod interface;
 #[cfg(feature = "debug")]
 mod marker;
 pub mod skin;
+pub mod vending_sign;
 
 use std::sync::Arc;
 
 #[cfg(feature = "debug")]
 use cgmath::Point3;
 pub use effect::EffectRenderer;
+pub(crate) use effect::clip_space_depth;
 pub use game_interface::{AlignHorizontal, GameInterfaceRenderer};
 pub use interface::{CHARACTER_FEET_ANCHOR, InterfaceRenderer, LayoutExt};
 #[cfg(feature = "debug")]

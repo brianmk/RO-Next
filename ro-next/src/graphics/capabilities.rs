@@ -136,6 +136,19 @@ impl Capabilities {
         self.supported_msaa.as_ref()
     }
 
+    /// Clamps a requested MSAA level to a level this adapter can actually use
+    /// for every render-to-texture format.
+    ///
+    /// The persisted settings (and the default) can request a level the driver
+    /// does not expose, for example `X4` under Wine's software Vulkan where
+    /// `Depth32Float` only reports `MULTISAMPLE_X2`/none. Creating the forward
+    /// depth texture with that level makes wgpu panic with `Depth32Float does
+    /// not support multisampling`; clamping here falls back to the highest
+    /// supported level at or below the request instead.
+    pub fn clamp_msaa(&self, requested: Msaa) -> Msaa {
+        clamp_msaa_to_supported(requested, &self.supported_msaa)
+    }
+
     pub fn get_required_features(&self) -> Features {
         self.required_features
     }
@@ -202,6 +215,22 @@ impl Capabilities {
     }
 }
 
+/// [`Capabilities::clamp_msaa`] without the adapter, so the fallback rule can
+/// be unit tested without a GPU.
+fn clamp_msaa_to_supported(requested: Msaa, supported: &[Msaa]) -> Msaa {
+    if supported.contains(&requested) {
+        return requested;
+    }
+
+    let requested_samples = requested.sample_count();
+    supported
+        .iter()
+        .copied()
+        .filter(|level| level.sample_count() <= requested_samples)
+        .max_by_key(|level| level.sample_count())
+        .unwrap_or(Msaa::Off)
+}
+
 fn determine_supported_msaa(adapter: &Adapter, texture_formats: &[TextureFormat]) -> Vec<Msaa> {
     let mut supported_msaa = vec![Msaa::Off];
 
@@ -222,4 +251,41 @@ fn determine_supported_msaa(adapter: &Adapter, texture_formats: &[TextureFormat]
     }
 
     supported_msaa
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clamp_msaa_to_supported;
+    use crate::graphics::Msaa;
+
+    #[test]
+    fn a_supported_level_is_kept() {
+        assert_eq!(clamp_msaa_to_supported(Msaa::X4, &[Msaa::Off, Msaa::X2, Msaa::X4]), Msaa::X4);
+        assert_eq!(clamp_msaa_to_supported(Msaa::Off, &[Msaa::Off]), Msaa::Off);
+    }
+
+    /// Wine's software Vulkan exposes depth MSAA only up to 2x, while the
+    /// default settings ask for 4x. This used to panic while creating the
+    /// forward depth texture.
+    #[test]
+    fn unsupported_level_falls_back_to_the_highest_supported_at_or_below() {
+        assert_eq!(clamp_msaa_to_supported(Msaa::X4, &[Msaa::Off, Msaa::X2]), Msaa::X2);
+        assert_eq!(clamp_msaa_to_supported(Msaa::X8, &[Msaa::Off, Msaa::X2, Msaa::X4]), Msaa::X4);
+        assert_eq!(clamp_msaa_to_supported(Msaa::X16, &[Msaa::Off, Msaa::X2, Msaa::X4]), Msaa::X4);
+    }
+
+    #[test]
+    fn no_supported_level_falls_back_to_off() {
+        assert_eq!(clamp_msaa_to_supported(Msaa::X4, &[Msaa::Off]), Msaa::Off);
+        assert_eq!(clamp_msaa_to_supported(Msaa::X2, &[Msaa::Off]), Msaa::Off);
+        assert_eq!(clamp_msaa_to_supported(Msaa::X4, &[]), Msaa::Off);
+    }
+
+    /// Never upgrade: an `Off` request must stay off even when MSAA is
+    /// available, and a lower request must not be raised to a higher level.
+    #[test]
+    fn clamping_never_raises_the_requested_level() {
+        assert_eq!(clamp_msaa_to_supported(Msaa::Off, &[Msaa::Off, Msaa::X2, Msaa::X4]), Msaa::Off);
+        assert_eq!(clamp_msaa_to_supported(Msaa::X2, &[Msaa::Off, Msaa::X4]), Msaa::Off);
+    }
 }
