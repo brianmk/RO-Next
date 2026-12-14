@@ -799,17 +799,22 @@ where
             );
         }
 
-        layout.add_text(
-            layout_info.title_area,
-            state.get(&self.title).as_ref(),
-            *state.get(&self.font_size),
-            title_color,
-            *state.get(&self.highlight_color),
-            // TODO: Make this configurable in the window.
-            *state.get(&theme().window().horizontal_alignment()),
-            *state.get(&theme().window().vertical_alignment()),
-            *state.get(&theme().window().overflow_behavior()),
-        );
+        // Painted windows use `title_height: 0.0` and draw their own title bar,
+        // so the framework title would otherwise be drawn on top of it a second
+        // time (visible as a stray duplicate title).
+        if layout_info.title_area.height > 0.0 {
+            layout.add_text(
+                layout_info.title_area,
+                state.get(&self.title).as_ref(),
+                *state.get(&self.font_size),
+                title_color,
+                *state.get(&self.highlight_color),
+                // TODO: Make this configurable in the window.
+                *state.get(&theme().window().horizontal_alignment()),
+                *state.get(&theme().window().vertical_alignment()),
+                *state.get(&theme().window().overflow_behavior()),
+            );
+        }
 
         let horizontal_resize_active = horizontal_resize_hovered && horizontal_resize_available
             || matches!(layout.get_mouse_mode(), MouseMode::ResizingWindow {
