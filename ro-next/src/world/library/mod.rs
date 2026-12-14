@@ -216,6 +216,11 @@ impl Library {
         T::get(self, key)
     }
 
+    /// Looks up a table entry, returning `None` when the entry is missing.
+    pub fn try_get<T: Table>(&self, key: T::Key<'_>) -> Option<&T> {
+        T::try_get(self, key)
+    }
+
     /// Resolved display name of an item.
     ///
     /// This is the single source of item names for every display (ground item

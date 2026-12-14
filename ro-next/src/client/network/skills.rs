@@ -787,6 +787,14 @@ impl Client {
             unreachable!("handle_add_skill_unit called with a different event variant");
         };
 
+        // Ground skill animation (traps, Warp Portal, ...), visible with `-vv`.
+        crate::logging::log_debug!(
+            "skill animation: ground unit {:?} unit_id={:?} at {:?}",
+            entity_id,
+            unit_id,
+            position
+        );
+
         // Traps are the one skill unit the official client draws as a 3D
         // model (`CSkill::GetTrapModelName`, `Skill.cpp:111-167`); the
         // element hit effect is launched separately from

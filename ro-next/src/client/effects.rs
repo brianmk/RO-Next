@@ -615,6 +615,11 @@ impl Client {
             if ported_enabled { "on" } else { "off" }
         );
         if !should_spawn_skill_phase(skill_id, phase, ported_enabled) {
+            crate::logging::log_debug!(
+                "skill animation: skill {} phase {:?} SKIPPED (no effect mapped)",
+                skill_id.0,
+                phase
+            );
             return;
         }
 
@@ -622,8 +627,24 @@ impl Client {
             .skill_completion_tracker
             .claim(source_entity_id, skill_id, phase.index(), client_tick)
         {
+            crate::logging::log_debug!(
+                "skill animation: skill {} phase {:?} SKIPPED (duplicate in the same tick window)",
+                skill_id.0,
+                phase
+            );
             return;
         }
+
+        // One uniform, greppable line per skill phase that actually plays.
+        // Enabled by `-vv` (DEBUG), or `RO_NEXT_LOG_LEVEL=2`; meant for
+        // checking that a skill's animation fired during testing.
+        crate::logging::log_debug!(
+            "skill animation: skill {} phase {:?} FIRED caster {} target {}",
+            skill_id.0,
+            phase,
+            source_entity_id.0,
+            target_entity_id.map(|id| id.0).unwrap_or(0)
+        );
 
         // A mapped pair is drawn by the ported body only. The row keeps its
         // `action` / `cast_circle_color` fields, which are read through their

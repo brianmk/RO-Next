@@ -778,7 +778,10 @@ impl AsyncLoader {
 
     pub fn request_learnable_skill_load(&self, job_id: JobId, skill_id: SkillId, client_tick: ClientTick) -> LearnableSkill {
         let skill_information = self.library.get::<SkillListInformation>(skill_id);
-        let skill_requirements = self.library.get::<SkillListRequirements>(SkillListKey::with_job(job_id, skill_id));
+        // A job added after the shipped Lua skill tree has no requirements
+        // entry for its skills; fall back to "no requirements" so the skill
+        // window still opens with the learned skill instead of panicking.
+        let skill_requirements = self.library.try_get::<SkillListRequirements>(SkillListKey::with_job(job_id, skill_id));
 
         // The icon set of the data set is trimmed; the library resolves a verified
         // exact/alias/generic icon instead of letting the sprite loader fall back to
@@ -794,8 +797,8 @@ impl AsyncLoader {
             skill_name: skill_information.name.clone(),
             can_select_level: skill_information.can_select_level,
             acquisition: skill_information.acquisition,
-            required_skills: skill_requirements.required_skills.clone(),
-            required_for_skills: skill_requirements.required_for_skills.clone(),
+            required_skills: skill_requirements.map(|r| r.required_skills.clone()).unwrap_or_default(),
+            required_for_skills: skill_requirements.map(|r| r.required_for_skills.clone()).unwrap_or_default(),
             sprite,
             actions,
             animation_state: SpriteAnimationState::new(client_tick),
